@@ -45,8 +45,12 @@ const iso = (d) => new Date(d + 5.5 * 3600000).toISOString().slice(0, 10);
   await as("S2", H); await open();
   ok("a fresh claim: nothing restored, nothing kept", !/Restored|Typing kept/.test(await m.innerText()) && !(await keys()));
   await fill(); ok("says it is kept", /Typing kept on this computer/.test(await m.innerText()));
+  // page 2.346.0: locked in the browser; typing an older page kept open is locked at the next sign-in
+  const raw = () => p.evaluate(() => JSON.stringify(Object.entries(localStorage))); ok("nobody can read it in the browser's storage", !(await raw()).includes("DEMO-48213") && /typing:[^"]*","\{\\"at\\":\d+,\\"c\\":/.test(await raw()), (await raw()).slice(0, 400));
+  await p.evaluate((txt) => { const k = Object.keys(localStorage).find((x) => x.startsWith("brahmastra2:typing:")); localStorage.setItem(k, JSON.stringify({ at: Date.now(), v: { step: "submitted", mode: "Portal", cm: txt } })); }, TXT);
   await as("S2", H); ok("after the power cut the claim is marked", /Not finished/.test(await row().innerText()), await row().innerText()); await shot("1-not-finished");
   await open(); ok("the typing is back", /Restored what you were typing/.test(await m.innerText()) && (await box.inputValue()) === TXT && (await m.locator('input[aria-label="Submitted"]').isChecked()) && (await m.locator('select[aria-label="Mode"]').inputValue()) === "Portal"); await shot("2-restored");
+  ok("an older page's open typing is locked now", !(await raw()).includes("DEMO-48213"));
   await as("S1", H); ok("another person on the same computer sees none of it", !/Not finished/.test(await main()));
   await as("S2", H); await open(); await m.locator('button:has-text("Start again")').click(); await t(300); ok("Start again clears it", !/Restored/.test(await m.innerText()) && (await box.inputValue()) === "" && !(await keys()));
   await fill(); await m.locator('button:text-is("Cancel")').click(); await t(500); const conf = p.locator('.overlay button:has-text("Discard")').first(); if (await conf.count()) await conf.click(); await t(400);
@@ -59,6 +63,12 @@ const iso = (d) => new Date(d + 5.5 * 3600000).toISOString().slice(0, 10);
   ok("the batch ID and comment are back", (await ref.inputValue()) === "DEMO-BATCH-7" && (await m.locator("textarea").inputValue()) === "Resent with the corrected code" && /Files are not kept/.test(await m.innerText())); await shot("4-completed-restored");
   await as("S2", "#/handoffs?client_id=" + sun); ok("still there after a second cut", (await keys()) === 1, hid);
   await p.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.startsWith("brahmastra2:typing:")), v = JSON.parse(localStorage.getItem(k)); v.at -= 4 * 86400000; localStorage.setItem(k, JSON.stringify(v)); }); await as("S2", H); ok("gone after 3 days", !(await keys()));
+  // page 2.346.0: a page printed, and what an embedded page (Third Eye, Drishti) prints or saves, is in the Audit trail
+  await p.route("**/frame-test.html", (r) => r.fulfill({ contentType: "text/html", body: "<body><button id=b>x</button></body>" }));
+  await p.evaluate(() => { const f = document.createElement("iframe"); f.id = "ft"; f.src = "/frame-test.html"; document.body.appendChild(f); }); await t(2500);
+  await p.evaluate(async () => { const w = document.getElementById("ft").contentWindow, d = w.document, a = d.createElement("a"); a.href = w.URL.createObjectURL(new w.Blob(["x"])); a.download = "Made-up score.xlsx"; a.click(); w.saved = 1; const c = d.createElement("a"); c.href = a.href; c.download = "Made-up two.pdf"; c.dispatchEvent(new w.MouseEvent("click")); window.dispatchEvent(new Event("beforeprint")); });
+  await t(1500); const lines = await p.evaluate(async () => { const r = await window.__sql("SELECT action, detail FROM audit_log WHERE action LIKE 'export.%' ORDER BY rowid"); return (r.results || r).map((x) => x.action + "|" + x.detail); });
+  ok("the embedded page's files and a print are in the Audit trail, once each", lines.filter((x) => /Made-up score\.xlsx/.test(x)).length === 1 && lines.filter((x) => /Made-up two\.pdf/.test(x)).length === 1 && lines.filter((x) => /^export\.print\|.*Brahmastra/.test(x)).length === 1, JSON.stringify(lines));
   // the question on Edit profile
   await as("S2", H); ok("not answered: every row and the Excel", /Everyone's rows/.test(await main()) && /Open ledger in OneDrive/.test(await main()));
   await as("M1", "#/clients?client_id=" + sun); await p.locator('button:has-text("Edit profile")').first().click(); await t(1200);
