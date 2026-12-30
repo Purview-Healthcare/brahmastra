@@ -113,10 +113,10 @@ S("1. Wrong passwords: counted per address in front of each account's lock; a lo
   const locked = await login(lk, { ip: "192.0.2.50" });
   ok("five wrong passwords lock the account: the right one is refused (423), the message says for an hour", locked.status === 423 && /locked for an hour/.test(locked.body.error), locked);
   NOW += 59 * 60000;
-  const still = await login(lk, { ip: "192.0.2.51" });
-  ok("59 minutes later it is still locked", still.status === 423, still);
+  const still = await login(lk, { ip: "192.0.2.50" });
+  ok("59 minutes later it is still locked there", still.status === 423, still);
   NOW += 2 * 60000;
-  const open = await login(lk, { ip: "192.0.2.51" });
+  const open = await login(lk, { ip: "192.0.2.50" });
   const row = await q1("SELECT failed_logins, locked_at FROM users WHERE id = ?", lk.id);
   ok("an hour after the lock it has cleared by itself: the right password signs in, the count starts again", open.ok && open.body.token && row.failed_logins === 0 && !row.locked_at, [open, row]);
   NOW += 2 * H;   // the addresses' hour is over

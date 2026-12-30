@@ -48,7 +48,7 @@ r = await change("third-pass-3", "fourth-pass-4"); ok("the right one does not wo
 r = await login(asha, "third-pass-3"); ok("nor at sign-in", !r.ok && r.status === 423, r);
 const log = (await db.prepare("SELECT action, detail FROM audit_log WHERE user_id = ? AND action IN ('auth.fail','auth.locked')").bind(id).all()).results;
 ok("each is in the audit trail, with nothing typed", log.filter((x) => x.action === "auth.fail").length === 8 && log.filter((x) => x.action === "auth.locked").length === 1 && !/wrong-one/.test(JSON.stringify(log)), log);
-await db.prepare("UPDATE users SET locked_at = locked_at - 3601000 WHERE id = ?").bind(id).run();
+await db.prepare("UPDATE auth_hits SET at = at - 3601000").run();
 r = await change("third-pass-3", "fourth-pass-4"); ok("an hour later it works again", r.ok && (await login(asha, "fourth-pass-4")).ok, r);
 await Promise.all(Array.from({ length: 20 }, (_, n) => change("same-moment-" + n, "fifth-pass-5")));
 ok("20 sent at the same moment: five are checked, then it is locked", !!(await row(asha)).locked_at && (await row(asha)).failed_logins === 5, await row(asha).then((x) => x.failed_logins));
