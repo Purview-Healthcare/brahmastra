@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.296.0";
+const VERSION = "2.298.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -666,7 +666,10 @@ const EXTRA_COLUMNS = {
     // The client's emails switched off on the client card (owner, 18 Dec 2026): a list of MAIL_KINDS keys; empty = every email goes
     ["mails_off_json", "TEXT NOT NULL DEFAULT '[]'"],
     // 2.278.0 (owner, 30 Dec 2026): show the ledger and production files to the team, a "yes" or "no" for each scope (showOf)
-    ["files_show_json", "TEXT NOT NULL DEFAULT ''"]],
+    ["files_show_json", "TEXT NOT NULL DEFAULT ''"],
+    // the client's own way, set on its card (owner, 30 Dec 2026, 2.297.0): a paid claim closes in the PMS with no payment posting ('pms'),
+    // and the one person who gets every claim AR sends to be resubmitted
+    ["pay_close", "TEXT NOT NULL DEFAULT ''"], ["resub_person", "TEXT"]],
   // 2.286.0 (owner, 30 Dec 2026): the client's own drop down choices, by list (colsLists): { id: { off: [], add: [] } }
   client_columns: [["lists_json", "TEXT NOT NULL DEFAULT '{}'"]],
   batches: [["source", "TEXT NOT NULL DEFAULT 'file'"], ["web_url", "TEXT NOT NULL DEFAULT ''"],
@@ -3905,7 +3908,7 @@ function composeNote(fields, saag, followUp) {
     `DOS: ${fields.dos || "-"}`, `CLM#: ${fields.clm || "-"}`, `DENIAL: ${fields.denial || "-"}`,
     `SOURCE: ${fields.source || "-"}${fields.ref ? ", REF: " + fields.ref : (fields.source === "Call" ? ", REF: none" : "")}`,
     `PRE CALL CHECK: ${[...(fields.precheck || []), fields.precheck_text].filter(Boolean).join("; ") || "-"}`,
-    `RCA/FINDINGS: ${fields.findings || "-"}`, ...limitLine(fields), ...(fields.remit && fields.remit.mode ? [remitText(fields.remit)] : []),
+    `RCA/FINDINGS: ${fields.findings || "-"}`, ...limitLine(fields), ...(fields.remit && fields.remit.mode ? [remitText(fields.remit)] : []), ...(fields.pms_closed ? ["PMS: account closed, payment received"] : []),
     ...(saag ? [`SAAG: ${saag.status} > ${saag.sub_status} > ${saag.action}`, `BUCKET: ${saag.bucket}`, `EFFECTIVE: ${saag.effective || "-"}`] : []),
   ];
   if (followUp) parts.push(`FOLLOW-UP: ${mmdd(followUp)}`);
@@ -5547,6 +5550,7 @@ async function removeLeftovers(env) {
     AND NOT EXISTS (SELECT 1 FROM allocations l WHERE l.by_user = u.id)
     AND NOT EXISTS (SELECT 1 FROM stack_typed t WHERE t.subject_id = u.id) AND NOT EXISTS (SELECT 1 FROM extra_lines x WHERE x.user_id = u.id OR x.auto_id = u.id)
     AND NOT EXISTS (SELECT 1 FROM clients cl WHERE ${RESP_PEOPLE.map(([, col]) => "cl." + col + " = u.id").join(" OR ")})
+    AND NOT EXISTS (SELECT 1 FROM clients rs WHERE rs.resub_person = u.id)
     AND NOT EXISTS (SELECT 1 FROM client_access g WHERE g.user_id = u.id)
     AND NOT EXISTS (SELECT 1 FROM raci r WHERE instr(r.r_json || r.a_json || r.c_json || r.i_json, u.id) > 0)`)).filter((u) => !leaver(u));
   if (!gone.length) return 0;
@@ -6445,6 +6449,8 @@ async function checkProfile(env, p, { isNew, locations }) {
   const want = ids.filter(Boolean);
   if (want.length) { const ok = new Set((await all(env, `SELECT id FROM users WHERE active = 1 AND id IN (${want.map(() => "?").join(",")})`, ...want)).map((r) => r.id)); if (want.some((i) => !ok.has(i))) miss.push("only people who are active"); }
   if (miss.length) throw bad(`To ${isNew ? "create" : "save"} this client, add ${andList(miss)}.`);
+  // Payment posting is our work again: a paid claim goes to Posting (2.297.0)
+  if (scope.includes("posting")) cols.pay_close = "";
   return { scope, targets, cols };
 }
 /* Who does the work of each scope on a new client (owner, 29 Dec 2026: "responsible person addition is must for all the scopes, without that card
@@ -6473,7 +6479,7 @@ function checkShow(sent, scope, isNew, had = {}) {
 }
 /* "Payment posting: Snail Post (backup Paula PostLead)" for the change history. */
 async function describeProfile(env, c) {
-  const names = await namesOf(env, RESP_PEOPLE.map(([, l]) => c[l]));
+  const names = await namesOf(env, [...RESP_PEOPLE.map(([, l]) => c[l]), c.resub_person]);
   const scope = jsonList(c.scope_json), targets = jsonObj(c.targets_json), out = [];
   for (const [s, label] of SERVICES) {
     const [m, l, b] = RESP_COLS[s];
@@ -6486,6 +6492,8 @@ async function describeProfile(env, c) {
   }
   out.push("Submission follow-up: " + (c.submission_check_mode === "person" ? names.get(c.submission_check_person) || "someone" : c.submission_check_mode === "biller" ? "the biller who sent it" : "not set")
     + (scope.includes("submission") ? ", recheck " + subcheckHours(c) + " working hours after submitting" : ""));
+  out.push("Payment received: " + (c.pay_close === "pms" ? "the account is closed in the PMS, no payment posting" : "standard"));
+  out.push("Resubmissions go to: " + (c.resub_person ? names.get(c.resub_person) || "someone" : "the people who work Submission"));
   return out;
 }
 const diffLines = (before, after) => after.map((x, i) => (x !== before[i] ? x + (before[i] ? "  (was: " + before[i].replace(/^[^:]+: /, "") + ")" : "") : null)).filter(Boolean);
@@ -6540,7 +6548,7 @@ async function noticeResponsibility(env, actor, client, before, after) {
    clients shared with them person-to-person. user.scope is null (everything) or the list of client ids.
    pre: scopePre's one read of the clients and of every share, for many people at once (two queries, not two a person). */
 const SCOPE_CLIENTS_SQL = `SELECT id, roster_names_json, team_json, team_off_json, ar_mode, ar_lead, ar_backup, posting_mode, posting_lead, posting_backup, submission_mode, submission_lead, submission_backup,
-    submission_check_mode, submission_check_person, rejection_mode, rejection_lead, rejection_backup, ar_backup2, posting_backup2, submission_backup2, rejection_backup2, ev_mode, ev_lead, ev_backup, ev_backup2, qa_people_json, qa_auditors_json, name, code, files_show_json FROM clients`;
+    submission_check_mode, submission_check_person, rejection_mode, rejection_lead, rejection_backup, ar_backup2, posting_backup2, submission_backup2, rejection_backup2, ev_mode, ev_lead, ev_backup, ev_backup2, qa_people_json, qa_auditors_json, name, code, files_show_json, resub_person FROM clients`;
 /* The auditor of each scope (owner, 24 Dec 2026: "quality auditor for each scope"): AR's are the client's QA people. */
 const AUDIT_SCOPES = ["ar", "posting", "submission", "rejection", "ev"];
 const auditPicksOf = (cls, userId) => { const out = {}; for (const c of cls) { const m = jsonObj(c.qa_auditors_json); for (const k of AUDIT_SCOPES.slice(1)) if (Array.isArray(m[k]) && m[k].includes(userId)) (out[k] = out[k] || new Set()).add(c.id); } return out; };
@@ -6555,7 +6563,7 @@ async function scopeOf(env, user, pre = null, opt = {}) {
   const cls = pre ? pre.cls : await all(env, SCOPE_CLIENTS_SQL);
   const resp = cls.filter((c) => RESP_PEOPLE.some(([m, l]) => c[l] === user.id && c[m] === "person")).map((c) => c.id);
   // a client's QA people (2.139.0) get the client: they audit its billers' work
-  const onTeam = cls.filter((c) => parseTeam(c.team_json).includes(user.id) || jsonList(c.qa_people_json).includes(user.id)).map((c) => c.id);
+  const onTeam = cls.filter((c) => parseTeam(c.team_json).includes(user.id) || jsonList(c.qa_people_json).includes(user.id) || c.resub_person === user.id).map((c) => c.id);
   user.resp_clients = new Set(resp);
   user.files_show = new Map(cls.map((c) => [c.id, showOf(c)]).filter(([, m]) => SHOW_SCOPES.some((k) => m[k])));
   // picked as the auditor of a scope other than AR (2.227.0): they read the client (view only unless it is theirs) and audit that scope
@@ -8774,7 +8782,8 @@ async function deskShareRun(env, now = Date.now()) {
   const users = await all(env, "SELECT * FROM users WHERE active = 1"), byId = new Map(users.map((u) => [u.id, u])), groups = new Map();
   for (const h of list) {
     const cl = cls.get(h.client_id); if (!cl) continue;
-    let ids = deskResponsible(cl, h.dept === "subcheck" ? "submission" : h.dept, users).ids;
+    // one person gets every resubmission of this client (2.297.0), in today or not
+    let ids = cl.resub_person && ["submission", "rejection"].includes(h.dept) && byId.has(cl.resub_person) ? [cl.resub_person] : deskResponsible(cl, h.dept === "subcheck" ? "submission" : h.dept, users).ids;
     if (!ids.length && h.dept === "rejection") ids = deskResponsible(cl, "submission", users).ids;
     if (!ids.length) continue;
     const kind = h.dept === "posting" ? "posting" : "submission", k = h.client_id + "|" + kind + "|" + ids.slice().sort().join();
@@ -8821,7 +8830,16 @@ async function deskSetFor(env, user) {
   for (const cl of rows) for (const d of ["posting", "submission", "rejection", "subcheck", "ev"]) if (deskActOn(cl, d).includes(u)) out.add(cl.id + "|" + d);
   return out;
 }
+/* The one person a client's resubmissions go to (client card, Workflow), while active. */
+async function resubTo(env, cl) { return cl && cl.resub_person ? one(env, "SELECT id, name FROM users WHERE id = ? AND active = 1", cl.resub_person) : null; }
 async function deskPeople(env, cl, dept) {
+  if (!cl || (dept === "posting" && cl.pay_close === "pms")) return null;
+  const own = await deskOwn(env, cl, dept);
+  if (own || dept !== "submission") return own;
+  // nobody set for Submission: the person every resubmission goes to answers for them
+  const rs = await resubTo(env, cl); return rs ? { lead: rs.id, backup: null } : null;
+}
+async function deskOwn(env, cl, dept) {
   if (!cl || cl[dept + "_mode"] !== "person") return null;
   const L = cl[dept + "_lead"] || null, B1 = cl[dept + "_backup"] || null, B2 = cl[dept + "_backup2"] || null;
   const ids = [L, B1, B2].filter(Boolean);
@@ -8840,9 +8858,68 @@ async function entryDesk(env, clientId, saag) {
   if (!dept) return { dept: "", cl: null, people: null };
   const cl = await one(env, "SELECT * FROM clients WHERE id = ?", clientId);
   if (dept === "submission" && /reject/i.test(saag.status) && (await deskPeople(env, cl, "rejection"))) dept = "rejection";
-  return { dept, cl, people: cl && cl[dept + "_mode"] === "person" ? await deskPeople(env, cl, dept) : null };
+  // no payment posting for this client (2.297.0): a paid claim goes to no desk, its account is closed in the PMS and the claim with it
+  if (dept === "posting" && cl && cl.pay_close === "pms") return { dept: "", cl, people: null, pms: true };
+  return { dept, cl, people: await deskPeople(env, cl, dept) };
 }
-const postingBucket = async (env, clientId, saag) => { if (saag.effective === "AR Closed-Pending Posting" && !((await entryDesk(env, clientId, saag)).people || {}).lead) saag.bucket = "Closed"; };
+/* Returns true when the entry closes the account in the PMS (no payment posting for this client). */
+const postingBucket = async (env, clientId, saag) => { if (saag.effective !== "AR Closed-Pending Posting") return false;
+  const d = await entryDesk(env, clientId, saag);
+  if (d.pms) { saag.effective = "Payment-Cash In Bank"; saag.bucket = "Closed"; return true; }
+  if (!(d.people || {}).lead) saag.bucket = "Closed"; return false; };
+/* Saves a client's own way. pay_close 'pms': Payment posting leaves the scope, and claims still open with Posting come back to AR to be closed
+   in the PMS. resub_person: the open resubmissions AR sent move to them at once. */
+async function saveWay(env, user, c, p) {
+  const pay = p.pay_close === undefined ? c.pay_close || "" : p.pay_close === "pms" ? "pms" : "", rid = p.resub_person === undefined ? c.resub_person || null : str(p.resub_person, 60) || null;
+  const who = rid ? await one(env, "SELECT id, name FROM users WHERE id = ? AND active = 1", rid) : null;
+  if (rid && !who && rid !== c.resub_person) throw bad("Pick an active person for the resubmissions.");
+  const set = { pay_close: pay, resub_person: rid };
+  if (pay === "pms" && c.pay_close !== "pms") {
+    const scope = jsonList(c.scope_json); if (scope.length === 1 && scope[0] === "posting") throw bad("Payment posting is the only work on this client's scope. Add the other work first.");
+    Object.assign(set, { scope_json: JSON.stringify(scope.filter((k) => k !== "posting")), posting_mode: "client", posting_lead: null, posting_backup: null, posting_backup2: null });
+  }
+  const after = { ...c, ...set }, REDO = "client_id = ? AND dept IN ('submission','rejection') AND status IN ('pending','assigned','client') AND NOT (biller_id IS NULL AND saag_action = 'Need to submit')";
+  // taken off, and nobody works Submission: their open claims would be with nobody
+  if (!rid && c.resub_person && !(await deskPeople(env, after, "submission"))) { const n = (await one(env, `SELECT COUNT(*) AS n FROM handoffs WHERE ${REDO}`, c.id)).n;
+    if (n) throw bad(`${plural5(n, "resubmission is", "resubmissions are")} open and nobody works Submission on this client. Pick another person, or add Submission to the scope first.`); }
+  // Payment posting's open claims come back to AR first, while its people are still on the card
+  const back = [], left = [];
+  if (pay === "pms" && c.pay_close !== "pms") for (const h of await all(env, "SELECT id, status FROM handoffs WHERE client_id = ? AND dept = 'posting' AND status IN ('pending','assigned','client')", c.id)) {
+    try { await OPS["handoffs.close"]({ env, user: { ...DAY_SYS, name: user.name || DAY_SYS.name, id: user.id || "" }, payload: { id: h.id, outcome: "back", reason: "Other", note: "No payment posting for this client now. If the payment is received, close the account in the PMS and save the claim as paid." } }); back.push(h.id); }
+    catch (e) { left.push(errText(e)); console.log("Posting claim back to AR: " + errText(e)); } }
+  if (left.length) throw bad(`${plural5(left.length, "claim", "claims")} with Payment posting could not go back to AR, so nothing was changed: ${left[0]}`);
+  await run(env, `UPDATE clients SET ${Object.keys(set).map((k) => k + " = ?").join(", ")} WHERE id = ?`, ...Object.values(set), c.id);
+  let moved = 0;
+  if (who && rid !== c.resub_person) {
+    const hs = await all(env, `SELECT id, claim_id, client_id, dept FROM handoffs WHERE ${REDO} AND COALESCE(assigned_to, '') <> ? LIMIT 2000`, c.id, rid), now = Date.now(); moved = hs.length;
+    await batchAll(env, hs.flatMap((h) => [env.DB.prepare("UPDATE handoffs SET status = CASE WHEN status = 'pending' THEN 'assigned' ELSE status END, assigned_to = ?, assigned_at = ? WHERE id = ? AND status IN ('pending','assigned','client')").bind(rid, now, h.id), claimEvent(env, h.claim_id, user, "handoff_assigned", who.name, { dept: h.dept })]), 40);
+    for (const h of hs) await ledgerEmpFollow(env, h, rid);
+    if (rid !== user.id) await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)", uuid(), rid, now, `Every ${c.name} claim that needs resubmission now comes to you${moved ? ` (${moved} open now)` : ""}. They are on the Submission page.`, "handoffs", c.id);
+  }
+  // the one before: their open resubmissions go to the people who work Submission, at the next minute
+  if (!rid && c.resub_person) { const dp = await deskPeople(env, after, "submission"); if (dp) await run(env, `UPDATE handoffs SET status = CASE WHEN status = 'assigned' THEN 'pending' ELSE status END, assigned_to = NULL, assigned_at = NULL WHERE ${REDO} AND assigned_to = ?`, c.id, c.resub_person); }
+  // and the rechecks they still have go on too, so none waits with someone who may no longer open the client
+  if (c.resub_person && c.resub_person !== rid) { const to = who ? who.id : ((await deskPeople(env, after, "submission")) || {}).lead;
+    if (to && to !== c.resub_person) await run(env, "UPDATE handoffs SET assigned_to = ?, lead_id = CASE WHEN lead_id = ? THEN ? ELSE lead_id END WHERE client_id = ? AND dept = 'subcheck' AND status IN ('pending','assigned','client') AND assigned_to = ?", to, c.resub_person, to, c.id, c.resub_person); }
+  const diff = diffLines(await describeProfile(env, c), await describeProfile(env, after));
+  if (diff.length) await audit(env, user.id ? user : null, "client.save", c.id, diff.join("; ") + (moved ? `; ${plural5(moved, "open resubmission", "open resubmissions")} moved` : "") + (back.length ? `; ${plural5(back.length, "claim", "claims")} came back from Payment posting` : ""));
+  await noticeResponsibility(env, user.id ? user : DAY_SYS, c, c, after);
+  return { ok: true, moved, back: back.length };
+}
+/* Once (owner, 30 Dec 2026): "for hagion if received payment we close account in PMS we do not do payment posting ... all the claims that needs
+   resubmission needs to go to Madhukar". Only when there is exactly one such client and one such person; else the admins are told to pick them. */
+async function hagionWay(env) {
+  if (await getSetting(env, "hagion_way", 0)) return;
+  const cls = (await all(env, "SELECT * FROM clients WHERE active = 1")).filter((c) => /^hagion$/i.test(String(c.name).trim())), us = (await all(env, "SELECT id, name FROM users WHERE active = 1")).filter((u) => /^madhukar\b/i.test(String(u.name).trim()));
+  if (!cls.length && !us.length) return setSetting(env, "hagion_way", 1);
+  const c = cls.length === 1 ? cls[0] : null, u = us.length === 1 ? us[0] : null, miss = [];
+  if (c) await saveWay(env, { ...DAY_SYS, name: "Brahmastra" }, c, { pay_close: "pms", ...(u && !c.resub_person ? { resub_person: u.id } : {}) }); else miss.push("the client Hagion");
+  if (!u) miss.push(us.length ? `which Madhukar (${us.length} people)` : "Madhukar");
+  await setSetting(env, "hagion_way", 1); await setSetting(env, "hagion_way_result", { at: Date.now(), pay: !!c, resub: !!(c && u) });
+  if (miss.length) for (const a of await all(env, "SELECT id FROM users WHERE role = 'admin' AND active = 1")) await ledgerNotice(env, a.id, `Hagion workflow: ${miss.join(" and ")} could not be told for sure. Set it on the client card, Workflow.`, c ? c.id : null);
+}
+const PMS_CLOSED = "Closed: payment received, account closed in the PMS";
+const pmsTick = (note) => { if (!(note && note.pms_closed === true)) throw bad("This client has no payment posting. Close the account in the PMS first, then tick \"I closed this account in the PMS\"."); return true; };
 /* Once: the claims with Payment posting now, sent before 2.283.0, take the bucket Purview too. */
 async function postingBucketBefore(env) {
   if (await getSetting(env, "posting_bucket_filled", 0)) return;
@@ -8859,26 +8936,30 @@ async function sendToDesk(env, user, clientId, saag, targets, now, billerId, led
   if (!dept) return null;
   const mode = cl ? cl[dept + "_mode"] : "";
   const lead = people ? people.lead : null;
+  // every claim AR sends to be resubmitted is one person's on this client (2.297.0): given to them at once
+  const rs = lead && dept !== "posting" && !opt.noBiller ? await resubTo(env, cl) : null, given = [];
   const hs = [];
   for (const t of targets) {
-    if (mode === "person" && lead) {
+    if (lead) {
       const open = await one(env, "SELECT id FROM handoffs WHERE claim_id = ? AND dept = ? AND status IN ('pending','assigned','client')", t.id, dept);
       if (open) continue;
       const due = addWorkingHours(now, tatHours(cl, dept));
       const biller = opt.noBiller ? null : billerId || user.id, hid = uuid();
-      hs.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, biller_id)
-          VALUES (?,?,?,?,'pending',?,?,?,?,?,?,?,?)`)
-        .bind(hid, t.id, clientId, dept, now, user.id, user.name, saag.action, due, lead, people.backup, biller));
+      hs.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, biller_id, assigned_to, assigned_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .bind(hid, t.id, clientId, dept, rs ? "assigned" : "pending", now, user.id, user.name, saag.action, due, lead, people.backup, biller, rs ? rs.id : null, rs ? now : null));
       // In process for AR while the department works it: off the biller's list, no follow-up, until it is done or sent back.
       hs.push(env.DB.prepare("UPDATE claims SET handoff_status = ?, state = ?, state_reason = ?, follow_up_on = '' WHERE id = ?").bind("with_" + dept, IN_PROCESS, "With " + DEPT_LABEL[dept], t.id));
       hs.push(claimEvent(env, t.id, user, "handoff_sent", DEPT_LABEL[dept], { dept, due_at: due }));
+      if (rs) { hs.push(claimEvent(env, t.id, { id: AUTO_ALLOC_BY, name: "Brahmastra" }, "handoff_assigned", rs.name, { dept })); given.push({ claim_id: t.id, client_id: clientId, dept }); }
     } else hs.push(claimEvent(env, t.id, user, "handoff_none", DEPT_LABEL[dept], { dept, mode: mode === "person" ? "unset" : mode || "unset" }));
   }
   if (hs.length) await batchAll(env, hs, 40);
   // the desk's ledger this month gets the claims as new rows (Ledgers): written at its next sync
-  if (mode === "person" && lead && !opt.noLedger) { try { await ledgerQueue(env, clientId, dept === "posting" ? "posting" : "submission", targets.map((t) => t.id), `From AR (${saag.action}): ${user.name}`, dept === "posting" ? ledgerRecs : null); } catch (e) { console.log("Ledger queue: " + errText(e)); } }
-  const leadName = lead ? (await one(env, "SELECT name FROM users WHERE id = ?", lead) || {}).name : "";
-  return { dept, label: DEPT_LABEL[dept], mode: mode === "person" && !lead ? "unset" : mode || "unset", to: leadName || "" };
+  if (lead && !opt.noLedger) { try { await ledgerQueue(env, clientId, dept === "posting" ? "posting" : "submission", targets.map((t) => t.id), `From AR (${saag.action}): ${user.name}`, dept === "posting" ? ledgerRecs : null); } catch (e) { console.log("Ledger queue: " + errText(e)); } }
+  for (const h of given) await ledgerEmpFollow(env, h, rs.id);
+  const leadName = rs ? rs.name : lead ? (await one(env, "SELECT name FROM users WHERE id = ?", lead) || {}).name : "";
+  return { dept, label: DEPT_LABEL[dept], mode: lead ? "person" : mode === "person" ? "unset" : mode || "unset", to: leadName || "" };
 }
 /* ---- 2.279.0 (owner, 30 Dec 2026: "when some is removed then all the claims in his account will be moved to the currecnt accountable
    person's account", "this is for all the scopes") ----
@@ -9089,6 +9170,7 @@ function deskTeamIds(cl, hdept, users) {
   if (!cl) return [];
   if (hdept === "ev") return [...new Set([cl.ev_lead, cl.ev_backup, cl.ev_backup2].filter(Boolean))];
   const depts = hdept === "posting" ? ["posting"] : ["submission", "rejection"], out = [];
+  if (hdept !== "posting" && cl.resub_person && users.some((u) => u.id === cl.resub_person && u.active)) out.push(cl.resub_person);
   for (const d of depts) { for (const id of deskResponsible(cl, d, users).ids) if (!out.includes(id)) out.push(id);
     for (const id of [cl[d + "_lead"], cl[d + "_backup"], cl[d + "_backup2"]]) if (id && !out.includes(id)) out.push(id); }
   return out;
@@ -9150,7 +9232,7 @@ async function workflowMine(env, user) {
     const people = {};
     for (const k of scope) people[k] = { lead: (named(k) && nm.get(c[k + "_lead"])) || "",
       backups: c[k + "_mode"] === "person" ? [c[k + "_backup"], c[k + "_backup2"]].map((id) => nm.get(id)).filter(Boolean) : [], workers: deskResponsible(c, k, users).ids.map((id) => nm.get(id)).filter(Boolean) };
-    out.push({ id: c.id, name: c.name, scope, mine, people, checker: (checker && nm.get(checker)) || "", tat: { posting: tatHours(c, "posting"), submission: tatHours(c, "submission"), recheck: subcheckHours(c) },
+    out.push({ id: c.id, name: c.name, scope, mine, people, pay_close: c.pay_close || "", resub: (c.resub_person && nm.get(c.resub_person)) || "", checker: (checker && nm.get(checker)) || "", tat: { posting: tatHours(c, "posting"), submission: tatHours(c, "submission"), recheck: subcheckHours(c) },
       ledger: { posting: ledgers.has(c.id + "|posting"), submission: ledgers.has(c.id + "|submission"), fax: ledgers.has(c.id + "|fax"), two: ledgers.has(c.id + "|two") }, pms: pms.has(c.id) });
   }
   return { clients: out };
@@ -9165,6 +9247,7 @@ function profileGaps(c, locCount, activeIds) {
     if (c[m] !== "person" || !c[l]) g.push(SERVICE_NAME[s] + " responsible person");
     else if (!activeIds.has(c[l])) g.push(SERVICE_NAME[s] + " responsible person (the one set is no longer active)");
   }
+  if (c.resub_person && !activeIds.has(c.resub_person)) g.push("the person resubmissions go to (the one set is no longer active)");
   // without a scope of work yet, still flag a department pointed at someone who has left
   if (!scope.length) for (const s of ["posting", "submission", "rejection"]) { const [m, l] = RESP_COLS[s]; if (c[m] === "person" && c[l] && !activeIds.has(c[l])) g.push(SERVICE_NAME[s] + " responsible person (the one set is no longer active)"); }
   return g;
@@ -9248,7 +9331,7 @@ function addWorkingHours(ms, hours) {
 }
 /* Where a Needs attention claim can go after review: the departments that have a person on this client. */
 // posted: Posting closed it (read only): the review can only keep it closed
-const reviewShape = (r) => ({ ...r, posted: r.state === "closed" && r.handoff_status === "posted", depts: ["posting", "submission", "rejection", "ev"].filter((d) => r[d + "_mode"] === "person").map((d) => ({ id: d, label: DEPT_LABEL[d] })) });
+const reviewShape = (r) => ({ ...r, posted: r.state === "closed" && r.handoff_status === "posted", depts: ["posting", "submission", "rejection", "ev"].filter((d) => r[d + "_mode"] === "person" || (d === "submission" && r.resub_person)).map((d) => ({ id: d, label: DEPT_LABEL[d] })) });
 async function reviewPeople(env, user) {
   return (await visibleUsers(env, user)).filter((u) => u.active && u.role === "user" && !userDesk(u)).map((u) => ({ id: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -12605,7 +12688,7 @@ async function ledgerProtect(tok, base, on) {
 }
 /* recsBy: claim id -> the rows to write for it (a Without EOB remittance: one row a service line, filled); others get one plain row */
 /* A claim a team lead sends to a desk on purpose (Review › Back to the department, Return to biller › a desk) goes on that desk's
-   ledger this month too, as a biller's entry does (REC item 5, 2.296.0). EV has no ledger. A failed write never stops the send. */
+   ledger this month too, as a biller's entry does (REC item 5, 2.298.0). EV has no ledger. A failed write never stops the send. */
 async function reviewLedger(env, c, dept, note) {
   if (!["posting", "submission", "rejection"].includes(dept)) return 0;
   try { return await ledgerQueue(env, c.client_id, dept === "posting" ? "posting" : "submission", [c.id], note); } catch (e) { console.log("Ledger queue: " + errText(e)); return 0; }
@@ -14474,11 +14557,30 @@ const WFT_NEXT = ["Next month's ledger", async (X, env) => {
   const next = ledgerNextMonth(), { ledger } = await ledgerMake(env, null, X.cid, "submission", next), l = (await X.as("s1", "ledger.list", { client_id: X.cid })).ledgers.find((x) => x.id === ledger.id);
   X.check("Next month's ledger is made, the team can open it, in the same mode", !!l && l.next === true && l.mode === "live" && !!l.web_url, l && { next: l.next, mode: l.mode, link: !!l.web_url });
 }];
+// a client's own way (owner, 30 Dec 2026, Hagion): paid = closed in the PMS with no posting, every resubmission to one person
+const WFT_WAY = ["The client's own way: paid closes in the PMS, resubmissions go to one person", async (X, env) => {
+  const n = await X.no("bi", "clients.saveWay", { client_id: X.cid, pay_close: "pms" }); X.check("A biller cannot change the client's workflow", !n.ok);
+  await X.as("al", "clients.saveWay", { client_id: X.cid, pay_close: "pms", resub_person: wftUid("no") });
+  const cl = (await X.as("al", "clients.list")).clients.find((c) => c.id === X.cid); X.check("The client card says both", cl.pay_close === "pms" && cl.resub_name === WFT_PEOPLE.no[0] && !cl.scope_of_work.includes("posting"), { pay: cl.pay_close, who: cl.resub_name, scope: cl.scope_of_work });
+  const ar = await X.claims(), c = (ar.c || [])[0], d = (ar.d || [])[0]; if (!c || !d) throw new Error("The claims to work are not in AR");
+  // their follow-up day is today for the test, as in the step before
+  for (const x of [c, d]) await run(env, "UPDATE claims SET follow_up_on = ? WHERE id = ? AND client_id = ?", X.today, x.id, X.cid);
+  await X.as("al", "alloc.apply", { client_id: X.cid, assignments: [c, d].map((x) => ({ id: x.id, user_id: wftUid("bi") })) });
+  const pay = { saag: WFT_SAAG.post, note: { source: "Portal", findings: "Test: the payment is received" }, desk: true };
+  await X.as("bi", "queue.open", { id: c.id }); const no = await X.no("bi", "queue.complete", { id: c.id, ...pay }); X.check("Not saved until the account is closed in the PMS", !no.ok && /PMS/.test(no.e), no.e || "it was saved");
+  await X.as("bi", "queue.complete", { id: c.id, ...pay, note: { ...pay.note, pms_closed: true } });
+  await X.as("bi", "queue.open", { id: d.id }); await X.as("bi", "queue.complete", { id: d.id, saag: WFT_SAAG.resub, note: { source: "Portal", findings: "Test: corrected, send it again" }, desk: true });
+  const now = await X.claims(), c2 = (now.c || [])[0] || {}, posts = (await one(env, "SELECT COUNT(*) AS n FROM handoffs WHERE claim_id = ? AND dept = 'posting'", c.id)).n, po = await X.no("po", "handoffs.list", { client_id: X.cid, dept: "posting", view: "open" });
+  X.cell("c", "ar", c2.state === "closed" ? "Paid, closed in the PMS" : `Paid, but the claim is ${c2.state}`, c2.state === "closed" && c2.last_bucket === "Closed", "The claim is closed"); X.cell("c", "post", posts ? "Went to Posting" : "Never goes there", !posts, "Nothing goes to Payment posting"); X.check("The poster has nothing to post", !po.ok || !po.r.rows.length, po.ok ? po.r.rows.length : "");
+  const mine = (await wftDesk(X, "no", "submission")).filter((h) => h.claim_id === d.id && h.assigned_to === wftUid("no")), s1 = (await wftDesk(X, "s1", "submission")).filter((h) => h.claim_id === d.id && h.assigned_to === wftUid("s1")), sl = await wftDesk(X, "sl", "submission");
+  X.cell("d", "sub", mine.length ? "With the one person" : "Not with the one person", mine.length === 1 && !s1.length, "With the person every resubmission goes to"); X.check("The Submission team lead sees it too, with that person's name", sl.some((h) => h.claim_id === d.id && h.assigned_to === wftUid("no")), sl.length);
+  if (mine.length) { await X.as("no", "handoffs.close", { id: mine[0].id, outcome: "complete", note: "Test: sent again", proof: { date: X.today, mode: "Electronic" } }); const d2 = ((await X.claims()).d || [])[0] || {}; X.check("That person sends it again, AR follows up", d2.handoff_status === "submitted" && !!d2.follow_up_on, d2.handoff_status); }
+}];
 const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_AR_ROWS, WFT_CLOSE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_LAST];
 const WFT_WALK = {
   rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), ...WFT_AR_PART],
   naec: [...WFT_MAKE, WFT_UPLOAD, wftAutoRead("the first read", WFT_NAEC_WHO), WFT_ASSIGN, wftWorkAll(["s1", "s2"]), ...WFT_AR_PART],
-  one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT],
+  one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT, WFT_WAY],
 };
 
 /* the real clients, only read: is each open claim with someone who works that client's desk? Counts, never a patient */
@@ -14500,7 +14602,7 @@ async function wftReal(env) {
     if (String(c.id).startsWith(WFT_ID)) continue;
     const r = { id: c.id, name: c.name, open: 0, nobody: 0, left: 0, other: 0, blind: [], lost: lost.get(c.id) || 0, cut: cut.get(c.id) || 0, early: early.get(c.id) || 0 };
     for (const d of ["posting", "submission"]) if (jsonList(c.scope_json).includes(d)) for (const id of deskResponsible(c, d, users).ids) if (await blind(id, c.id)) r.blind.push(byId.get(id).name);
-    for (const h of hs) if (h.client_id === c.id) { r.open += h.n; const ok = new Set([...deskResponsible(c, h.dept, users).ids, ...(h.dept === "rejection" ? deskResponsible(c, "submission", users).ids : []), ...deskSetOn(c, h.dept)]); if (!h.assigned_to) r.nobody += h.n; else if (!act.get(h.assigned_to)) r.left += h.n; else if (ok.size && !ok.has(h.assigned_to)) r.other += h.n; }
+    for (const h of hs) if (h.client_id === c.id) { r.open += h.n; const ok = new Set([...deskResponsible(c, h.dept, users).ids, ...(h.dept === "rejection" ? deskResponsible(c, "submission", users).ids : []), ...deskSetOn(c, h.dept), ...(h.dept !== "posting" && c.resub_person ? [c.resub_person] : [])]); if (!h.assigned_to) r.nobody += h.n; else if (!act.get(h.assigned_to)) r.left += h.n; else if (ok.size && !ok.has(h.assigned_to)) r.other += h.n; }
     for (const l of ls) if (l.client_id === c.id) { r.open += l.n; if (!l.emp) r.nobody += l.n; else if (!emps.has(l.emp)) r.left += l.n; }
     for (const x of cs) if (x.client_id === c.id) { r.open += x.n; if (!act.get(x.assigned_to)) r.left += x.n; }
     if (r.open || r.blind.length || r.lost || r.cut || r.early) out.push(r);
@@ -15112,7 +15214,7 @@ const OPS = {
     const noLinks = (c) => (cutAny(user, c.id) ? { ...c, od_link: "", od_inventory_link: "", od_production_link: "", od_prod_json: "{}", workbook_link: "" } : c);
     return { services: SERVICES, wf_reader: await isFeedbackReader(env, user), clients: clients.map(noLinks).map((c) => ({ ...shape(c), files_show: showOf(c), stamp: clientStamp(c), wf_asks: wfAsks.filter((a) => a.client_id === c.id).slice(0, 20), cols_changed: colsChanged(c), cols_wait: colsWaiting(c), locations: locs.filter((l) => l.client_id === c.id).map(shape),
       scope_of_work: jsonList(c.scope_json), targets: jsonObj(c.targets_json), mails_off: mailsOff(c), od: { name: c.od_name || "", link: c.od_link || "", inventory: c.od_inventory_link || "", production: c.od_production_link || "", status: jsonObj(c.od_status_json),
-        scopes: Object.fromEntries(Object.entries(jsonObj(c.od_prod_json)).map(([k, v]) => [k, { link: v.link || "", path: v.path || "" }])) }, resp_names: Object.fromEntries(RESP_PEOPLE.map(([, l]) => [l, c[l] ? nm.get(c[l]) || "someone" : ""])),
+        scopes: Object.fromEntries(Object.entries(jsonObj(c.od_prod_json)).map(([k, v]) => [k, { link: v.link || "", path: v.path || "" }])) }, resp_names: Object.fromEntries(RESP_PEOPLE.map(([, l]) => [l, c[l] ? nm.get(c[l]) || "someone" : ""])), resub_name: c.resub_person ? nm.get(c.resub_person) || "someone" : "",
       profile_gaps: profileGaps(c, locs.filter((l) => l.client_id === c.id && l.active).length, activeIds), team_names: Object.fromEntries(parseTeam(c.team_json).map((id) => [id, nm.get(id) || ""])), qa_people: jsonList(c.qa_people_json).filter((id) => activeIds.has(id)).map((id) => ({ id, name: nm.get(id) || "" })),
       qa_auditors: Object.fromEntries(Object.entries(jsonObj(c.qa_auditors_json)).map(([k, v]) => [k, (Array.isArray(v) ? v : []).filter((id) => activeIds.has(id)).map((id) => ({ id, name: nm.get(id) || "" }))])), qa_leads: c.qa_leads !== 0, qa_smes: c.qa_smes !== 0, qa_target: c.qa_target == null ? 0.98 : c.qa_target, responsible_me: !!(user.resp_clients && user.resp_clients.has(c.id)),
       // an acting lead (AR backup) edits the clients they back up, as the team lead does (2.157.0): this list is a biller call for them
@@ -15186,6 +15288,13 @@ const OPS = {
     if (env.EMAIL_PROVIDER && to.length && !env.DEMO && run_ctx && run_ctx.waitUntil) { run_ctx.waitUntil(mail().then(record).catch(() => {})); return { ok: true, id, sending: to.map((u) => u.name) }; }
     await mail(); await record();
     return { ok: true, id, emailed: sent.sort(), sending: [], to: to.map((u) => u.name) };
+  },
+  /* The client's own way (owner, 30 Dec 2026, 2.297.0): what happens when the payment is received, and who gets every resubmission. */
+  "clients.saveWay": async ({ env, user, payload }) => {
+    const c = await one(env, "SELECT * FROM clients WHERE id = ?", str(payload.client_id, 60)); if (!c) throw bad("Client not found.");
+    editableOr(user, c.id);
+    if (user.role !== "supervisor") throw denied("Changing the workflow is for team leads and up.");
+    return saveWay(env, user, c, payload);
   },
   /* A workflow change handled: the feedback people (or the admin) mark it done, here or in their Feedback inbox. */
   "clients.wfDone": async ({ env, user, payload }) => {
@@ -20052,13 +20161,15 @@ const OPS = {
     if (payload.desk && !(c.state === "in_progress" && c.assigned_to === user.id)) throw bad("This claim was already saved, or it is no longer open on your desk.");
     // A repeat of your own save (a stale tab): only a new entry asked for on purpose from the claim (rework) is added.
     if (!payload.rework && c.state === "completed" && c.last_worked_by === user.id) throw bad("You already saved this claim. Open it again to add another entry.");
-    const saag = validateWork(payload); await postingBucket(env, c.client_id, saag);
+    const saag = validateWork(payload), pms = await postingBucket(env, c.client_id, saag);
     const fields = cleanNoteFields(payload.note, c);
-    const remit = cleanRemit(payload.note && payload.note.remit, saag); if (remit) fields.remit = remit;
+    // nobody posts this client's payments: no remittance and no EOB asked for, only that the account is closed in the PMS (2.297.0)
+    const remit = pms ? null : cleanRemit(payload.note && payload.note.remit, saag); if (remit) fields.remit = remit;
+    if (pms) fields.pms_closed = pmsTick(payload.note);
     // 2.268.0: the columns the client's lead added to its AR report, typed with the note
     const ownX = colsClean((await colsOf(env, c.client_id, "ar")).add, payload.note && payload.note.x); if (ownX.length) fields.x = ownX;
     const lastWork = await one(env, "SELECT MAX(created_at) AS at FROM notes WHERE claim_id = ? AND kind = 'work'", c.id);
-    await requireAttachment(env, c.id, saag, lastWork && lastWork.at, remit);
+    if (!pms) await requireAttachment(env, c.id, saag, lastWork && lastWork.at, remit);
     // the date worked is the person's own working day (the owner's rule): an entry saved after midnight during a night shift is
     // worked on the day the shift began, and its follow-up counts from that day (workDayOf); until 2.121.0 the calendar date
     const today = workDayOf(user.shift, Date.now(), isoDate(payload.today) || isoToday()).day;
@@ -20082,7 +20193,7 @@ const OPS = {
       targets.push(...sibs);
     }
     const newState = closed ? "closed" : "completed";
-    const reason = closed ? "Closed: " + saag.effective + (saag.bucket === "Closed" || saag.effective === "AR Closed-Pending Posting" ? "" : " (bucket " + saag.bucket + ")") : "";
+    const reason = pms ? PMS_CLOSED : closed ? "Closed: " + saag.effective + (saag.bucket === "Closed" || saag.effective === "AR Closed-Pending Posting" ? "" : " (bucket " + saag.bucket + ")") : "";
     const stmts = [];
     // an entry that needs its document (EOB, appeal or reconsideration letter), applied to the patient's other claims: each of them
     // gets the file attached to the first one, so Payment posting (or whoever works it next) finds the EOB on every claim; the data is
@@ -20192,11 +20303,13 @@ const OPS = {
     if (deskOf(user) && !(await canSeeClaim(env, user, c))) throw denied("This claim is not in your queue.");
     if (postedClosed(c)) throw bad("Posting closed this claim (the payment is posted): its notes can no longer be edited.");
     if (n.created_at <= (await postedLockAt(env, c))) throw bad("Posting closed this claim (the payment was posted) before an upload reopened it: the entries from before can no longer be edited.");
-    const saag = validateWork(payload); await postingBucket(env, c.client_id, saag);
+    const saag = validateWork(payload), pms = await postingBucket(env, c.client_id, saag);
     const fields = cleanNoteFields(payload.note, c);
-    const remit = cleanRemit(payload.note && payload.note.remit, saag); if (remit) fields.remit = remit;
+    // nobody posts this client's payments: no remittance and no EOB asked for, only that the account is closed in the PMS (2.297.0)
+    const remit = pms ? null : cleanRemit(payload.note && payload.note.remit, saag); if (remit) fields.remit = remit;
+    if (pms) fields.pms_closed = pmsTick(payload.note);
     let oldRemit = null; try { const was = JSON.parse(n.fields_json || "{}"); oldRemit = was.remit || null; if (was.x) fields.x = was.x; } catch (e) { oldRemit = null; }
-    if (!attachNeeded({ status: n.status, sub_status: n.sub_status, action: n.action }, oldRemit)) {
+    if (!pms && !attachNeeded({ status: n.status, sub_status: n.sub_status, action: n.action }, oldRemit)) {
       const prev = await one(env, "SELECT MAX(created_at) AS at FROM notes WHERE claim_id = ? AND kind = 'work' AND created_at < ?", c.id, n.created_at);
       await requireAttachment(env, c.id, saag, prev && prev.at, remit);
     }
@@ -20225,7 +20338,7 @@ const OPS = {
     if (sets) {
       const newState = held ? c.state : closed ? "closed" : (c.state === "closed" ? "completed" : c.state);
       stmts.push(env.DB.prepare(`UPDATE claims SET state = ?, state_reason = ?, last_status_code = ?, last_action_code = ?, last_sub_status = ?, last_bucket = ?, last_effective = ?, last_note_action = ?, last_note = ?, follow_up_on = ?, updated_at = ? WHERE id = ?`)
-        .bind(newState, held ? c.state_reason : closed ? "Closed: " + saag.effective : "", saag.status, saag.action, saag.sub_status, saag.bucket, saag.effective, "", comment.slice(0, NOTE_WHOLE), held ? c.follow_up_on : followUp, now, c.id));
+        .bind(newState, held ? c.state_reason : pms ? PMS_CLOSED : closed ? "Closed: " + saag.effective : "", saag.status, saag.action, saag.sub_status, saag.bucket, saag.effective, "", comment.slice(0, NOTE_WHOLE), held ? c.follow_up_on : followUp, now, c.id));
     }
     stmts.push(claimEvent(env, c.id, user, "edited", "", { note_id: n.id }));
     const lim = saveLimitsStmt(env, user, c.client_id, c.payer, fields, "note");
@@ -21235,7 +21348,7 @@ const OPS = {
       if (!reason) throw bad("Pick the rejection reason.");
       if (!commentOk(note)) throw bad("Write what was rejected and why, a few words at least.");
       guard = env.DB.prepare(`UPDATE handoffs SET status = 'rejected', done_at = ?, done_by = ?, done_by_name = ?, reason = ?, note = ? WHERE id = ? AND ${STILL}`).bind(now, user.id, user.name, reason, note, h.id);
-      const cl = await one(env, "SELECT submission_mode, submission_lead, submission_backup, rejection_mode, rejection_lead, rejection_backup, submission_tat_hours FROM clients WHERE id = ?", h.client_id);
+      const cl = await one(env, "SELECT submission_mode, submission_lead, submission_backup, rejection_mode, rejection_lead, rejection_backup, submission_tat_hours, resub_person FROM clients WHERE id = ?", h.client_id);
       // The Rejections person first (their top priority), otherwise the Submission team.
       const rej = await deskPeople(env, cl, "rejection"), sub = await deskPeople(env, cl, "submission");
       const toRej = !!rej, toSub = !!sub;
@@ -21497,7 +21610,7 @@ const OPS = {
   "attention.list": async ({ env, user }) => {
     const rows = await all(env, `SELECT c.id, c.last_worked_on, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.age_days, c.tier, c.state, c.handoff_status, c.follow_up_on,
         c.last_status_code, c.last_sub_status, c.last_action_code, c.last_note, c.escalated_at, c.escalated_by, c.assigned_to, u.name AS assigned_name, e.name AS escalated_by_name, cl.name AS client_name, l.name AS location_name,
-        cl.posting_mode, cl.submission_mode, cl.rejection_mode, cl.ev_mode,
+        cl.posting_mode, cl.submission_mode, cl.resub_person, cl.rejection_mode, cl.ev_mode,
         (SELECT h.dept FROM handoffs h WHERE h.claim_id = c.id AND h.status IN ('back','assistance') ORDER BY h.done_at DESC LIMIT 1) AS last_dept,
         (SELECT hb.dept FROM handoffs hb WHERE hb.claim_id = c.id AND hb.status IN ('assistance','back') AND hb.done_at = c.escalated_at LIMIT 1) AS bounced_dept,
         (SELECT COUNT(*) FROM handoffs hr WHERE hr.claim_id = c.id AND hr.status IN ('assistance','back')) AS returns,
@@ -21675,7 +21788,7 @@ const OPS = {
   },
   "attention.fromDesks": async ({ env, user }) => {
     const rows = await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.reason, h.note, h.done_at, h.done_by_name, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.state, c.handoff_status,
-        c.client_id, c.assigned_to, c.assigned_at, c.reviewed_at, c.reviewed_by_name, h.biller_id, h.created_by, cl.posting_mode, cl.submission_mode, cl.rejection_mode, cl.ev_mode,
+        c.client_id, c.assigned_to, c.assigned_at, c.reviewed_at, c.reviewed_by_name, h.biller_id, h.created_by, cl.posting_mode, cl.submission_mode, cl.resub_person, cl.rejection_mode, cl.ev_mode,
         cl.name AS client_name, l.name AS location_name, u.name AS biller_name,
         (SELECT COUNT(*) FROM handoffs r WHERE r.claim_id = h.claim_id AND r.status IN ('back','assistance')) AS returns
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations l ON l.id = c.location_id LEFT JOIN users u ON u.id = c.assigned_to
@@ -24264,7 +24377,7 @@ const OPS = {
       to = b.name; waits = atDesk ? DEPT_LABEL[atDesk.dept] : ""; reopened = c.state === "closed";
     }
     await env.DB.batch(stmts);
-    // REC item 5 (2.296.0): a claim the review sends back to Posting / Submission / Rejections also goes on that desk's ledger this
+    // REC item 5 (2.298.0): a claim the review sends back to Posting / Submission / Rejections also goes on that desk's ledger this
     // month, as a biller's entry does (sendToDesk): desks that work from their ledger never saw it before
     if (route === "dept") await reviewLedger(env, c, payload.dept, `From review (${user.name}): ${next}`);
     await audit(env, user, "attention.review", c.client_id, `${cno}: to ${to}`);
@@ -25033,9 +25146,9 @@ async function claimBundle(env, user, c, opts = {}) {
   const attachments = files.map((a) => ({ ...a, deletable: !locked && a.created_at > lockAt && !opts.viewOnly && (leadFor(user, c.client_id) || (a.user_id === user.id && now - a.created_at <= EDIT_WINDOW_MS)) }));
   // whether this client has an active Posting / Submission / Rejections person (the same rule as queue.complete): a claim sent
   // there leaves AR with no follow-up date until the desk is done
-  const dc = await one(env, `SELECT ${["posting", "submission", "rejection"].map((d) => `${d}_mode, ${d}_lead, ${d}_backup`).join(", ")}, subcheck_hours FROM clients WHERE id = ?`, c.client_id);
+  const dc = await one(env, `SELECT ${["posting", "submission", "rejection"].map((d) => `${d}_mode, ${d}_lead, ${d}_backup`).join(", ")}, subcheck_hours, pay_close, resub_person FROM clients WHERE id = ?`, c.client_id), rs = await resubTo(env, dc);
   const [dp, ds, dr] = await Promise.all(["posting", "submission", "rejection"].map((d) => deskPeople(env, dc, d)));
-  return { claim: { ...rest, lines, raw: wholeRaw(raw, c.file_comments), earlier_work: earlier, mine: c.assigned_to === user.id, payer_limits: limits || null, desk_posting: !!dp, desk_submission: !!ds, desk_rejection: !!dr, recheck_hours: subcheckHours(dc), locked, view_only: !!opts.viewOnly, view_share: !!opts.viewShare, returned, returns_count, qa_rework }, notes: shaped, attachments, siblings,
+  return { claim: { ...rest, lines, raw: wholeRaw(raw, c.file_comments), earlier_work: earlier, mine: c.assigned_to === user.id, payer_limits: limits || null, desk_posting: !!dp, desk_submission: !!ds, desk_rejection: !!dr, pay_close: (dc && dc.pay_close) || "", resub_to: rs ? rs.name : "", recheck_hours: subcheckHours(dc), locked, view_only: !!opts.viewOnly, view_share: !!opts.viewShare, returned, returns_count, qa_rework }, notes: shaped, attachments, siblings,
     handoffs: handoffs.map((h) => ({ ...h, proof: jsonObj(h.proof_json), proof_json: undefined, overdue: ["pending", "assigned"].includes(h.status) && Date.now() > h.due_at, recheck_hours: subcheckHours(dc) })), handoff_role: role, payer_limits: limits || null,
     // 2.133.0: the ledger review (posting never closes a claim: the biller checks every CPT and closes)
     ledger: (await one(env, "SELECT 1 AS x FROM ledger_rows WHERE claim_id = ? LIMIT 1", c.id)) ? await ledgerReviewOf(env, c) : null };
@@ -25054,6 +25167,7 @@ const WORKER = {
       // 2.279.0: the claims of someone taken off a client card first (one still to move, and once those from before)
       try { await ensureReady(env); await closedBackOnce(env); } catch (e) { console.log("Closed claims that came back: " + errText(e)); }
       try { await ensureReady(env); await roleLeftBefore(env); await roleLeftRun(env); } catch (e) { console.log("Claims of a removed person: " + errText(e)); }
+      if (!env.DEMO) { try { await ensureReady(env); await hagionWay(env); } catch (e) { console.log("Hagion workflow: " + errText(e)); } }
       try { await ensureReady(env); await postingBucketBefore(env); } catch (e) { console.log("Bucket of claims with Posting: " + errText(e)); }
       try { await lastNoteWhole(env); } catch (e) { console.log("Latest notes: " + errText(e)); }
       if (!env.DEMO) { try { await ensureReady(env); const r = await deskShareRun(env); if (r.given) console.log(`Desk claims given out: ${r.given}`); } catch (e) { console.log("Desk claims given out: " + errText(e)); } }
@@ -25150,7 +25264,7 @@ async function handleRequest(request, env, ctx, seen = {}) {
       if (!env.DB) throw new ApiError(500, "No D1 database is bound as DB. Add the binding in the Worker settings.");
       await ensureReady(env);
       await loadHolidays(env);
-      if (url.pathname === "/" || url.pathname === "/health") { const dc = env.DB ? await getSetting(env, "demo_client", null).catch(() => null) : null; const dd = dc && dc.state === "done" ? await getSetting(env, "demo_data", null).catch(() => null) : null; return json({ ok: true, app: "brahmastra-api", version: VERSION, ...(dc ? { demo_client: dc.state + (dc.state === "waiting" && dc.missing ? ": " + dc.missing.join(", ") : "") } : {}), ...(dd ? { demo_data: dd.state } : {}), workflow_test: env.DB ? await wftPublic(env).catch(() => null) : null }); }
+      if (url.pathname === "/" || url.pathname === "/health") { const dc = env.DB ? await getSetting(env, "demo_client", null).catch(() => null) : null; const dd = dc && dc.state === "done" ? await getSetting(env, "demo_data", null).catch(() => null) : null; return json({ ok: true, app: "brahmastra-api", version: VERSION, ...(dc ? { demo_client: dc.state + (dc.state === "waiting" && dc.missing ? ": " + dc.missing.join(", ") : "") } : {}), ...(dd ? { demo_data: dd.state } : {}), workflow_test: env.DB ? await wftPublic(env).catch(() => null) : null, hagion_way: env.DB ? await getSetting(env, "hagion_way_result", null).catch(() => null) : null }); }
       if (url.pathname === "/api" && request.method === "POST") {
         let body;
         try { body = await request.json(); } catch { throw bad("Send a JSON body like {op, payload}."); }

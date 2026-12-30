@@ -1,4 +1,4 @@
-/* Suite 277 (server 2.296.0, REC item 5, owner 30 Dec 2026): "after review, claims are not going back to selected scope". A claim a team
+/* Suite 277 (server 2.298.0, REC item 5, owner 30 Dec 2026): "after review, claims are not going back to selected scope". A claim a team
    lead sends to a desk on purpose (Needs attention › Review › Back to the department, Return to biller › Posting / Submission) also goes
    on that desk's ledger this month, as a biller's entry does; before, only the desk item was made and desks that work from their ledger
    never saw it. Made-up people and claims only. */

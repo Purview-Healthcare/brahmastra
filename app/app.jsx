@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.345.0";
+const APP_VERSION = "2.347.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -136,9 +136,10 @@ const ROUTED_EFFECTIVE = (action) => /^Need to Post\/Posting Correction$/i.test(
   : /^(Need to submit|Need to Resubmit)$/i.test(action || "") ? "Pending-Submission" : /^(Client to refile|Need to Submit Paper Claim)$/i.test(action || "") ? "Pending-Client Assistance" : "";
 /* Says where the claim goes before the biller saves (every place the SAAG is picked shares WorkForm: My day, the claim, editing an
    entry, the team lead's Review). desk: the Submission desk's name for this claim (Rejections first for a rejected claim). */
-function DeskNote({ action, desk, noEob }) {
-  const r = ROUTED_EFFECTIVE(action);
-  if (r === "Pending-Submission") return <div className="alert desk-note sub" role="note"><span className="dn-ic">→</span><div><b>This claim goes to the {desk || "Submission"} desk when you save.</b> Pending-Submission · bucket Purview. Write clearly what to resubmit and why: the desk works from your note.</div></div>;
+function DeskNote({ action, desk, noEob, pms, resub }) {
+  const r = pms ? "" : ROUTED_EFFECTIVE(action);
+  if (pms) return <div className="alert desk-note post" role="note"><span className="dn-ic">✓</span><div><b>No payment posting for this client.</b> Close the account in the PMS, tick the box below and save. The claim closes here too: Payment-Cash In Bank · bucket Closed.</div></div>;
+  if (r === "Pending-Submission") return <div className="alert desk-note sub" role="note"><span className="dn-ic">→</span><div><b>This claim goes to {resub ? resub : `the ${desk || "Submission"} desk`} when you save.</b> Pending-Submission · bucket Purview. Write clearly what to resubmit and why: the desk works from your note.</div></div>;
   if (r === "AR Closed-Pending Posting") return <div className="alert desk-note post" role="note"><span className="dn-ic">→</span><div><b>This claim goes to the Payment posting desk when you save.</b> {noEob ? "Without EOB: Posting posts from the remittance you typed above. Write what to post." : "Attach the EOB (a must) and write what to post. Without them it comes back to AR."} Bucket Purview until the payment is posted, then Closed.</div></div>;
   if (r === "Pending-Client Assistance") return <div className="alert warn desk-note" role="note"><span className="dn-ic">!</span><div><b>No desk: the client refiles or sends this claim.</b> Bucket Client · Pending-Client Assistance. It stays with you; follow up with the client.</div></div>;
   return null;
@@ -236,7 +237,7 @@ function composeNote(fields, saag, followUp) {
     `PRE CALL CHECK: ${pre || "-"}`, `RCA/FINDINGS: ${t(fields.findings) || "-"}`,
     ...(/^\d{4}-\d{2}-\d{2}$/.test(fields.denial_date || "") ? [`DENIAL DATE: ${mmdd(fields.denial_date)}`] : []),
     ...(limDays(fields.tfl) ? [`TFL: ${limDays(fields.tfl)} days`] : []), ...(limDays(fields.afl) ? [`AFL: ${limDays(fields.afl)} days`] : []),
-    ...(fields.remit && fields.remit.mode ? [remitText(fields.remit)] : []),
+    ...(fields.remit && fields.remit.mode ? [remitText(fields.remit)] : []), ...(fields.pms_closed ? ["PMS: account closed, payment received"] : []),
     ...(saag ? [`SAAG: ${t(saag.status) || "-"} > ${t(saag.sub_status) || "-"} > ${t(saag.action) || "-"}`, `BUCKET: ${t(saag.bucket) || "-"}`, `EFFECTIVE: ${t(saag.effective) || "-"}`] : []),
   ];
   if (followUp) parts.push(`FOLLOW-UP: ${mmdd(followUp)}`);
@@ -2442,6 +2443,9 @@ const HELP_TOPICS = [
     s: ["Enter the amounts. Brahmastra shows the balance left at once.", "Paid in full ($0 left): nothing more to pick.", "Money left: pick the reason, then the next action (AR assistance, client assistance, both, or Other).",
       "No action needed is only for Claim already posted. Tick to confirm it.", "Other needs a comment. Paid more than the balance? Tick This is a credit / overpayment and write a few words. It goes to the team lead for review.",
       "A balance left goes to the client's AR team lead (Needs attention, Sent back). It does not close."], to: [["handoffs"]] },
+  { id: "clientway", t: "Close paid claims in the PMS, one person for resubmissions", k: "no payment posting pms close account paid received resubmission resubmit one person client workflow own way", who: "Team leads and up", f: "l dl", to: [["clients"]],
+    s: ["Open Manage, then Clients & locations, and the client's Workflow line (or Edit profile, step 7).", "When the payment is received: pick Send to Payment posting, or Close the account in the PMS.", "With the PMS way the biller picks Need to Post, ticks I closed this account in the PMS and saves. The claim closes. Nothing goes to Posting.",
+      "Resubmissions go to: pick one person. Every claim AR sends to resubmit goes to them, the open ones too.", "Press Save."] },
   { id: "reportcols", t: "Change the columns of a client's reports", k: "report columns column dropdown choices options add remove hide excel format production file ledger appointment sheet header custom own client workflow", who: "Team leads and up", f: "l dl", to: [["clients"]],
     s: ["On Add client: open Report columns. On a client you have: Clients & locations, open the Report columns line on the client's card, or Edit profile, Report columns. On a ledger: the Columns button.",
       "Go file by file. Take the tick off a column to remove it: any column can go. It is hidden, not deleted. To add one: type its name, pick what goes in it, press Add column.",
@@ -3128,6 +3132,7 @@ const GUIDE = [
   ]],
   ["Clients and setup", [
     ["addclient", "Add a client", "Name, work, targets, team leads, report columns and workflow"],
+    ["clientway", "Close paid claims in the PMS", "No payment posting, one person gets every resubmission"],
     ["reportcols", "Change report columns", "Columns and dropdown choices of a client's Excel reports"],
     ["profile", "Edit a client's card", "Locations, targets, people, files, emails"],
     ["responsible", "Set who does each desk", "The team lead and up to two backups"],
@@ -8439,6 +8444,7 @@ function deskLogic(kind) {
         <>Two or more: <b>the same number each</b>. The next claim goes to who was given the fewest today for that client. A tie goes to who has fewer open.</>,
         <><b>Only who is in today</b> gets claims. If nobody is in, all of them share.</>,
         <>No Responsible person on the card: the claim <b>waits for the team lead</b>.</>,
+        ...(sub ? [<>A client card can name <b>one person for all resubmissions</b> (Workflow): then they get every one, in today or not.</>] : [<>A client that closes paid accounts in the PMS (Workflow on its card) sends nothing here.</>]),
         ...(sub ? [<>Rejections go to the Rejections people. If none are set, to the Submission people.</>, <>A recheck goes to the follow-up person on the client card, or to the biller who sent the claim.</>] : []) ]],
       ["Which one to work first", [
         ...(sub ? [<><b>Rejections</b> are on top.</>] : []),
@@ -10675,7 +10681,7 @@ function NoteFieldList({ f }) {
   if (!f) return null;
   return <dl className="nf"><dt>DOS</dt><dd>{f.dos || "–"}</dd><dt>CLM#</dt><dd className="mono">{f.clm || "–"}</dd><dt>Denial</dt><dd>{f.denial || "–"}</dd>
     <dt>Source</dt><dd>{f.source || "–"}{f.ref ? " · REF " + f.ref : ""}</dd><dt>Pre call check</dt><dd>{[...(f.precheck || []), f.precheck_text].filter(Boolean).join("; ") || "–"}</dd>
-    <dt>RCA / findings</dt><dd style={{ whiteSpace: "pre-wrap" }}>{f.findings || "–"}</dd><RemitView r={f.remit} />{f.action ? <><dt>Action</dt><dd><b>{f.action}</b></dd></> : null}</dl>;
+    <dt>RCA / findings</dt><dd style={{ whiteSpace: "pre-wrap" }}>{f.findings || "–"}</dd><RemitView r={f.remit} />{f.pms_closed ? <><dt>PMS</dt><dd>Account closed, payment received</dd></> : null}{f.action ? <><dt>Action</dt><dd><b>{f.action}</b></dd></> : null}</dl>;
 }
 function HistEvent({ it, onEdit, onFile }) {
   const D = (bg, ic) => <div className="dot" style={{ background: bg }}>{ic}</div>;
@@ -13440,6 +13446,9 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
   const ownC = useOwnCols(claim.client_id, "ar", !compact);
   useEffect(() => { if (!ownC.length) return; const n = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, ""), raw = Object.entries(claim.raw || {});
     setNote((o) => { const x = { ...(o.x || {}) }; for (const a of ownC) if (x[a.h] === undefined) { const hit = raw.find(([k, v]) => n(k) === n(a.h) && v !== "" && v != null); if (hit) { const v = a.k === "date" ? (parseDateAny(hit[1]) || "") : String(hit[1]).trim(); if (v && (a.k !== "list" || (a.o || []).includes(v)) && (a.k !== "yesno" || ["Yes", "No"].includes(v)) && (!["money", "number"].includes(a.k) || /^-?\$?-?[\d,]*\.?\d+$/.test(v))) x[a.h] = v; } } return { ...o, x }; }); }, [ownC.length, claim.id]);
+  // no payment posting for this client (client card, Workflow): a paid claim is closed in the PMS and closes here (server 2.297.0)
+  const pmsWay = claim.pay_close === "pms", isPost = (a) => ROUTED_EFFECTIVE(a) === "AR Closed-Pending Posting", pms = pmsWay && isPost(saag.action);
+  const effOf = (a, e) => (pmsWay && isPost(a) ? "Payment-Cash In Bank" : ROUTED_EFFECTIVE(a) || e || "");
   const subs = saagSubs(saag.status);
   const acts = saagActions(saag.status, saag.sub_status);
   const closed = isClosedSaag(saag);
@@ -13454,7 +13463,7 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
   const pickStatus = (v) => { setSaag({ status: v, sub_status: "", action: "", effective: "", bucket: "" }); if (v !== REMIT_PAID) setNote((n) => (n.remit ? { ...n, remit: null } : n)); };
   const pickSub = (v) => { setSaag((s) => ({ ...s, sub_status: v, action: "", effective: "", bucket: "" })); if (REMIT_EOB_SUBS.test(v)) setNote((n) => (n.remit && n.remit.mode === "no_eob" ? { ...n, remit: { ...n.remit, mode: "eob" } } : n)); setNote((n) => ({ ...n, denial: (!n.denial || SAAG.subStatuses.includes(n.denial)) ? v : n.denial })); };
   const bucketOf = (eff) => (eff === "AR Closed-Pending Posting" && !claim.desk_posting ? "Closed" : EFFECTIVE_BUCKET[eff]);
-  const pickAction = (v) => { const a = acts.find((x) => x.action === v); const eff = ROUTED_EFFECTIVE(v) || (a ? a.effective : ""); setSaag((s) => ({ ...s, action: v, effective: eff, bucket: bucketOf(eff) || s.bucket || "" })); };
+  const pickAction = (v) => { const a = acts.find((x) => x.action === v); const eff = effOf(v, a && a.effective); setNote((n) => (n.pms_closed ? { ...n, pms_closed: false } : n)); setSaag((s) => ({ ...s, action: v, effective: eff, bucket: bucketOf(eff) || s.bucket || "" })); };
   const togglePre = (p) => setNote((n) => ({ ...n, precheck: n.precheck.includes(p) ? n.precheck.filter((x) => x !== p) : [...n.precheck, p] }));
   // what the team picked most for this payer, and the team's note templates
   const sug = useRpc("saag.suggest", { client_id: claim.client_id, payer: claim.payer }, [claim.id], !!claim.client_id);
@@ -13463,7 +13472,7 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
   const sugRows = ((sug.data && sug.data.rows) || []).filter((x) => saagActions(x.status, x.sub_status).some((y) => y.action === x.action));
   const pickSug = (x) => {
     const a = saagActions(x.status, x.sub_status).find((y) => y.action === x.action);
-    const eff = ROUTED_EFFECTIVE(x.action) || (a ? a.effective : "");
+    const eff = effOf(x.action, a && a.effective);
     setSaag({ status: x.status, sub_status: x.sub_status, action: x.action, effective: eff, bucket: bucketOf(eff) || x.bucket || "" });
     setNote((n) => ({ ...n, remit: x.status === REMIT_PAID ? n.remit || null : null, denial: (!n.denial || SAAG.subStatuses.includes(n.denial)) ? x.sub_status : n.denial }));
   };
@@ -13478,16 +13487,17 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
   else if (note.source === "Call" && callMins(note.call_start, note.call_end) == null) missing.push("a call end time after the start time");
   if (!closed && !toDesk && followUp && followUp > addDaysISO(today, 365)) missing.push("a follow-up date within a year from today");
   if ((String(note.tfl || "").trim() && !limDays(note.tfl)) || (String(note.afl || "").trim() && !limDays(note.afl))) missing.push("TFL / AFL as a number of days");
-  const paid = saag.status === REMIT_PAID, remit = paid ? note.remit || null : null;
+  if (pms && !note.pms_closed) missing.push("the tick that the account is closed in the PMS");
+  const paid = saag.status === REMIT_PAID && !pms, remit = paid ? note.remit || null : null;
   if (paid && !(remit && remit.mode)) missing.push("With EOB or Without EOB");
   if (paid && remit && remit.mode === "no_eob") { const rc = remitCheck(remit); if (rc.errors.length) missing.push("the remittance (" + rc.errors.join("; ") + ")"); }
-  const needFile = attachNeeded(saag, remit);
+  const needFile = pms ? "" : attachNeeded(saag, remit);
   if (needFile && newFiles === 0) missing.push(`an attachment (EOB / appeal document) for "${needFile}"`);
   const ready = !missing.length;
   const noteMissing = missing.filter((m) => m === "RCA / findings" || m === "call REF");
   // only "Add as note" offered (a claim not on a biller's list): ask only for what a note needs
   const onlyNote = !!buttons && buttons.length > 0 && buttons.every((b) => b.noSaag), shownMissing = onlyNote ? noteMissing : missing;
-  const preview = composeNote({ ...note, dos: mmdd(note.dos) || note.dos }, saag, fu);
+  const preview = composeNote({ ...note, dos: mmdd(note.dos) || note.dos, ...(pms ? { remit: null } : { pms_closed: false }) }, saag, fu);
   const submit = async (key) => { setBusy(key); setErr(null); try { await onSave({ saag, note, follow_up_on: fu, escalate }, key); } catch (e) { setErr(e.message); } setBusy(null); };
   const sel = (v, on, list, ph, dis) => <Combo value={v} onChange={on} disabled={dis} placeholder={ph} options={[{ id: "", label: ph }, ...list.map((x) => ({ id: x, label: x }))]} />;
   const setN = (k) => (v) => setNote((n) => ({ ...n, [k]: v }));
@@ -13504,7 +13514,8 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
           <Field label="Bucket" hint={ROUTED_EFFECTIVE(saag.action) ? "Workflow: " + saag.effective : saag.effective ? "Effective matrix: " + saag.effective : "set from the action; change it if needed"}><Combo value={saag.bucket} disabled={!!ROUTED_EFFECTIVE(saag.action)} onChange={(v) => setSaag((s) => ({ ...s, bucket: v }))} placeholder="Pick…" options={BUCKETS4.map((b) => ({ id: b, label: b }))} /></Field>
         </div>
         {paid && <RemitBox claim={claim} remit={remit} setRemit={(v) => setNote((n) => ({ ...n, remit: v }))} eobOnly={REMIT_EOB_SUBS.test(saag.sub_status || "")} />}
-        <DeskNote action={saag.action} desk={subDesk} noEob={!!(remit && remit.mode === "no_eob")} />
+        <DeskNote action={saag.action} desk={subDesk} noEob={!!(remit && remit.mode === "no_eob")} pms={pms} resub={subDesk ? claim.resub_to : ""} />
+        {pms && <label className="check mt8"><input type="checkbox" checked={!!note.pms_closed} onChange={(e) => setN("pms_closed")(e.target.checked)} /> <b>I closed this account in the PMS</b> <Star /></label>}
         <ClaimTips claim={claim} saag={saag} onUseDate={closed ? undefined : (d) => setFollowUp(d)} />
       </div>
       <div className="group">
@@ -13524,8 +13535,8 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
         <div className="row" style={{ gap: 18, alignItems: "flex-end", flexWrap: "wrap" }}>
           {!closed && !toDesk && <Field label="Follow-up due" hint={autoFollow ? <>{pastFu ? <span className="amber-ink">{fmtDate(followUp)} is in the past, so the usual date is used. </span> : null}Due {fmtDate(autoFollow)}: <b>date worked + 15 days</b>{autoFollow !== addDaysISO(today, FOLLOW_UP_DAYS) ? ` (moved off ${movedOffWhy(addDaysISO(today, FOLLOW_UP_DAYS), autoFollow)})` : ""}. Change it only if the payer gave a date.</> : "set once you pick the action"}><input className="input" type="date" style={{ width: 190 }} value={fu} min={today} onChange={(e) => setFollowUp(e.target.value)} /></Field>}
           {saag.effective === "AR Closed-Pending Posting" ? <div className="alert info"><b>AR closed, posting pending.</b> {claim.desk_posting ? "It goes to Posting and leaves your list; Posting closes it when the payment is posted (then only QA is left)." : "This client's profile has no active Posting person yet: the claim closes for AR, ask your team lead to set one so the payment gets posted."}</div>
-            : saag.effective === "Pending-Submission" ? <div className="alert info"><b>Pending submission, not closed.</b> {subDesk ? `It goes to ${subDesk}; once it is submitted it comes back to AR for its follow-up (15 days), with the recheck ${claim.recheck_hours || 48} working hours after submitting and any rejection.` : "This client's profile has no active Submission person yet: it stays on your list with a follow-up in 15 days."}</div>
-            : closed && saag.status && <div className="alert info">This entry closes the claim: it leaves the desk and the follow-up list.</div>}
+            : saag.effective === "Pending-Submission" ? <div className="alert info"><b>Pending submission, not closed.</b> {subDesk ? `It goes to ${claim.resub_to || subDesk}; once it is submitted it comes back to AR for its follow-up (15 days), with the recheck ${claim.recheck_hours || 48} working hours after submitting and any rejection.` : "This client's profile has no active Submission person yet: it stays on your list with a follow-up in 15 days."}</div>
+            : closed && saag.status && <div className="alert info">{pms ? <b>Payment received, account closed in the PMS. </b> : null}This entry closes the claim: it leaves the desk and the follow-up list.</div>}
           {!compact && <label className="check" style={{ paddingBottom: 8 }}><input type="checkbox" checked={escalate} onChange={(e) => setEscalate(e.target.checked)} /> Flag for my team lead (escalate)</label>}
           <span style={{ flex: 1 }} />{extraActions}
         </div>
@@ -13676,7 +13687,7 @@ function NotesList({ notes, me, claim, onChanged }) {
                     <dt>DOS</dt><dd>{f.dos || "–"}</dd><dt>CLM#</dt><dd className="mono">{f.clm || "–"}</dd><dt>Denial</dt><dd>{f.denial || "–"}</dd>
                     <dt>Source</dt><dd>{f.source || "–"}{f.ref ? <span className="mono"> · REF {f.ref}</span> : null}</dd>
                     <dt>Pre call check</dt><dd>{[...(f.precheck || []), f.precheck_text].filter(Boolean).join("; ") || "–"}</dd>
-                    <dt>RCA / findings</dt><dd style={{ whiteSpace: "pre-wrap" }}>{f.findings || "–"}</dd><RemitView r={f.remit} />{f.action ? <><dt>Action</dt><dd className="b">{f.action}</dd></> : null}
+                    <dt>RCA / findings</dt><dd style={{ whiteSpace: "pre-wrap" }}>{f.findings || "–"}</dd><RemitView r={f.remit} />{f.pms_closed ? <><dt>PMS</dt><dd>Account closed, payment received</dd></> : null}{f.action ? <><dt>Action</dt><dd className="b">{f.action}</dd></> : null}
                   </dl>
                 ) : <div className="small mt8" style={{ whiteSpace: "pre-wrap" }}>{n.comment}</div>}
                 <details className="mt8"><summary className="tiny muted" style={{ cursor: "pointer" }}>one-cell note as stored</summary><div className="cell mt8">{n.comment}</div></details>
@@ -17215,14 +17226,14 @@ function wfCharts(c) {
   const lead = (k) => (c.people[k] && c.people[k].lead) || "";
   const sup = (k) => (as[k] === "lead" ? "You" : as[k] === "backup" ? "You" + (lead(k) ? ", backup for " + lead(k) : "") : lead(k) || WF_NAME[k] + " supervisor");
   const biller = wfWorkers(c, "ar", "AR biller", "AR billers"), poster = wfWorkers(c, "posting", "Poster", "posters");
-  const subber = wfWorkers(c, "submission", "Submission person", "Submission people"), rejecter = wfWorkers(c, "rejection", "Rejections person", "Rejections people");
+  const subber = c.resub || wfWorkers(c, "submission", "Submission person", "Submission people"), rejecter = wfWorkers(c, "rejection", "Rejections person", "Rejections people");
   const evp = wfWorkers(c, "ev", "Verifier", "verifiers");
   const id = c.id, P = { claims: ["claims", { clientId: id }], give: ["allocate", { clientId: id }], inv: ["inventory", { clientId: id }], att: ["attention", { client_id: id }],
     post: ["handoffs", { client_id: id, dept: "posting" }], sub: ["handoffs", { client_id: id, dept: "submission" }], rej: ["handoffs", { client_id: id, dept: "rejection" }],
     aud: ["qaaudit"], paud: ["deskqa"], ev: ["dentalev", { client_id: id }] };
   const n = (key, col, row, t, d, who, pages, o) => ({ id: key, col, row, t, d, who, pages: pages || [], ...(o || {}) });
   const S = (k) => ({ mine: mine(k) }), END = { end: true }, out = [];
-  const sub = has("submission"), post = has("posting"), ev = has("ev"), desks = sub || post;
+  const sub = has("submission") || !!c.resub, post = has("posting"), ev = has("ev"), desks = sub || post;
   if (on("ar")) {
     const nodes = [n("inv", 0, 1, "Inventory uploaded", "The client's claims file is loaded", sup("ar"), [P.inv], S("ar")),
       n("give", 1, 1, "Claims given out", "The supervisor allocates, or the 5 PM run does", sup("ar"), [P.give], S("ar")),
@@ -17233,7 +17244,7 @@ function wfCharts(c) {
     let r = 1;
     if (sub) { nodes.push(n("sub", 3, r, "Submission", "Sends or resends the claim", subber, [P.sub, P.claims]), n("suba", 4, r, "Back with the biller", `Rechecked in ${c.tat.recheck} working hours, follow-up in 15 days`, biller, [P.claims])); links.push(["work", "sub"], ["sub", "suba"]); r++; }
     if (post) { nodes.push(n("post", 3, r, "Payment posting", "Posts the payment", poster, [P.post, P.claims]), n("cl", 4, r, "Claim closed", "Paid in full. A balance left comes to Needs attention", "", [P.claims], END)); links.push(["work", "post"], ["post", "cl"]); r++; }
-    else { nodes.push(n("cl", 3, r, "Paid: claim closed", "Payment posting is not in our scope here", "", [P.claims], END)); links.push(["work", "cl"]); r++; }
+    else { nodes.push(n("cl", 3, r, "Paid: claim closed", c.pay_close === "pms" ? "Account closed in the PMS. No payment posting" : "Payment posting is not in our scope here", c.pay_close === "pms" ? biller : "", [P.claims], END)); links.push(["work", "cl"]); r++; }
     nodes.push(n("att", 3, r, "Needs attention", desks ? "Biller asks for help, or a desk sends it back" : "Biller asks for help", sup("ar"), [P.att], S("ar")),
       n("dec", 4, r, "Supervisor decides", "Give it to a biller" + (desks || ev ? ", a desk" : "") + " or the client", sup("ar"), [P.att], S("ar")),
       n("aud", 2, r, "Audit", "A sample is checked. Errors go back to the biller", sup("ar") + " or QA", [P.aud], S("ar")));
@@ -17333,18 +17344,18 @@ let WF_LAST = "", WF_TAB = "";
    saved). A change wanted for one client is written here and goes by email to the feedback people (clients.wfAsk). ---------- */
 const wfTextOk = (t) => { const x = String(t || "").trim(); return x.length >= 8 && x.split(/\s+/).filter((w) => w.length >= 2).length >= 2 && /[a-zA-Z]/.test(x); };   // the server's commentOk
 const WF_STD_NOTE = "This is the standard workflow. If this client needs any change, write it here. It goes by email to the people set to receive feedback (and to their Feedback inbox).";
-function wfStdClient(id, name, p, users) {
+function wfStdClient(id, name, p, users, way) {
   const nm = (x) => ((users || []).find((u) => u.id === x) || {}).name || "";
   const scope = (p.scope || []).filter((k) => WF_NAME[k]);
   const people = Object.fromEntries(scope.map((k) => { const r = p.resp[k] || {}; return [k, { lead: nm(r.lead), backups: [r.backup, r.backup2].map(nm).filter(Boolean), workers: [] }]; }));
   const sc = p.resp.subcheck || {};
-  return { id: id || "new", name: name || "New client", scope, mine: scope.map((key) => ({ key, as: "std" })), people, checker: sc.mode === "person" ? nm(sc.lead) : "",
+  return { id: id || "new", name: name || "New client", pay_close: (way && way.pay_close) || "", resub: (way && way.resub_name) || "", scope, mine: scope.map((key) => ({ key, as: "std" })), people, checker: sc.mode === "person" ? nm(sc.lead) : "",
     tat: { posting: Number(p.tat.posting) || 24, submission: Number(p.tat.submission) || 24, recheck: Number(p.tat.subcheck) || 48 }, ledger: {}, pms: false };
 }
 function WfStandardModal({ c, onClose }) {
   const charts = c.scope.length ? wfCharts(c) : [], [tab, setTab] = useState(""), ch = charts.find((x) => x.key === tab) || charts[0];
-  return <Modal full title={"Standard workflow · " + c.name} sub="Every client follows this. Only the work this client has is shown." onClose={onClose}>
-    <div className="alert warn" style={{ marginBottom: 10 }}>{WF_STD_NOTE}</div>
+  return <Modal full title={(c.pay_close || c.resub ? "Workflow · " : "Standard workflow · ") + c.name} sub={c.pay_close || c.resub ? "This client's own way. Only the work this client has is shown." : "Every client follows this. Only the work this client has is shown."} onClose={onClose}>
+    {!(c.pay_close || c.resub) && <div className="alert warn" style={{ marginBottom: 10 }}>{WF_STD_NOTE}</div>}
     {ch ? <WfChart key={ch.key} name={c.name} chart={ch} open={() => null} tabs={charts.map((x) => [x.key, x.title])} onTab={setTab} /> : <Empty>Tick the work we do for this client first.</Empty>}
   </Modal>;
 }
@@ -17356,14 +17367,34 @@ function ClientColumnsLine({ c, onSaved }) {
   return <details className="fold wf-line cols-line" onToggle={(e) => { if (e.target === e.currentTarget) setOpen(e.currentTarget.open); }}><summary><b>Report columns</b><span className="muted small">{wt.length > 0 && <><span className="badge amber">{wt.join(", ")} not made yet: go through the columns</span> </>}{ch.length ? <span className="badge teal">{plural(ch.length, "report")} changed</span> : <span className="badge green">Standard columns</span>} {ch.length ? ch.join(", ") + " · " : ""}remove or add columns, change dropdown choices</span></summary>
     {open && <ReportColumns clientId={c.id} onSaved={onSaved} />}</details>;
 }
+/* This client's own way (owner, 30 Dec 2026, page 2.347.0): what happens when the payment is received, and who gets every resubmission. */
+function ClientWay({ c, ctx, can, onChanged }) {
+  const was = { pay: c.pay_close === "pms" ? "pms" : "", who: c.resub_person || "" }, [f, setF] = useState(was), [busy, setBusy] = useState(false);
+  useEffect(() => setF(was), [c.id, was.pay, was.who]);
+  const people = (ctx.users || []).filter((u) => u.active !== false).map((u) => ({ id: u.id, label: u.name, sub: u.designation || "" })), opts = f.who && !people.some((u) => u.id === f.who) ? [{ id: f.who, label: c.resub_name || "Not active" }, ...people] : people;
+  const save = async () => { setBusy(true); try { const r = await rpc("clients.saveWay", { client_id: c.id, pay_close: f.pay, resub_person: f.who }); toast("Workflow saved." + (r.moved ? ` ${plural(r.moved, "open resubmission")} moved.` : "") + (r.back ? ` ${plural(r.back, "claim")} came back to AR from Payment posting.` : "")); onChanged(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const posting = (c.scope_of_work || []).includes("posting");
+  return <div className="way-box" style={{ margin: "8px 0" }}>
+    <div className="grid g2">
+      <div role="radiogroup" aria-label="When the payment is received"><div className="b small">When the payment is received</div>
+        {[["", "Send to Payment posting", "The usual way"], ["pms", "Close the account in the PMS", "No payment posting. The claim closes here too"]].map(([k, l, d]) => <label key={k} className="check small" style={{ display: "block", margin: "4px 0" }}><input type="radio" name={"way-" + c.id} disabled={!can} checked={f.pay === k} onChange={() => setF({ ...f, pay: k })} /> <b>{l}</b> <span className="tiny muted">{d}</span></label>)}</div>
+      <div><div className="b small">Resubmissions go to</div><div style={{ margin: "4px 0" }}><Combo sm width={260} disabled={!can} value={f.who} onChange={(v) => setF({ ...f, who: v || "" })} placeholder="The people who work Submission" options={opts} /></div>
+        <div className="tiny muted">{f.who ? "Every claim AR sends to resubmit goes to this person." : "Pick one person to send them every resubmission."}</div></div>
+    </div>
+    {f.pay === "pms" && !was.pay && posting && <div className="alert warn small mt8">Payment posting comes off this client's scope. Claims open with Posting now go back to AR.</div>}
+    {can && (f.pay !== was.pay || f.who !== was.who) && <div className="row mt8" style={{ gap: 6 }}><button type="button" className="btn sm primary" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button><button type="button" className="btn sm" disabled={busy} onClick={() => setF(was)}>Cancel</button></div>}
+  </div>;
+}
 /* The client card's Workflow line (flat: the open step of Edit profile): the state, every change asked (newest first), Open the workflow, Ask a change, and Mark done for the feedback people. */
 function ClientWorkflowLine({ flat, c, ctx, me, reader, onChanged }) {
   const asks = c.wf_asks || [], [show, setShow] = useState(false), [ask, setAsk] = useState(null), [busy, setBusy] = useState(false);
   const canAsk = me && me.role === "supervisor" && c.can_edit !== false;
   const send = async () => { setBusy(true); try { const r = await rpc("clients.wfAsk", { client_id: c.id, text: ask }); toast("Change sent" + ((r.emailed || r.sending || []).length ? " to " + (r.emailed || r.sending).join(", ") : "") + ". It is in the Feedback inbox too."); setAsk(null); onChanged(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   const done = async (a, d) => { setBusy(true); try { await rpc("clients.wfDone", { id: a.id, done: d }); onChanged(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const own = [c.pay_close === "pms" && "Paid: closed in the PMS, no posting", c.resub_person && "Resubmissions: " + c.resub_name].filter(Boolean), badge = own.length ? <>{own.map((t) => <span key={t} className="badge teal" style={{ marginRight: 4 }}>{t}</span>)}{asks.length > 0 && wfBadge(asks)}</> : wfBadge(asks);
   const body = <>
-    <div className="small muted" style={{ margin: "6px 0" }}>{WF_STD_NOTE}</div>
+    {!evOnlyScope(c.scope_of_work) && <ClientWay c={c} ctx={ctx} can={canAsk} onChanged={onChanged} />}
+    <div className="small muted" style={{ margin: "6px 0" }}>{own.length ? "Everything else follows the standard workflow. If this client needs another change, write it here. It goes by email to the feedback people." : WF_STD_NOTE}</div>
     {asks.map((a) => <div key={a.id} className="wf-ask"><div className="small">“{a.text}”</div>
       <div className="tiny muted">Asked by {a.user_name || "someone"} on {fmtWhen(a.at)}{a.status === "done" ? " · done by " + (a.done_by_name || "the feedback people") + (a.done_at ? " on " + fmtWhen(a.done_at) : "") : " · waiting"}
         {reader && <button type="button" className="btn sm link" disabled={busy} onClick={() => done(a, a.status !== "done")}>{a.status === "done" ? "Open it again" : "Mark done"}</button>}</div></div>)}
@@ -17371,10 +17402,10 @@ function ClientWorkflowLine({ flat, c, ctx, me, reader, onChanged }) {
       <div className="row" style={{ gap: 6, marginTop: 6 }}><button type="button" className="btn sm primary" disabled={busy || !wfTextOk(ask)} onClick={send}>Send the change</button><button type="button" className="btn sm" onClick={() => setAsk(null)}>Cancel</button></div></div>
     : <div className="row" style={{ gap: 6, marginTop: 8 }}><button type="button" className="btn sm" onClick={() => setShow(true)}>Open the workflow</button>{canAsk && <button type="button" className="btn sm" onClick={() => setAsk("")}>Ask a change</button>}
       {!reader && <span className="tiny muted">Mark done: the feedback people and the admin.</span>}</div>}
-    {show && <WfStandardModal c={wfStdClient(c.id, c.name, profileFrom(c), ctx.users)} onClose={() => setShow(false)} />}
+    {show && <WfStandardModal c={wfStdClient(c.id, c.name, profileFrom(c), ctx.users, c)} onClose={() => setShow(false)} />}
   </>;
-  if (flat) return <div className="wf-line"><div className="small">{wfBadge(asks)}</div>{body}</div>;
-  return <details className="fold wf-line"><summary><b>Workflow</b><span className="muted small">{wfBadge(asks)} {asks.length ? plural(asks.length, "change") + " asked · open the chart" : "standard workflow · open the chart, ask a change"}</span></summary>{body}</details>;
+  if (flat) return <div className="wf-line"><div className="small">{badge}</div>{body}</div>;
+  return <details className="fold wf-line"><summary><b>Workflow</b><span className="muted small">{badge} {asks.length ? plural(asks.length, "change") + " asked · open the chart" : own.length ? "open the chart, change it" : "standard workflow · open the chart, ask a change"}</span></summary>{body}</details>;
 }   // the client and the scope picked last, so opening it again shows the same chart
 /* One row of small client buttons, one row of tabs for the parts of the scope, one chart (owner, 23 Dec 2026: no scrolling). */
 function WorkflowPanel({ me, go, allowed, onClose }) {
