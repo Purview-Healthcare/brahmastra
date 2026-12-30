@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.267.0";
+const VERSION = "2.268.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -11590,6 +11590,12 @@ async function ledgerProtect(tok, base, on) {
   } catch (e) { /* a sheet someone unprotected by hand, or protected with a password: written as it is */ }
 }
 /* recsBy: claim id -> the rows to write for it (a Without EOB remittance: one row a service line, filled); others get one plain row */
+/* A claim a team lead sends to a desk on purpose (Review › Back to the department, Return to biller › a desk) goes on that desk's
+   ledger this month too, as a biller's entry does (REC item 5, 2.268.0). EV has no ledger. A failed write never stops the send. */
+async function reviewLedger(env, c, dept, note) {
+  if (!["posting", "submission", "rejection"].includes(dept)) return 0;
+  try { return await ledgerQueue(env, c.client_id, dept === "posting" ? "posting" : "submission", [c.id], note); } catch (e) { console.log("Ledger queue: " + errText(e)); return 0; }
+}
 async function ledgerQueue(env, clientId, kind, claimIds, note, recsBy = null) {
   const lg = await one(env, "SELECT id FROM ledgers WHERE client_id = ? AND kind = ? AND month = ? AND active = 1 AND item_id <> ''", clientId, kind, isoToday().slice(0, 7));
   if (!lg || !claimIds.length) return 0;
@@ -22400,6 +22406,9 @@ const OPS = {
       to = b.name; waits = atDesk ? DEPT_LABEL[atDesk.dept] : ""; reopened = c.state === "closed";
     }
     await env.DB.batch(stmts);
+    // REC item 5 (2.268.0): a claim the review sends back to Posting / Submission / Rejections also goes on that desk's ledger this
+    // month, as a biller's entry does (sendToDesk): desks that work from their ledger never saw it before
+    if (route === "dept") await reviewLedger(env, c, payload.dept, `From review (${user.name}): ${next}`);
     await audit(env, user, "attention.review", c.client_id, `${cno}: to ${to}`);
     return { ok: true, to, waits, reopened };
   },
@@ -22451,6 +22460,7 @@ const OPS = {
       st.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), people.lead, now, `${user.name} returned claim ${cno} to ${label} (${label} error). Why: ${reason} To do: ${todo}`.slice(0, 300), "handoffs", c.client_id));
       st.push(claimEvent(env, c.id, user, "returned_to_biller", label, { reason, todo, n: nD, from_state: c.state, reopened: wasPosted || ["closed", "excluded", "completed"].includes(c.state), dept, where, kind: "desk", due_at: due, ...(wasPosted ? { posted_closed: true } : {}) }));
       await env.DB.batch(st);
+      await reviewLedger(env, c, dept, `Returned by ${user.name}: ${todo}`);
       await audit(env, user, "attention.returnToBiller", c.client_id, `${cno}: to ${label} (${nD}, ${label} error)`);
       return { ok: true, to: label, n: nD, reopened: wasPosted, waits: "", kind: "desk", where, score: null, due_at: due };
     }

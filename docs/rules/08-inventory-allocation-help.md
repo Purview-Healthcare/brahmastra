@@ -261,6 +261,12 @@ Four new actions. The owner chose to drop no old action (Need to Resubmit, REPRO
   lead) and a rejected recheck sent to Submission to resubmit are never "by mistake" and never "no notes / no EOB". Before, the
   review's hand-off (action "Returned after supervisor review") came straight back as Sent back by Submission the moment a team
   lead opened Needs attention. Marked from_dept 'review' / 'subcheck' (older ones by their words). (Check: suite168.)
+- **A claim sent to a desk on purpose also goes on that desk's ledger** (REC item 5, owner 30 Dec 2026, server 2.268.0). "After review,
+  claims are not going back to selected scope": Needs attention › Review › Back to the department, and Return to biller › Posting /
+  Submission, made only the desk item, so a desk that works from its ledger never saw the claim. Now the claim also gets a new row on that
+  desk's ledger this month, as a biller's entry does: Posting on the Posting ledger, Submission and Rejections on the Submission ledger
+  (EV has no ledger). The row says "From review (<team lead>): <next action>" or "Returned by <team lead>: <what to do>". No live
+  ledger this month: the desk item is made as before. (Check: suite249.)
 - **The number on Sent back counts only the claims still to review** (2.146.0): a reviewed or given out claim stays in the list
   (Reviewed tab) until a biller saves an entry, but no longer counts.
 - **Left tabs show a number only when something waits** (page 2.160.0): no "0" badges.
