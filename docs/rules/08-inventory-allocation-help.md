@@ -152,7 +152,7 @@ presses Reopen. The same for a claim Payment posting completed: open for audit o
 only an earlier file had closed and one that was excluded. Claims open again from before this: Upload inventory, with the client picked, shows **N closed claims came back** with
 See them and Close them again (op inventory.cameBack; only claims with nothing done since). (Check: suite239.)
 
-**An upload that cannot load says why (owner, 30 Dec 2026, page 2.328.0: "i want this message that why unable to load").** A red box
+**An upload that cannot load says why (owner, 30 Dec 2026, page 2.329.0: "i want this message that why unable to load").** A red box
 stays on the page until it is put right or closed; it is not a message that fades. With no client picked, the file is not opened: "Pick a
 client first. Nothing was loaded.", and the client box turns red. The same on the patient details report and Apply a review file. Other
 reasons, each with what to do: not an Excel or CSV file (a PDF, Word file, picture, ZIP folder, email), a password, a damaged file, 0 KB, no
