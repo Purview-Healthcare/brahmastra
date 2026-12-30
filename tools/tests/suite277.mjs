@@ -66,7 +66,7 @@ const graph = async (url, init) => {
   if (a[5]) return J({});
   if (OD.oneOnly && c1 > c0 && body.columnHidden !== undefined) return J({ error: { message: "one column only" } }, 400);
   if (OD.noHideAt === a[1] && body.columnHidden !== undefined) return J({ error: { message: "refused" } }, 400);
-  if (body.columnHidden !== undefined) { if (OD.noHide) return J({ error: { message: "not now" } }, 503); if (r0 != null) return J({ error: { message: "whole columns only" } }, 400); if (s.prot) return J({ error: { message: "protected" } }, 400); for (let c = c0; c <= c1; c++) body.columnHidden ? s.hidden.add(c) : s.hidden.delete(c); return J({}); }
+  if (body.columnHidden !== undefined) { if (OD.noHide) return J({ error: { message: "not now" } }, 503); if (r0 == null) { OD.whole = (OD.whole || 0) + 1; return J({ error: { message: "a whole column: the answer is too big" } }, 500); } if (s.prot) return J({ error: { message: "protected" } }, 400); for (let c = c0; c <= c1; c++) body.columnHidden ? s.hidden.add(c) : s.hidden.delete(c); return J({}); }
   if (!body.values || body.values.some((x) => x.length !== c1 - c0 + 1) || (body.numberFormat && body.numberFormat.some((x) => x.length !== c1 - c0 + 1))) return J({ error: { message: "The range and the values do not match" } }, 400);
   body.values.forEach((row, i) => { const cur = s.rows[r0 + i] || []; row.forEach((v, k) => { if (typeof v === "object" && v !== null) throw new Error("an object in a cell"); cur[c0 + k] = v; }); s.rows[r0 + i] = Array.from(cur, (v) => (v == null ? "" : v)); });
   return J({});
@@ -162,5 +162,24 @@ S("4. The appointment sheet");
   const c = (await mkClient("Cedar Eye Care", ["ev"], { columns: { ev: { hide: [], add: [{ h: "Called", k: "yesno" }], lists: {} } }, ev_make: { days: "1111100", per_location: false } })).client.id; for (let i = 0; i < 14; i++) await minute();
   const f = [...OD.items.values()].filter((x) => x.kind === "file" && OD.books.get(x.id) && Object.values(OD.books.get(x.id).sheets)[0].rows.some((r) => r.includes("Called"))), one1 = f.map((x) => drops(x.id, Object.keys(OD.books.get(x.id).sheets)[0]).length);
   ok("its own Yes / No column is a drop down in every sheet with a Lists tab", f.length > 0 && one1.every((n) => n === 1), one1); void c;
+}
+S("5. Ten patients typed by hand after the columns were changed, then a sync (owner, 31 Dec 2026)");
+{
+  const C = (await mkClient("Hollow Eye Care", ["submission"], { columns: { submission: { hide: [], add: [], lists: {} } } })).client.id;
+  await change(C, "submission", { hide: ["Account # / MRN", "Payer ID", "CPT", "Clearinghouse batch #", "Payer claim # (ICN)", "Responsibility", "Claim kind", "Follow up after (days)"], add: [{ h: "Order ID", k: "text" }, { h: "Test Column", k: "text" }], lists: { type: { off: [], add: ["Dropdown Test1"] }, mode: { off: ["Fax"], add: ["Dropdown Test 2"] } } });
+  for (let i = 0; i < 3; i++) await minute();
+  const lg = (await lgs(C)).find((l) => l.kind === "submission"), bk = OD.books.get(lg.item_id), sh = bk.sheets.Ledger, h = seen(sh);
+  ok("all eight columns are off, both new ones are there", !["Account # / MRN", "Payer ID", "CPT", "Clearinghouse batch #", "Payer claim # (ICN)", "Responsibility", "Claim kind", "Follow up after (days)"].some((x) => h.includes(x)) && h.includes("Order ID") && h.includes("Test Column"), h);
+  ok("the sheet is locked again after the change", !!sh.prot); ok("the choices are in, Fax is out", colVals(bk.sheets.Lists, "I").includes("Dropdown Test1") && colVals(bk.sheets.Lists, "C").includes("Dropdown Test 2") && !colVals(bk.sheets.Lists, "C").includes("Fax"));
+  ok("no change of a whole column was asked of OneDrive (its answer is too big, the run died there)", !OD.whole, OD.whole);
+  await A("ledger.setMode", { id: lg.id, mode: "live", note: "Made-up rows only" });
+  const day = Math.floor(NOW / 86400000) + 25569 - 1, cell = (r, k, v) => { r[colAt(sh, k)] = v; };
+  for (let i = 1; i <= 10; i++) { const r = []; for (const [k, v] of Object.entries({ "Claim # / Invoice": "TEST-" + (900 + i), "Patient name": "Testpatient No" + i, DOS: day - 9, Location: "Main", Payer: "VSP", Billed: 100 + i, "Submission date": day, "Submission type": "Fresh claim", Mode: i === 2 ? "Dropdown Test 2" : "Electronic", Status: "Submitted", "Next step": "Submitted - AR follow up", Comment: "sent", "Submitted by (Emp ID)": i === 10 ? "Uma Submitter" : "U1", "Date worked": day, "Order ID": "ORD-" + i })) cell(r, k, v); sh.rows.push(Array.from(r, (v) => (v == null ? "" : v))); }
+  NOW += 400000; const y = (await A("ledger.sync", { id: lg.id })).results[0], L = (await A("ledger.rows", { id: lg.id })).rows, by = (n) => L.find((r) => r.claim_no === "TEST-" + (900 + n));
+  ok("all ten are read", y.ok && L.length === 10, y); ok("nine with an Emp ID went through", [1, 2, 3, 4, 5, 6, 7, 8, 9].every((n) => by(n).status !== "problem" && by(n).emp_id === "U1" && by(n).claim_id), L.map((r) => [r.claim_no, r.status, r.problem]));
+  ok("a name instead of the Emp ID is told on the row, nothing is done with it", by(10).status === "problem" && /is not in Shastra/.test(by(10).problem) && !by(10).claim_id, by(10));
+  ok("the nine claims are in Brahmastra", (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", C))[0].n === 9);
+  const x10 = sh.rows.find((r) => r[colAt(sh, "Patient name")] === "Testpatient No10"); ok("the Excel says so too", /is not in Shastra/.test(cellOf(sh, x10, "Problem")));
+  cell(x10, "Submitted by (Emp ID)", "U1"); NOW += 400000; await A("ledger.sync", { id: lg.id }); ok("with the Emp ID put in, the tenth goes through", (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", C))[0].n === 10);
 }
 const bad = results.filter((r) => !r.pass); console.log(`\n${results.length - bad.length} of ${results.length} passed`); if (bad.length) { for (const b of bad) console.log("FAILED: " + b.section + " / " + b.name); process.exit(1); } process.exit(0);
