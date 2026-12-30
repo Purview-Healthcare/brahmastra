@@ -1,6 +1,7 @@
 # After every push to main: wait for the new release to be live, then look at it from outside. Red means the live app is not the
 # release in main, or does not answer: GitHub emails it. To go back: Cloudflare > Workers > brahmastra-api > Deployments > Rollback
 # for the server, and Revert on the pull request for the page and the server together. It changes nothing itself.
+# Then it waits for the workflow test of that release (test claims through every role on the live site, docs/rules/10) and says how it went.
 name: Live check
 on:
   push:
@@ -35,3 +36,29 @@ jobs:
           done
           echo "::error::The live app is not this release (server $WANT live: $A, page live: $B). Look at Cloudflare > brahmastra-api > Deployments."
           exit 1
+  workflow-test:
+    needs: live
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    concurrency:
+      group: live-workflow-test
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: The test claims went through every role on the live site
+        run: |
+          API=$(grep -oE 'API_BASE: "[^"]+"' index.html | cut -d'"' -f2)
+          WANT=$(grep -oE '^const VERSION = "[^"]+"' worker.js | cut -d'"' -f2)
+          OLD=""
+          for i in $(seq 1 95); do
+            S=$(curl -s --max-time 20 "$API/health" | jq -c '.workflow_test // {}' 2>/dev/null || echo '{}')
+            [ "$S" != "$OLD" ] && echo "minute $i: $S"; OLD="$S"
+            if [ "$(echo "$S" | jq -r '.version // ""')" = "$WANT" ]; then
+              case "$(echo "$S" | jq -r '.state // ""')" in
+                passed) echo "All right: every test claim was with the right person."; exit 0;;
+                failed) echo "$S" | jq -r '.wrong[]?'; echo "::error::The workflow test found something wrong. See Manage > Workflow test."; exit 1;;
+              esac
+            fi
+            sleep 60
+          done
+          echo "::error::The workflow test of $WANT did not end."; exit 1

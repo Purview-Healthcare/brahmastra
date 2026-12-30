@@ -2727,6 +2727,8 @@ const HELP_MORE = [
     s: ["Open Eligibility Verification, then Data issues. Counted rows and Files are there too.", "Each row says what is wrong. It is not counted until it is put right.", "Fix it in the sheet. Brahmastra reads the sheet again by itself.", "Pending appointments by date are on this tab too: no Status and no DOW yet."], to: [["dentalev"]] },
   { id: "roster", t: "Roster from Shastra", k: "roster shastra sync now joined left people", who: "Admin", f: "l dl",
     s: ["Open Manage, then Roster.", "It is read from Purview Shastra every hour. Press Sync now to read it at once."], to: [["roster"]] },
+  { id: "wftest", t: "Workflow test on the live site", k: "workflow test claims live check every role wrong person counts release real clients nobody has the claim", who: "Admin", f: "l dl",
+    s: ["Open Manage, then Workflow test.", "It starts by itself after every release. Run it now starts it by hand.", "Pick a way: REC, NAEC, or all other clients.", "Each row is a test claim. A red cell says what happened, and what should happen.", "At the end, Real clients shows open claims nobody has, or with someone who left. It only reads."], to: [["wftest"]] },
   { id: "health", t: "Data health", k: "data health sheets not read ledger errors emp id speed slow server", who: "Admin", f: "l dl",
     s: ["Open Manage, then Data health.", "One card for each client: the last read, errors, and rows with a problem.", "Tick Only with a problem to see what to fix.", "Speed, at the end of the page, shows how long the server takes for each action. Red is slow."], to: [["health"]] },
   { id: "trail", t: "Audit trail", k: "audit trail who changed what log admin", who: "Admin and the Vice President", f: "l dl",
@@ -3149,6 +3151,7 @@ const GUIDE = [
   ["Admin", [
     ["roster", "Roster from Shastra", "Who joined, changed or left", { tag: "Admin" }],
     ["health", "Data health", "Which sheets were not read, or have errors", { tag: "Admin" }],
+    ["wftest", "Workflow test", "Test claims through every role, after every release", { tag: "Admin" }],
     ["trail", "Audit trail", "Who changed what, and when", { tag: "Admin" }],
   ]],
 ];
@@ -3248,7 +3251,7 @@ const navFor = (me, ho, fb, at, tk) => {
       ...(ar ? [["inventory", "Inventory & allocation"]] : []), ...evTab(me, ho), ["escalations", "Escalation tracker"], ...(ar && at && at.my_desk > 0 ? [["mydesk", "My desk"]] : []), ...mt];
     // Files is under Manage (owner, 23 Dec 2026: "move this files to manage tab")
     // Client 360 is not on the menu: it opens from Reports › Client 360 report and from a client's name or link
-    const manage = [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ["files", "Files"], ...(ar ? [["saag", "SAAG reference"], ["limits", "TFL / AFL"]] : []), ...(me.is_admin ? [["roster", "Roster"], ["health", "Data health"]] : []), ...(me.is_admin || me.access_all ? [["audit", "Audit trail"]] : []), ...inbox];
+    const manage = [["team", "Team"], ["templates", "Note templates"], ["clients", "Clients & locations"], ["files", "Files"], ...(ar ? [["saag", "SAAG reference"], ["limits", "TFL / AFL"]] : []), ...(me.is_admin ? [["roster", "Roster"], ["health", "Data health"], ["wftest", "Workflow test"]] : []), ...(me.is_admin || me.access_all ? [["audit", "Audit trail"]] : []), ...inbox];
     return [...(front ? [["handoffs", DESK[kind].tab]] : []), { g: "Work", items: work }, ...(front ? [] : [["claims", "Claims"]]), ["qaaudit", "Audit"], ["live", "Live"], ["sla", "SLA"], ["dashboard", "Reports"], { g: "Manage", items: manage }];
   }
   const respNav = (me.resp_clients || []).length ? [["claims", "Claims"]] : [];
@@ -3311,7 +3314,8 @@ function CommandPalette({ ctx, me, pages, onClose, go, openClaim, openCoach }) {
   const has = (s) => String(s || "").toLowerCase().includes(needle);
   const can = (k) => pages.some(([p]) => p === k);
   const results = [];
-  pages.filter(([k, l]) => !needle || has(l) || has(CMDK_ALSO[k])).slice(0, needle ? 6 : 14).forEach(([k, l]) => results.push({ kind: "Page", key: "p" + k, label: l, run: () => go(k) }));
+  const named = ([, l]) => (needle && l.toLowerCase() === needle ? 0 : 1);   // the page with exactly the typed name comes first
+  pages.filter(([k, l]) => !needle || has(l) || has(CMDK_ALSO[k])).sort((a, b) => named(a) - named(b)).slice(0, needle ? 6 : 14).forEach(([k, l]) => results.push({ kind: "Page", key: "p" + k, label: l, run: () => go(k) }));
   if (needle && me.role === "supervisor") ctx.clients.filter((c) => c.active && (has(c.name) || has(c.code))).slice(0, 5).forEach((c) => results.push({ kind: "Client", key: "c" + c.id, label: c.name, sub: "open Client 360", run: () => go("client", { client_id: c.id }) }));
   if (needle && me.role === "supervisor" && can("live") && !deptDesk(me).desk) (ctx.users || []).filter((u) => u.active && u.role === "user" && u.in_span !== false && (has(u.name) || has(u.email))).slice(0, 5).forEach((u) => results.push({ kind: "Person", key: "u" + u.id, label: u.name, sub: "coaching card", run: () => openCoach(u.id) }));
   found.rows.forEach((c) => results.push({ kind: "Claim", key: "k" + c.id, label: c.claim_no, phi: c.patient, sub: [c.client_name, c.payer, fmtMoney(c.balance), c.posted ? "posted · closed" : c.assigned_name ? "with " + c.assigned_name : c.state].filter(Boolean).join(" · "), run: () => openClaim(c.id) }));
@@ -7626,6 +7630,49 @@ function DataHealthView() {
             </tbody></table></div>
         </div>))}
       <SpeedCard />
+    </div>
+  );
+}
+/* Manage › Workflow test (owner, 30 Dec 2026: "if any workflow is added, that should be implemented on real claim and real time telling"):
+   the test clients' made-up claims walked through every role on the live site, after every release (wftCron in worker.js). Admin only. */
+const WFT_HEADS = [["typed", "Typed in the Excel"], ["sub", "Submitter"], ["lead", "Submission team lead"], ["ar", "AR"], ["post", "Posting"], ["audit", "Audit"]];
+function WorkflowTestView() {
+  const q = useRpc("wft.get", {}, []), real = useRpc("wft.real", {}, []);
+  const [way, setWay] = useState("rec"), [busy, setBusy] = useState(false);
+  const d = q.data, r = d && (d.run || d.last), on = !!(d && d.run);
+  useEffect(() => { if (!on) return undefined; const t = setInterval(() => q.reload(), 20000); return () => clearInterval(t); }, [on]);
+  const start = async () => { setBusy(true); try { await rpc("wft.start", {}); toast("The test starts within a minute."); q.reload(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
+  const w = r && r.ways.find((x) => x.key === way), wrong = (x) => x.bad.length + x.checks.filter((c) => !c.ok).length, left = w && w.steps.length - w.step, badKeys = new Set(w ? w.bad.map((b) => b.claim) : []), off = w ? w.checks.filter((c) => !c.ok) : [];
+  const colOf = (k) => (WFT_HEADS.find((h) => h[0] === k) || ["", k])[1], rs = (real.data && real.data.clients) || [], rBad = rs.filter((c) => c.nobody || c.left || c.other || c.lost || c.cut || c.early || c.blind.length);
+  return (
+    <div className="stack wft">
+      <div className="row between"><div><h1>Workflow test</h1><div className="sub">Test claims walk through every role on the live site, after every change. No real claim is touched. Only admins see this page.</div></div>
+        <button className="btn primary" onClick={start} disabled={busy || on || !d || !d.ready}>{on ? "Running…" : "Run it now"}</button></div>
+      <ErrorBox error={q.error} />
+      {q.loading && !d && <Loading />}
+      {d && !d.ready && !r && <div className="card tight"><Empty>The test needs OneDrive, so it runs on the live site only.</Empty></div>}
+      {d && d.ready && !r && <div className="card tight"><Empty>No test yet. It starts by itself within a minute of a new release.</Empty></div>}
+      {r && <div className="row" style={{ gap: 8 }} role="group" aria-label="Way of working">{r.ways.map((x) => <button key={x.key} className={"chip" + (x.key === way ? " on" : "")} aria-pressed={x.key === way} onClick={() => setWay(x.key)}>{x.label}{wrong(x) ? <span className="badge red" style={{ marginLeft: 6 }}>{wrong(x)}</span> : null}</button>)}</div>}
+      {r && (on ? <div className="alert info"><b>{r.state === "cleaning" ? "Done. Taking the test claims away." : `Running since ${fmtWhen(r.at)}.`}</b> It takes about 20 to 40 minutes: it waits for the real automatic reads.</div>
+        : r.failed ? <div className="alert err"><b>Not reported as live. {plural(r.failed, "thing is", "things are")} wrong.</b> They are fixed first, then the whole test runs again. Version {r.version}, {fmtWhen(r.done)}.</div>
+        : <div className="alert info"><b>All right.</b> Version {r.version}, {fmtWhen(r.done)}. The test claims, people and files are taken away.</div>)}
+      {r && r.left.length > 0 && <div className="alert err"><b>Not taken away yet:</b> {r.left.join("; ")}</div>}
+      {w && <div className="claim-cards">{[["Test claims", w.claims.length, w.label, "var(--teal)"], ["Checks done, all right", w.checks.filter((c) => c.ok).length, "counts, access, right person", "var(--green)"], ["Wrong", wrong(w), wrong(w) ? "see below" : "nothing", "var(--red)"],
+        ["Step", w.stopped ? "Stopped" : `${Math.min(w.step + (left ? 1 : 0), w.steps.length)} of ${w.steps.length}`, w.stopped ? "At: " + w.stopped : left ? w.doing || w.steps[w.step] : "finished", "var(--blue)"]].map(([l, n, sub, c]) => <div key={l} className="claim-card" style={{ "--cc": c, cursor: "default" }}><span className="cc-l">{l}</span><span className="cc-n">{n}</span><span className="cc-s">{sub}</span></div>)}</div>}
+      {w && w.bad.length > 0 && <div className="card tight"><h3 style={{ marginTop: 0 }}>Went wrong on a claim</h3><div className="table-wrap"><table className="t"><thead><tr><th>Test claim</th><th>Where</th><th>What happened</th><th>What should happen</th></tr></thead>
+        <tbody>{w.bad.map((b, i) => <tr key={i}><td><b>{b.what}</b><div className="tiny muted">{b.patient}</div></td><td>{colOf(b.col)}</td><td style={{ color: "var(--red-ink)" }}><b>{b.got}</b></td><td>{b.want}</td></tr>)}</tbody></table></div></div>}
+      {off.length > 0 && <div className="card tight"><h3 style={{ marginTop: 0 }}>Checks that failed</h3><ul style={{ margin: 0, paddingLeft: 18 }}>{off.map((c, i) => <li key={i}><b>{c.name}</b>{c.note ? <span className="muted">: {c.note}</span> : null}</li>)}</ul></div>}
+      {w && w.claims.length > 0 && <div className="card tight"><div className="table-wrap"><table className="t wft-t"><thead><tr><th>Test claim</th>{WFT_HEADS.map(([k, l]) => <th key={k}>{l}</th>)}</tr></thead>
+        <tbody>{w.claims.map((c) => <tr key={c.key} className={badKeys.has(c.key) ? "wft-bad" : ""}><td><b>{c.what}</b><div className="tiny muted">{c.patient}</div></td>{WFT_HEADS.map(([k]) => { const x = c.cells[k]; return <td key={k} className="small">{x ? <span className={x.ok ? "" : "wft-no"}><span aria-hidden="true" className={x.ok ? "wft-ok" : ""}>{x.ok ? "✓ " : "✕ "}</span>{x.t}</span> : <span className="muted">–</span>}</td>; })}</tr>)}</tbody></table></div>
+        {w.notes.map((n) => <div key={n} className="tiny muted mt8">{n}</div>)}</div>}
+      {w && w.checks.some((c) => c.ok) && <details className="card tight"><summary><b>{plural(w.checks.filter((c) => c.ok).length, "check")} that passed</b></summary><ul className="small" style={{ margin: "8px 0 0", paddingLeft: 18 }}>{w.checks.filter((c) => c.ok).map((c, i) => <li key={i}>{c.name}</li>)}</ul></details>}
+      <div className="card tight"><div className="row between"><div><h3 style={{ margin: 0 }}>Real clients: what is not right</h3><div className="small muted">Checked every day too; a bell tells the admin when it gets worse. Only read, never changed. Counts, no patient names.</div></div><button className="btn sm" onClick={() => real.reload()} disabled={real.loading}>Check again</button></div>
+        <ErrorBox error={real.error} />{real.loading && !real.data && <Loading />}
+        {real.data && !rBad.length && <Empty>All right: every open claim is with someone who works that client, no rework is lost, no note is cut.</Empty>}
+        {rBad.length > 0 && <div className="table-wrap mt8"><table className="t"><thead><tr><th>Client</th><th className="r">Open claims</th><th className="r">With nobody</th><th className="r">With someone who left</th><th className="r">Not on the client card</th><th className="r" title="Audited with an error, but the claim is in the pool or with someone else">Rework lost</th><th className="r" title="Closed, or waiting for the follow-up date, but open for allocation">Back in allocation too early</th><th className="r" title="The old note ends where Brahmastra once cut it">Notes cut short</th><th>On the card, but cannot open the client</th></tr></thead>
+          <tbody>{rBad.map((c) => <tr key={c.id}><td><b>{c.name}</b></td><td className="num">{fmtInt(c.open)}</td>{[c.nobody, c.left, c.other, c.lost, c.early, c.cut].map((n, i) => <td key={i} className="num" style={n ? { color: "var(--red-ink)", fontWeight: 700 } : null}>{fmtInt(n)}</td>)}<td className="small">{c.blind.length ? c.blind.join(", ") : <span className="muted">–</span>}</td></tr>)}</tbody></table></div>}
+        {real.data && rs.length > rBad.length && rBad.length > 0 && <div className="tiny muted mt8">{plural(rs.length - rBad.length, "other client")} all right.</div>}</div>
+      {d && d.hist.length > 1 && <details className="card tight"><summary><b>Earlier tests</b></summary><table className="t mt8"><thead><tr><th>Version</th><th>Started</th><th>Result</th></tr></thead><tbody>{d.hist.map((h) => <tr key={h.at}><td>{h.version}</td><td>{fmtWhen(h.at)}</td><td>{h.state === "passed" ? <span className="badge green">All right</span> : h.state === "stopped" ? <span className="badge gray">Stopped, a new release came</span> : <span className="badge red">{plural(h.failed, "thing", "things")} wrong</span>}</td></tr>)}</tbody></table></details>}
     </div>
   );
 }
@@ -15199,7 +15246,7 @@ const AUDIT_LABEL = { "feedback.respond": "Responded to feedback", "inventory.cl
   "stack.save": "Typed a Stack report value", "stack.lock": "Locked the Stack report", "stack.unlock": "Unlocked the Stack report", "pstack.save": "Typed a Payment posting stack value", "pstack.lock": "Locked the Payment posting stack", "pstack.unlock": "Unlocked the Payment posting stack", "stack.extra": "Counted an extra production file",
   "client.mails": "Switched a client email on or off", "client.subRoutes": "Set the Submission routing", "claims.reviewFile": "Applied a review file (exclude / add claims)", "desk.subUpload": "Uploaded new submission claims", "subledger.consoRows": "Put the Master Conso in the past ledgers", "subledger.add": "Uploaded submission inventory to the ledger", "subledger.master": "Uploaded the Master Conso", "ledger.work": "Set the status of ledger claims", "ledger.saveDetails": "Added missing details to a ledger claim", "stack.extraEdit": "Edited extra production by hand", "stack.extraRemove": "Removed an extra production file", "attention.review": "Reviewed a claim and gave it to a biller", "attention.returnToBiller": "Returned a claim to a biller", "desk.toAR": "Sent claims to AR for help", "claims.fillInsurance": "Filled carrier and plan from the uploaded files", "handoffs.returnAll": "Sent a desk's open claims back to AR", "attention.bulkGive": "Gave claims for review in bulk", "desk.typeClaim": "Typed a claim by hand", "ledger.create": "Made a client's ledgers", "ledger.fillEmp": "Filled Emp IDs in a ledger from names", "qa.make": "Made a client's QA tracker", "ev.folder": "Set a client's EV folder", "daysum.target": "Changed a biller's targets", "ledger.assign": "Gave ledger rows to someone", "ledger.assignDone": "Marked a ledger row done", "ledger.reviewClose": "Closed a claim after the ledger review", "ledger.reviewKeep": "Kept a claim open after the ledger review", "ev.folderRemove": "Took off a client's EV folder", "apt.plan": "Saved an appointment sheet plan", "apt.planRemove": "Took off an appointment sheet plan", "apt.make": "Made appointment sheets now", "apt.default": "Brahmastra makes the appointment sheets", "ev.apptUpload": "Uploaded a PMS appointment report", "demo.client": "Made the demo test client", "ledger.import": "Imported past ledgers", "ledger.setMode": "Turned a ledger Live or Test mode", "ledger.reset": "Read a ledger again from the sheet", "ledger.remove": "Removed a past ledger", "ledger.edit": "Changed a ledger (title)", "files.set": "Changed a file or folder path (client card Files)", "ledger.decide": "Decided kept-open ledger rows", "ledger.act": "The ledger sync acted on rows", "claims.setFileSaag": "Changed the inventory SAAG on claims", "claims.setInsurance": "Updated carrier and plan on claims",
   "client.folders": "Made a client's OneDrive folders", "client.location": "Changed a location", "client.team": "Changed a client's billers", "escalation.reason": "Gave why an escalation is still open",
-  "roster.sync": "Synced the roster", "task.create": "Gave a team task", "todo.share": "Shared a To do task with the team", "task.close": "Closed a team task", "team.alert": "Dismissed a not logged in alert", "team.note": "Changed a Team status note",
+  "roster.sync": "Synced the roster", "wft.start": "Started the workflow test", "wft.done": "The workflow test ended", "task.create": "Gave a team task", "todo.share": "Shared a To do task with the team", "task.close": "Closed a team task", "team.alert": "Dismissed a not logged in alert", "team.note": "Changed a Team status note",
   "team.rebalance": "Shared out a person's claims", "alloc.resplit": "Set each person's claims by hand (short inventory)", "alloc.urgent": "Gave claims as urgent", "server.error": "Server error (send this line to support)",
   "template.add": "Added a note template", "template.edit": "Edited a note template", "template.remove": "Removed a note template", "template.restore": "Restored a note template" };
 const auditDetail = (r) => (r.claim_no ? "Claim " + r.claim_no : r.detail || "");
@@ -20490,6 +20537,7 @@ function App() {
     : view === "mystack" ? <MyPerformance {...props} />
     : view === "roster" ? <RosterView {...props} />
     : view === "health" && me.is_admin ? <DataHealthView {...props} />
+    : view === "wftest" && me.is_admin ? <WorkflowTestView {...props} />
     : view === "handoffs" ? <HandoffsView {...props} />
     : view === "raci" ? <ReportsPage {...props} page="raci" />
     : view === "peoplefb" && me.role === "supervisor" ? <ReportsPage {...props} page="peoplefb" />
