@@ -22494,7 +22494,7 @@ const OPS = {
   },
   /* the submitter's status, set in Brahmastra (2.252.0, owner 29 Dec 2026): Submitted, Need AR, Need client or Need supervisor assistance, with a comment.
      It goes into the sheet's own columns (Next step, Reason, Comment...), so the ledger's checks and what follows in AR stay the same. */
-  "ledger.work": async ({ env, user, payload }) => {
+  "ledger.work": async ({ env, user, payload, ctx }) => {
     const lg = await one(env, "SELECT * FROM ledgers WHERE id = ?", str(payload.id, 60));
     if (!lg || !ledgerKindsFor(user, lg.client_id).includes(lg.kind)) throw denied("That ledger is not one you can open.");
     writableOr(user, lg.client_id);
@@ -22527,11 +22527,22 @@ const OPS = {
     }
     await batchAll(env, stmts, 40);
     await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
-    try { await ledgerSync(env, lg, { by: user }); } catch (e) { console.log("Ledger status: " + errText(e)); }
-    const after = await all(env, "SELECT row_no, claim_no, status, result, problem, work_json FROM ledger_rows WHERE ledger_id = ? AND rid IN (SELECT value FROM json_each(?))", lg.id, JSON.stringify(rids));
+    // 2.289.0 (owner, 30 Dec 2026: "it's taking too much time to save the data"): the status is safe in work_json now, so the answer goes out at once;
+    // the Excel is read and written, and AR told, after it (it took 8 to 12 seconds). What is left over waits for the every-minute run.
+    const later = !env.DEMO && !!(ctx && ctx.waitUntil), rowsNow = () => all(env, "SELECT row_no, claim_no, status, result, problem, work_json FROM ledger_rows WHERE ledger_id = ? AND rid IN (SELECT value FROM json_each(?))", lg.id, JSON.stringify(rids));
+    const intoSheet = async () => { try { return await ledgerSync(env, lg, { by: user }); } catch (e) { console.log("Ledger status: " + errText(e)); return {}; } };
+    let after = [];
+    if (!later) { await intoSheet(); after = await rowsNow(); }
+    else ctx.waitUntil((async () => {
+      let rs = [];
+      for (let i = 0; i < 4; i++) { const s = await intoSheet(); rs = await rowsNow(); if (!s.busy || !rs.some((r) => r.work_json)) break; await new Promise((ok) => setTimeout(ok, 4000)); }
+      if (rs.some((r) => r.work_json)) await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
+      const fix = rs.filter((r) => !r.work_json && r.status === "problem");
+      if (fix.length) await ledgerNotice(env, user.id, `Saved, but ${plural5(fix.length, "claim needs", "claims need")} fixing · ${LEDGER_LABEL[lg.kind]} ${lg.title} · ${fix.slice(0, 5).map((r) => (r.claim_no || "row " + r.row_no) + ": " + r.problem).join("; ")}`, lg.client_id);
+    })().catch((e) => console.log("Ledger status: " + errText(e))));
     if (kind === "supervisor") for (const id of ((x) => (x.length ? x : [user.reports_to].filter(Boolean)))((await ledgerDeskLeads(env, lg.client_id, lg.kind)).filter((id) => id !== user.id))) await ledgerNotice(env, id, `${user.name} needs your help on ${plural5(rows.length, "claim", "claims")} · ${LEDGER_LABEL[lg.kind]} ${lg.title} · ${rows.map((r) => r.claim_no || "row " + r.row_no).join(", ").slice(0, 90)} · ${comment}`, lg.client_id);
     await audit(env, user, "ledger.work", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}: ${plural5(rows.length, "row", "rows")} set to ${step}`);
-    return { done: rows.length, step, waiting: after.filter((r) => r.work_json).length, fix: after.filter((r) => !r.work_json && r.status === "problem").map((r) => ({ row: r.row_no, claim_no: r.claim_no, why: r.problem })) };
+    return { done: rows.length, step, later, waiting: after.filter((r) => r.work_json).length, fix: after.filter((r) => !r.work_json && r.status === "problem").map((r) => ({ row: r.row_no, claim_no: r.claim_no, why: r.problem })) };
   },
   /* Needs attention › From ledger: how many claims wait for AR, by kind (the team lead's clients, as Claims shows them) */
   "ledger.reviewCounts": async ({ env, user, payload }) => {

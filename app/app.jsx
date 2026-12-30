@@ -11043,6 +11043,11 @@ function HandoffCloseModal({ act, onClose, onDone }) {
   useEffect(() => { if (rv && rv.proof && posting && outcome === "complete") fill((p0) => { const q = { ...p0 }; for (const [k, v] of Object.entries(rv.proof)) if (v != null && v !== "" && k !== "files" && k !== "x" && (q[k] === "" || q[k] == null)) q[k] = String(v); return q; }); }, [rv, back]);
   const calcOff = posting && outcome === "complete" && postingCheck(p).used && !postingCheck(p).missing && !postingCheck(p).ok;
   const ok = outcome === "complete" ? p.date && (!posting || p.ref.trim()) && (h.dept !== "rejection" || p.code) && (!posting || (postingCheck(p).ok ? postRuleUI(h, p).ok : !postingCheck(p).missing && note.trim().length >= 5 && (h.can_assign ? p.sup_ok === true && postRuleUI(h, p).ok : true))) : outcome === "resume" || outcome === "inprocess" ? true : outcome === "pending" || outcome === "ev" ? note.trim().length >= 8 : outcome === "other" ? reason.trim().length >= 3 && note.trim().length >= 8 : reason && note.trim().length >= 8;
+  // the same rule in words, for the line next to the button; the balance rule says its own reason
+  const few = (n) => note.trim().length < n && "write a comment of a few words", pc = postingCheck(p), pr = posting && outcome === "complete" ? postRuleUI(h, p) : { ok: true }, low1 = (s) => (s ? s[0].toLowerCase() + s.slice(1).replace(/\.$/, "") : "check what happens with the balance left");
+  const needs = ok ? [] : (outcome === "complete" ? [!p.date && "pick the date", posting && !p.ref.trim() && "type the check / EFT number", h.dept === "rejection" && !p.code && "pick the rejection code",
+      posting && pc.missing && "type the allowed and paid amounts", posting && calcOff && few(5), posting && calcOff && h.can_assign && p.sup_ok !== true && "tick that you checked the amounts", posting && (pc.ok || (calcOff && h.can_assign)) && !pr.ok && low1(pr.why)]
+    : [outcome === "other" ? reason.trim().length < 3 && "write the reason" : !["pending", "ev"].includes(outcome) && !reason && (outcome === "rejected" ? "pick the rejection code" : "pick a reason"), few(8)]).filter(Boolean);
   const done = { complete: check ? "Completed: accepted by the payer, final check done." : posting ? (postRuleUI(h, p).kind === "zero" || p.post_action === "none" ? "Completed: payment posted." : "Payment posted. The balance left went to the client's AR team lead.") : "Completed: submitted, back to the biller with a 15-day follow-up; recheck in " + (h.recheck_hours || 48) + " working hours.", rejected: "Rejected: sent to the Rejections person (or the Submission team) to correct and resubmit.",
     assistance: "Sent to AR for assistance.", back: "Sent to AR for assistance: on the biller's list today with your comment.", client: "Sent to the team lead to ask the client.", resume: "Back in your open list, same due time.", pending: "Pending: comment saved.", ev: "Sent to EV: it waits With EV on your list and comes back with EV's note.", inprocess: "In process: saved.", other: "Other: saved with your reason." };
   const goMany = async () => {
@@ -11098,11 +11103,11 @@ function HandoffCloseModal({ act, onClose, onDone }) {
       resume: "The claim goes back to your open list with the same due time." }[outcome];
     return (
       <Modal title={title + " · " + DEPT_NAME[h.dept] + (many ? " · " + plural(many.length, "claim") : "")} sub={bulkSub} onClose={shut} narrow
-        footer={<><TypingSafe on={typing.safe} /><button className="btn" onClick={shut} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ok} onClick={go}>{busy ? busyText : title}</button></>}>
+        footer={<>{!busy && <SaveNeeds left={needs} />}<TypingSafe on={typing.safe} /><button className="btn" onClick={shut} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ok} onClick={go}>{busy ? busyText : title}</button></>}>
         <div className="stack">
         {back && <TypingBack onAgain={again} more={outcome === "complete" ? "Files are not kept: pick them again." : ""} />}
           {outcome === "other" && <Field label="Reason"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Waiting for the clearinghouse to come back up" autoFocus /></Field>}
-          {outcome !== "resume" && outcome !== "pending" && outcome !== "inprocess" && outcome !== "other" && outcome !== "ev" && <Field label={outcome === "back" ? "What is needed from AR" : "What is needed from the client"}><Combo value={reason} onChange={setReason} placeholder="Pick…" options={reasons.map((x) => ({ id: x, label: x }))} /></Field>}
+          {outcome !== "resume" && outcome !== "pending" && outcome !== "inprocess" && outcome !== "other" && outcome !== "ev" && <Field label={outcome === "back" ? "What is needed from AR" : "What is needed from the client"}><Combo value={reason} onChange={setReason} placeholder="Pick…" options={reasons.map((x) => ({ id: x, label: x }))} />{!reason && <div className="tiny red-ink" style={{ marginTop: 4 }}>Pick a reason. The comment alone is not enough.</div>}</Field>}
           <Field label={outcome === "resume" || outcome === "inprocess" ? "Comment (optional)" : "Comment"} hint={outcome === "resume" || outcome === "inprocess" ? "" : "At least a few words"}><textarea className="textarea" value={note} onChange={(e) => setNote(e.target.value)} autoFocus={outcome !== "other"}
             placeholder={outcome === "ev" ? "What EV should check, e.g. active coverage on DOS and the member ID." : outcome === "back" ? "What AR should do or fix before sending it again." : outcome === "client" ? "What is needed from the client, so the team lead can send it." : outcome === "pending" || outcome === "other" ? "Where it stands, e.g. posted 2 of 3 lines, waiting for the batch to close." : outcome === "inprocess" ? "Optional: what you are doing now." : "What the client sent or said."} /><TextLimit v={note} max={2000} /><DeskTplPick dept={h.dept} clientId={h.client_id} onPick={(t) => setNote((n) => (n ? n.replace(/\s+$/, "") + " " : "") + t)} /></Field>
           <div className="tiny muted">{help}</div>
@@ -11113,7 +11118,7 @@ function HandoffCloseModal({ act, onClose, onDone }) {
   }
   if (check && outcome !== "assistance") return (
     <Modal title={(outcome === "complete" ? "Accepted by payer · " : "Rejected · ") + "Submission follow-up" + (many ? " · " + plural(many.length, "claim") : "")} sub={bulkSub} onClose={shut} narrow
-      footer={<><TypingSafe on={typing.safe} /><button className="btn" onClick={shut} disabled={busy}>Cancel</button><button className={"btn " + (outcome === "complete" ? "primary" : "danger")} disabled={busy || !ok} onClick={go}>{busy ? busyText : outcome === "complete" ? "Mark accepted" : "Mark rejected again"}</button></>}>
+      footer={<>{!busy && <SaveNeeds left={needs} />}<TypingSafe on={typing.safe} /><button className="btn" onClick={shut} disabled={busy}>Cancel</button><button className={"btn " + (outcome === "complete" ? "primary" : "danger")} disabled={busy || !ok} onClick={go}>{busy ? busyText : outcome === "complete" ? "Mark accepted" : "Mark rejected again"}</button></>}>
       <div className="stack">
         {back && <TypingBack onAgain={again} more={outcome === "complete" ? "Files are not kept: pick them again." : ""} />}
         {outcome === "complete" ? <div className="grid g2">
@@ -11129,7 +11134,7 @@ function HandoffCloseModal({ act, onClose, onDone }) {
   );
   return (
     <Modal title={"Completed · " + DEPT_NAME[h.dept] + (many ? " · " + plural(many.length, "claim") : "")} sub={bulkSub} onClose={shut} narrow={!posting && h.dept !== "submission"}
-      footer={<><TypingSafe on={typing.safe} /><button className="btn" onClick={shut} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ok} onClick={go}>{busy ? busyText : calcOff && !h.can_assign ? "Send to supervisor review" : "Mark completed"}</button></>}>
+      footer={<>{!busy && <SaveNeeds left={needs} />}<TypingSafe on={typing.safe} /><button className="btn" onClick={shut} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ok} onClick={go}>{busy ? busyText : calcOff && !h.can_assign ? "Send to supervisor review" : "Mark completed"}</button></>}>
       <div className="stack">
         {back && <TypingBack onAgain={again} more={outcome === "complete" ? "Files are not kept: pick them again." : ""} />}
         <>
@@ -12214,6 +12219,7 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, supReg, onWorked 
   const [dec, setDec] = useState(null), [asg, setAsg] = useState(false), [upd, setUpd] = useState(null), [doneRow, setDoneRow] = useState(null), [openId, setOpenId] = useState("");
   const setF = (x) => { setF0(x); setSel(new Set()); };
   // another client or ledger: its own values, so the filters start clean
+  const again2 = useRef(0); useEffect(() => () => clearTimeout(again2.current), []);   // a status saved: the list is read again once the Excel has it
   const seenC = useRef(client);
   useEffect(() => { if (seenC.current !== client) { seenC.current = client; setLid(""); setActs({}); setF(LEDGER_F0); } }, [client]);
   // 2.299.0 (owner, 29 Dec 2026: "for users it should be clear like AR claims & Regular submissions"): a submitter's list (noAr) leaves out
@@ -12418,7 +12424,7 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, supReg, onWorked 
       {ret && <PostReturnModal lg={lg} r={ret} onClose={() => setRet(null)} onDone={() => { setRet(null); rq.reload(); }} />}
       {colsOpen && lg && <ReportColumnsModal clientId={lg.client_id} name={lg.client_name} start={lg.kind} onClose={() => { setColsOpen(false); rq.reload(); }} />}
       {hist && <LedgerLineHistory lg={lg} r={hist} onClose={() => setHist(null)} onClaim={(id) => { setHist(null); setOpenId(id); }} />}
-      {upd && <LedgerUpdateModal ownCols={ownC} choices={rq.data && rq.data.choices} lg={lg} rows={upd} onHist={setHist} onClose={() => setUpd(null)} onDone={() => { setUpd(null); setSel(new Set()); rq.reload(); onWorked && onWorked(); }} />}
+      {upd && <LedgerUpdateModal ownCols={ownC} choices={rq.data && rq.data.choices} lg={lg} rows={upd} onHist={setHist} onClose={() => setUpd(null)} onDone={(later) => { setUpd(null); setSel(new Set()); rq.reload(); onWorked && onWorked(); if (later === true) { clearTimeout(again2.current); again2.current = setTimeout(() => { rq.reload(); onWorked && onWorked(); }, 15000); } }} />}
       {asg && <LedgerAssignModal lg={lg} rows={picked.filter((r) => r.status !== "review")} team={team} workTeam={(rq.data && rq.data.work_team) || []} onClose={() => setAsg(false)} onDone={() => { setAsg(false); setSel(new Set()); rq.reload(); }} />}
       {openId && <ClaimDrawer id={openId} ctx={ctx} me={me} onClose={() => setOpenId("")} onChanged={() => rq.reload()} />}
       {doneRow && <LedgerDoneModal lg={lg} r={doneRow} onClose={() => setDoneRow(null)} onDone={() => { setDoneRow(null); rq.reload(); }} />}
@@ -12462,7 +12468,7 @@ function PostReturnModal({ lg, r, onClose, onDone }) {
     toast("Returned to " + x.poster + (x.n > 1 ? " (return " + x.n + ")" : "") + "."); onDone(); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
   const prev = (hq.data && hq.data.rows) || [];
   return <Modal title={"Return to poster · row " + r.row_no} sub={(r.emp_name || r.emp_id) + " · check " + (ledgerD(r, "Check / EFT #") || "–") + (r.claim_no ? " · " + r.claim_no : "") + (prev.length ? " · returned " + plural(prev.length, "time") + " before" : "")} onClose={busy ? undefined : onClose}
-    footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ready} onClick={go}>Return to {r.emp_name || "the poster"}</button></>}>
+    footer={<>{!busy && <SaveNeeds left={[!kind && "pick what to do with it", kind === "error" && !picked.length && "pick the error", kind === "error" && picked.some(([, v]) => String(v.note || "").trim().length < 8) && "say what is wrong for each error", reason.trim().length < 8 && "write the reason", todo.trim().length < 8 && "write what to do"].filter(Boolean)} />}<button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ready} onClick={go}>Return to {r.emp_name || "the poster"}</button></>}>
     <div className="stack" style={{ gap: 10 }}>
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
         <button type="button" className={"btn" + (kind === "error" ? " primary" : "")} onClick={() => setKind("error")}>Error</button>
@@ -12490,6 +12496,8 @@ function WorkedBefore({ b, note = true }) {
     <div className="tiny" style={{ marginTop: 2 }}><b>{b.label}</b>{b.day || b.by ? <span className="muted"> · {[b.day && "DOW " + fmtDate(b.day), b.by].filter(Boolean).join(" · ")}</span> : null}</div>
     {note && b.note && <div className="tiny muted wrap-any" title={b.note}>{b.note.length > 140 ? b.note.slice(0, 140) + "…" : b.note}</div>}</div>;
 }
+/* why Save is off, in red next to it (2.337.0, owner, 30 Dec 2026: "unable to save? why added note alredy"). left: what is still missing, in plain words */
+const SaveNeeds = ({ left }) => (left.length ? <span className="small red-ink save-needs" role="status" style={{ marginRight: "auto", maxWidth: 420, textAlign: "left" }}>Can't save yet: {left.join(", ")}.</span> : null);
 function LedgerUpdateModal({ lg, rows, ownCols, choices, onClose, onDone, onHist }) {
   const what = rows.length === 1 ? "ledger|" + lg.id + "|" + rows[0].rid : "", [kept] = useState(() => typeGet(what)), k0 = kept || {}, [back, setBack] = useState(!!kept);
   const [own0] = useState(() => (rows.length === 1 ? Object.fromEntries((rows[0].own || []).map(([h, v]) => { const a = (ownCols || []).find((y) => y.h === h), m = a && a.k === "date" && /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(v); return [h, m ? m[3] + "-" + m[1] + "-" + m[2] : v]; })) : {})), [own, setOwn] = useState(() => ({ ...own0, ...(k0.own || {}) }));
@@ -12497,12 +12505,13 @@ function LedgerUpdateModal({ lg, rows, ownCols, choices, onClose, onDone, onHist
   const typing = useTyping(what, { step, reason, mode, day, cm, own }, !step && !cm.trim() && JSON.stringify(own) === JSON.stringify(own0));
   const again = () => { setStep(""); setReason(""); setMode(""); setDay(todayISO()); setCm(""); setOwn(own0); setBack(false); }, close = () => { typing.end(); onClose(); };
   const one = rows.length === 1 ? rows[0] : null, help = ["ar", "client", "notsub"].includes(step), note = one ? ledgerD(one, "Comment").replace(/: to work$/, "") : "";
-  const ready = step && cm.trim().length >= 8 && /\S\s+\S/.test(cm.trim()) && (!help || reason) && (step !== "submitted" || (mode && day));
+  const needs = [!step && "pick a status", help && !reason && "pick a reason", step === "submitted" && !mode && "pick how it was submitted", step === "submitted" && !day && "pick the submission date",
+    !(cm.trim().length >= 8 && /\S\s+\S/.test(cm.trim())) && "write a comment of a few words"].filter(Boolean), ready = !needs.length;
   const go = async () => { setBusy(true); try { const r = await rpc("ledger.work", { id: lg.id, rids: rows.map((x) => x.rid), step, reason: help ? reason : "", mode, sub_date: day, comment: cm, x: own }); typing.end();
-    if (r.fix.length) { setRes(r); setBusy(false); return; } toast(plural(r.done, "claim") + " saved: " + LEDGER_STEPS_UI.find(([k]) => k === step)[1] + "." + (r.waiting ? " The Excel ledger is busy: it gets this in a few minutes." : "")); onDone(); } catch (e) { toast(e.message, "err"); setBusy(false); } };
+    if (r.fix.length) { setRes(r); setBusy(false); return; } toast(plural(r.done, "claim") + " saved: " + LEDGER_STEPS_UI.find(([k]) => k === step)[1] + "." + (r.waiting ? " The Excel ledger is busy: it gets this in a few minutes." : "")); onDone(!!r.later); } catch (e) { toast(e.message, "err"); setBusy(false); } };
   const fact = (l, v) => v && <div key={l}><div className="tiny muted">{l}</div><div className="small b">{v}</div></div>;
   return <Modal title={one ? "Claim " + (one.claim_no || "row " + one.row_no) : "Update " + plural(rows.length, "claim")} sub={`${lg.client_name} · Submission ledger ${lg.title}`} onClose={busy ? undefined : res ? onDone : close}
-    footer={res ? <button className="btn primary" onClick={onDone}>Close</button> : <><TypingSafe on={typing.safe} /><button className="btn" onClick={close} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ready} onClick={go}>{busy ? "Saving…" : "Save"}</button></>}>
+    footer={res ? <button className="btn primary" onClick={onDone}>Close</button> : <>{!busy && <SaveNeeds left={needs} />}<TypingSafe on={typing.safe} /><button className="btn" onClick={close} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ready} onClick={go}>{busy ? "Saving…" : "Save"}</button></>}>
     {res ? <div className="alert warn"><b>Saved, but {plural(res.fix.length, "claim")} {res.fix.length === 1 ? "needs" : "need"} fixing:</b><ul>{res.fix.slice(0, 50).map((x) => <li key={x.row}>{x.claim_no || "Row " + x.row}: {x.why}</li>)}</ul></div> : <div className="stack" style={{ gap: 12 }}>
       {back && <TypingBack onAgain={again} />}
       {one ? <div className="card tight"><div className="row top" style={{ gap: 20, flexWrap: "wrap" }}>{fact("Patient", one.patient)}{fact("DOS", one.dos && fmtDate(one.dos))}{fact("Payer", one.payer)}{fact("Claim type", one.ctype)}{fact("Billed", ledgerNum(ledgerD(one, "Billed")) != null && fmtMoney(ledgerNum(ledgerD(one, "Billed")), 2))}{fact("Location", one.location)}</div>
@@ -12516,7 +12525,7 @@ function LedgerUpdateModal({ lg, rows, ownCols, choices, onClose, onDone, onHist
         <label key={k} className="card tight" style={{ display: "flex", gap: 8, cursor: "pointer", borderColor: step === k ? "var(--teal)" : undefined, boxShadow: step === k ? "0 0 0 1px var(--teal)" : undefined }}><input type="radio" name="ledger-step" checked={step === k} onChange={() => { setStep(k); setReason(""); }} aria-label={l} /><span><span className={"badge " + c}>{l}</span><div className="tiny muted" style={{ marginTop: 3 }}>{d}</div></span></label>)}</div></div>
       {step === "submitted" && <div className="row" style={{ gap: 10, flexWrap: "wrap" }}><Field label="How was it submitted?"><select className="input" value={mode} onChange={(e) => setMode(e.target.value)} aria-label="Mode"><option value="">Pick…</option>{((choices || {}).mode || ["Electronic", "Paper", "Portal", "Fax"]).map((x) => <option key={x}>{x}</option>)}</select></Field>
         <Field label="Submission date"><input className="input" type="date" value={day} max={todayISO()} onChange={(e) => setDay(e.target.value)} aria-label="Submission date" /></Field></div>}
-      {help && <Field label="Reason"><select className="input" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason"><option value="">Pick the reason…</option>{((choices || {}).reason || LEDGER_SUB_REASONS).map((x) => <option key={x}>{x}</option>)}</select></Field>}
+      {help && <Field label="Reason"><select className="input" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason"><option value="">Pick the reason…</option>{((choices || {}).reason || LEDGER_SUB_REASONS).map((x) => <option key={x}>{x}</option>)}</select>{!reason && <div className="tiny red-ink" style={{ marginTop: 4 }}>Pick a reason. The comment alone is not enough.</div>}</Field>}
       <Field label="Comment (needed)"><textarea className="input" rows={3} maxLength={600} value={cm} onChange={(e) => setCm(e.target.value)} placeholder={{ submitted: "What you did, for example the batch or confirmation number", notsub: "Why it could not be submitted", ar: "What AR should do", client: "What the client should send", supervisor: "What you need from your supervisor" }[step] || "What you did or need"} aria-label="Comment" /></Field>
       <OwnCols add={ownCols} val={own} onChange={setOwn} hint="Added by your lead. Optional." />
       <div className="tiny muted">This goes into the Excel ledger too. You do not have to open it.</div></div>}
