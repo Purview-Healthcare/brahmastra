@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.299.0";
+const VERSION = "2.300.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -8188,7 +8188,7 @@ async function colsToSheet(tok, base, cfg, layout, isLedger) {
   } finally { if (isLedger) await ledgerProtect(tok, base, true); }
 }
 const colsBook = (t) => `/drives/${encodeURIComponent(t.driveId)}/items/${encodeURIComponent(t.itemId)}/workbook/worksheets`;
-/* ---- a client's own List and Yes / No columns are real drop downs in the Excel (2.299.0; owner, 30 Dec 2026, on a real client: "i removed cpt column and added
+/* ---- a client's own List and Yes / No columns are real drop downs in the Excel (2.300.0; owner, 30 Dec 2026, on a real client: "i removed cpt column and added
    dropdown test 1 and dropdown test 2": only the title went in). Microsoft Graph cannot make a drop down, so the file itself gets it: the choices go on the hidden Lists
    tab (COLS_SLOT columns, the column's name on top), and the sheet's own part of the .xlsx gets the rule that reads them. Later choices need the Lists tab only.
    Never over somebody's typing: only when the file was still for a minute, only on the very version that was read (If-Match), and never while it is locked. */
@@ -25308,7 +25308,7 @@ const WORKER = {
       try { await ensureReady(env); await postingBucketBefore(env); } catch (e) { console.log("Bucket of claims with Posting: " + errText(e)); }
       try { await lastNoteWhole(env); } catch (e) { console.log("Latest notes: " + errText(e)); }
       if (!env.DEMO) { try { await ensureReady(env); const r = await deskShareRun(env); if (r.given) console.log(`Desk claims given out: ${r.given}`); } catch (e) { console.log("Desk claims given out: " + errText(e)); } }
-      // 2.268.0: report files still to get their client's own columns. 2.299.0: before the ledgers are read, somebody waits for it
+      // 2.268.0: report files still to get their client's own columns. 2.300.0: before the ledgers are read, somebody waits for it
       if (env.MS_CLIENT_SECRET && !env.DEMO) { try { await ensureReady(env); await colsCron(env); } catch (e) { console.log("Report columns: " + errText(e)); } }
       try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + errText(e)); }
       // 2.272.0: NAEC's current claims take the PMS's carrier (one settings read a minute after that)
