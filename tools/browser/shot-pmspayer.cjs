@@ -34,7 +34,7 @@ const OUT = process.env.OUT || "/tmp/shots"; require("fs").mkdirSync(OUT, { recu
   await p.click('button:has-text("Use the PMS insurance")'); await t(3000);
   console.log("card gone:", !(await p.innerText(".main")).includes("than the PMS"));
   await claimShot("3-claim-after.png");
-  await p.evaluate(() => { location.hash = "#/dashboard"; }); await t(3500);
+  await p.evaluate(() => { location.hash = "#/portfolio"; }); await t(7000);
   const pc = p.locator('.card:has(h3:has-text("Payer concentration"))').first();
   if (await pc.count()) { await pc.scrollIntoViewIfNeeded(); await t(500); await pc.screenshot({ path: path.join(OUT, "4-dashboard-carrier-plan.png") }); } else console.log("no payer card at", await p.evaluate(() => location.hash));
   console.log("errors:", errs); await b.close(); process.exit(0);

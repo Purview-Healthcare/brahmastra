@@ -17411,12 +17411,12 @@ const OPS = {
     const now = Date.now(), since = now - 30 * 86400000;
     const dayStart = (() => { const t = isoDate(payload.today); const off = Math.round(num(payload.tz_offset_min, IST_MIN)); return t ? Date.parse(t + "T00:00:00Z") - off * 60000 : istDayStart(isoToday()); })();
     if (kind === "ar") {
-      const rows = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.balance, c.state, c.assigned_at, u.name AS who FROM claims c LEFT JOIN users u ON u.id = c.assigned_to
+      const rows = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.plan, c.balance, c.state, c.assigned_at, u.name AS who FROM claims c LEFT JOIN users u ON u.id = c.assigned_to
         WHERE c.client_id = ? AND c.state IN ('assigned','in_progress') AND c.assigned_at IS NOT NULL AND c.assigned_at < ? ORDER BY c.assigned_at LIMIT 200`, clientId, dayStart);
       return { kind, rows };
     }
     const depts = kind === "posting" ? "('posting')" : "('submission','subcheck','rejection')";
-    const rows = await all(env, `SELECT h.id, h.dept, h.status, h.due_at, h.done_at, c.claim_no, c.patient, c.payer, c.balance, COALESCE(a.name, l.name, '') AS who
+    const rows = await all(env, `SELECT h.id, h.dept, h.status, h.due_at, h.done_at, c.claim_no, c.patient, c.payer, c.plan, c.balance, COALESCE(a.name, l.name, '') AS who
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN users a ON a.id = h.assigned_to LEFT JOIN users l ON l.id = h.lead_id
       WHERE h.client_id = ? AND h.dept IN ${depts} AND ((h.status IN ('pending','assigned','client') AND h.due_at < ?) OR (h.done_at IS NOT NULL AND h.done_at > h.due_at AND h.done_at >= ?))
       ORDER BY COALESCE(h.done_at, h.due_at) DESC LIMIT 200`, clientId, now, since);
@@ -17930,7 +17930,7 @@ const OPS = {
     const ids = payload.close ? (Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean).slice(0, 2000) : null;
     if (ids && !ids.length) throw bad("Pick the claims to close.");
     const REOPEN = `e.kind = 'refreshed' AND e.data_json LIKE '%"state":["closed",%'`;
-    const rows = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.dos, c.balance, c.state, c.assigned_to, u.name AS assigned_name, c.last_status_code, c.last_sub_status, c.last_action_code,
+    const rows = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.state, c.assigned_to, u.name AS assigned_name, c.last_status_code, c.last_sub_status, c.last_action_code,
         c.last_worked_on, e.at AS back_at, e.text AS file_name, CASE WHEN c.handoff_status = 'posted' OR e.data_json LIKE '%"posted_closed":true%' THEN 1 ELSE 0 END AS posted
       FROM claims c JOIN claim_events e ON e.claim_id = c.id AND ${REOPEN} LEFT JOIN users u ON u.id = c.assigned_to
       WHERE c.client_id = ?${editScopeSql(user, "c.client_id")} AND c.state IN ('open','assigned','completed')${ids ? ` AND c.id IN ${IN_LIST}` : ""}
@@ -17941,7 +17941,7 @@ const OPS = {
       ORDER BY e.at DESC LIMIT 2000`, cid, ...editScopeArgs(user), ...(ids ? [listArg(ids)] : []));
     // posted in a ledger before 2.260.0 and still open for AR to close, with nothing done on it since
     const seen = new Set(rows.map((c) => c.id));
-    for (const c of await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.dos, c.balance, c.state, c.assigned_to, u.name AS assigned_name, c.last_status_code, c.last_sub_status, c.last_action_code,
+    for (const c of await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.state, c.assigned_to, u.name AS assigned_name, c.last_status_code, c.last_sub_status, c.last_action_code,
         c.last_worked_on, r.at AS back_at, r.title AS file_name, 1 AS posted, 1 AS ledger
       FROM ledger_reviews r JOIN claims c ON c.id = r.claim_id LEFT JOIN users u ON u.id = c.assigned_to
       WHERE r.client_id = ? AND r.kind = 'posted' AND r.cleared_at IS NULL AND c.handoff_status = 'posted' AND c.state IN ('open','assigned','completed')${editScopeSql(user, "c.client_id")}${ids ? ` AND c.id IN ${IN_LIST}` : ""}
@@ -17976,7 +17976,7 @@ const OPS = {
     if (payload.fix) editableOr(user, cid);
     const ids = payload.fix ? (Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean).slice(0, 5000) : null;
     if (ids && !ids.length) throw bad("Pick the claims.");
-    const rows = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.dos, c.billed, c.age_days, c.status_class, c.worked_before, c.follow_up_on, c.state, u.name AS assigned_name
+    const rows = await all(env, `SELECT c.id, c.claim_no, c.patient, c.payer, c.plan, c.dos, c.billed, c.age_days, c.status_class, c.worked_before, c.follow_up_on, c.state, u.name AS assigned_name
       FROM claims c LEFT JOIN users u ON u.id = c.assigned_to
       WHERE c.client_id = ?${editScopeSql(user, "c.client_id")} AND c.balance = 0 AND c.billed > 0 AND c.batch_id IS NOT NULL AND c.state NOT IN ('closed','excluded') AND c.handoff_status <> 'posted'${ids ? ` AND c.id IN ${IN_LIST}` : ""}
         AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(c.raw_json) THEN c.raw_json ELSE '{"balance":"?"}' END) k WHERE TRIM(COALESCE(k.value, '')) <> ''
@@ -18482,7 +18482,7 @@ const OPS = {
   /* Every priority change with its reason, for reviewing how allocation can be better. */
   "claims.priorityLog": async ({ env, user, payload }) => {
     const since = Date.now() - Math.min(365, Math.max(1, Math.round(num(payload.days, 90)))) * 86400000;
-    const rows = await all(env, `SELECT e.at, e.user_name, e.text, e.data_json, c.id AS claim_id, c.claim_no, c.patient, c.payer, c.balance, c.age_days, c.state, cl.name AS client_name
+    const rows = await all(env, `SELECT e.at, e.user_name, e.text, e.data_json, c.id AS claim_id, c.claim_no, c.patient, c.payer, c.plan, c.balance, c.age_days, c.state, cl.name AS client_name
       FROM claim_events e JOIN claims c ON c.id = e.claim_id LEFT JOIN clients cl ON cl.id = c.client_id WHERE e.kind = 'priority' AND e.at >= ?${scopeSql(user, "c.client_id")} ORDER BY e.at DESC LIMIT 1000`, since, ...scopeArgs(user));
     const out = rows.map((r) => { const d = jsonObj(r.data_json); return { ...r, data_json: undefined, level: d.level || "", category: d.category || "", comment: d.comment || "", from: d.from, to: d.to }; });
     const byCat = {};
@@ -19203,7 +19203,7 @@ const OPS = {
     const paged = payload.page != null, size = paged ? Math.max(1, Math.min(5000, Math.round(num(payload.page_size, 5000)))) : 5000;
     const page = paged ? Math.max(1, Math.round(num(payload.page, 1))) : 1;
     const rows = await all(env, `${wkSql}
-      SELECT c.id AS claim_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.age_days, c.tier, c.priority, c.state, c.follow_up_on, c.assigned_to, c.assigned_at,
+      SELECT c.id AS claim_id, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.age_days, c.tier, c.priority, c.state, c.follow_up_on, c.assigned_to, c.assigned_at,
         c.escalated, u.name AS assigned_name, cl.name AS client_name, l.name AS location_name,
         wk.n AS entries, wk.skips, wk.last_at, nt.user_id AS by_id, nt.user_name AS by_name, nt.kind, nt.status, nt.sub_status, nt.action, nt.bucket AS work_bucket, nt.comment, nt.follow_up_on AS next_follow_up
       ${fromSql} LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id
@@ -19236,7 +19236,7 @@ const OPS = {
     if (scope === "ar") {
       // only the claim fields a Production row uses: c.* (73 columns, the file's own row among them) took a month's entries past a
       // Worker's 128 MB on Cloudflare
-      const notes = await all(env, `SELECT c.claim_no, c.patient, c.payer, c.cpt, c.dos, c.age_days, c.billed, c.balance, cl.name AS client_name, l.name AS location_name,
+      const notes = await all(env, `SELECT c.claim_no, c.patient, c.payer, c.plan, c.cpt, c.dos, c.age_days, c.billed, c.balance, cl.name AS client_name, l.name AS location_name,
           nt.user_id, nt.user_name, nt.created_at AS worked_at, nt.comment, nt.status, nt.sub_status, nt.action,
           nt.bucket AS work_bucket, nt.fields_json FROM notes nt JOIN claims c ON c.id = nt.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id
         WHERE nt.kind = 'work' AND nt.created_at BETWEEN ? AND ?${extra}${scopeSql(user, "c.client_id")} ORDER BY nt.created_at${paged ? ", nt.id LIMIT ? OFFSET ?" : " LIMIT 60000"}`,
@@ -19252,7 +19252,7 @@ const OPS = {
       return { scope, header: WORKBOOK_HEADER, rows, ...info };
     }
     const dept = scope === "pp" ? "posting" : "submission";
-    const hs = await all(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.billed, c.balance${scope === "sub" ? ", c.raw_json" : ""}, cl.name AS client_name, l.name AS location_name
+    const hs = await all(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.billed, c.balance${scope === "sub" ? ", c.raw_json" : ""}, cl.name AS client_name, l.name AS location_name
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id
       WHERE h.dept = ? AND h.status = 'complete' AND h.done_at BETWEEN ? AND ?${extra}${scopeSql(user, "c.client_id")} ORDER BY h.done_at${paged ? ", h.id LIMIT ? OFFSET ?" : " LIMIT 60000"}`,
       dept, from, to, ...args, ...scopeArgs(user), ...(paged ? [lim, skip] : []));
@@ -19430,7 +19430,7 @@ const OPS = {
     const loc = payload.location_id ? " AND c.location_id = ?" : "", locArgs = payload.location_id ? [str(payload.location_id, 60)] : [];
     // each claim aged by its date of service to the day the file is written (as Client 360 ages it), not the age it had at upload
     const today = isoDate(payload.today) || istISO(Date.now());
-    const rows = await all(env, `SELECT c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.cpt, c.provider, c.billed, c.balance, ${AGE_SQL("c.")} AS age, c.state, c.file_status, c.file_sub_status, c.file_action,
+    const rows = await all(env, `SELECT c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.cpt, c.provider, c.billed, c.balance, ${AGE_SQL("c.")} AS age, c.state, c.file_status, c.file_sub_status, c.file_action,
         c.last_status_code, c.last_sub_status, c.last_action_code, c.last_note, c.file_comments, c.last_worked_on, l.name AS location_name
       FROM claims c LEFT JOIN locations l ON l.id = c.location_id WHERE c.client_id = ? AND c.state IN ${WORKABLE}${loc} ORDER BY age DESC LIMIT 60000`, today, clientId, ...locArgs);
     const header = ["Claim ID", "Account No", "Patient Name", "Payer", "Date of Service", "CPT", "Provider", "Location", "Charges", "Balance", "Aging Bucket", "Status", "Sub Status", "Action", "Comment", "Last Worked"];
@@ -19555,7 +19555,7 @@ const OPS = {
     const page = Math.max(1, Math.min(1000000, Math.round(num(payload.page, 1))));
     const totalH = ((await one(env, `SELECT COUNT(*) AS n FROM handoffs h JOIN claims c ON c.id = h.claim_id WHERE ${W}`, ...a)) || {}).n || 0;
     const kept = keptInView(keptShown(user, await keptForList(env, user, payload, F), F), F.view).filter((k) => k.scope === scope), total = totalH + kept.length;
-    const hs = await all(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.billed, c.cpt, c.file_status, c.file_comments, c.file_bucket, c.raw_json,
+    const hs = await all(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.billed, c.cpt, c.file_status, c.file_comments, c.file_bucket, c.raw_json,
         cl.name AS client_name, cl.code AS client_code, lo.name AS location_name, cl.posting_tat_hours AS cl_posting_tat, cl.submission_tat_hours AS cl_submission_tat,
         d.name AS done_name, d.emp_id AS done_emp, u.name AS assigned_name, ${AR_ENTRY_SQL("n.status")} AS ar_status, ${AR_ENTRY_SQL("n.sub_status")} AS ar_sub_status,
         ${AR_ENTRY_SQL("n.action")} AS ar_action, ${AR_ENTRY_SQL("n.comment")} AS ar_note
@@ -20246,7 +20246,7 @@ const OPS = {
     return { ok: true };
   },
   "attention.list": async ({ env, user }) => {
-    const rows = await all(env, `SELECT c.id, c.last_worked_on, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, c.age_days, c.tier, c.state, c.handoff_status, c.follow_up_on,
+    const rows = await all(env, `SELECT c.id, c.last_worked_on, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.age_days, c.tier, c.state, c.handoff_status, c.follow_up_on,
         c.last_status_code, c.last_sub_status, c.last_action_code, c.last_note, c.escalated_at, c.escalated_by, c.assigned_to, u.name AS assigned_name, e.name AS escalated_by_name, cl.name AS client_name, l.name AS location_name,
         cl.posting_mode, cl.submission_mode, cl.rejection_mode, cl.ev_mode,
         (SELECT h.dept FROM handoffs h WHERE h.claim_id = c.id AND h.status IN ('back','assistance') ORDER BY h.done_at DESC LIMIT 1) AS last_dept,
@@ -20265,7 +20265,7 @@ const OPS = {
      lead's job; marking one Sent records how and when, and the department chases the client 3 working days later. */
   "attention.clientRequests": async ({ env, user }) => {
     const rows = await all(env, `SELECT h.id, h.claim_id, h.client_id, h.dept, h.reason, h.note, h.paused_at AS asked_at, h.client_req_by_name AS asked_by, h.client_sent_at, h.client_sent_by_name, h.client_sent_how, h.client_sent_note,
-        h.chase_at, h.due_at, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.dos, c.balance, cl.name AS client_name, l.name AS location_name, u.name AS biller_name
+        h.chase_at, h.due_at, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, cl.name AS client_name, l.name AS location_name, u.name AS biller_name
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations l ON l.id = c.location_id LEFT JOIN users u ON u.id = c.assigned_to
       WHERE h.status = 'client'${scopeSql(user, "h.client_id")} ORDER BY h.client_sent_at IS NOT NULL, h.paused_at`, ...scopeArgs(user));
     const now = Date.now();
@@ -20425,7 +20425,7 @@ const OPS = {
     return { given, to: [...per.values()].map((x) => ({ name: x.name, count: x.nos.length })), skipped };
   },
   "attention.fromDesks": async ({ env, user }) => {
-    const rows = await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.reason, h.note, h.done_at, h.done_by_name, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.dos, c.balance, c.state, c.handoff_status,
+    const rows = await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.reason, h.note, h.done_at, h.done_by_name, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.state, c.handoff_status,
         c.client_id, c.assigned_to, c.assigned_at, c.reviewed_at, c.reviewed_by_name, h.biller_id, h.created_by, cl.posting_mode, cl.submission_mode, cl.rejection_mode, cl.ev_mode,
         cl.name AS client_name, l.name AS location_name, u.name AS biller_name,
         (SELECT COUNT(*) FROM handoffs r WHERE r.claim_id = h.claim_id AND r.status IN ('back','assistance')) AS returns
@@ -22836,14 +22836,14 @@ const OPS = {
   /* Needs attention › From the file: TL takes care (2.138.0): write-off approval, bill-patient approval and portal access. */
   "attention.fileTL": async ({ env, user, payload }) => {
     const cid = payload && payload.client_id ? str(payload.client_id, 60) : "";
-    const rows = await all(env, `SELECT c.id, c.last_worked_on, c.claim_no, c.account_no, c.patient, c.payer, c.balance, c.state, c.client_id, c.dos, c.file_status, c.file_sub_status, c.file_action,
+    const rows = await all(env, `SELECT c.id, c.last_worked_on, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.balance, c.state, c.client_id, c.dos, c.file_status, c.file_sub_status, c.file_action,
         ${FILE_TL_KIND} AS kind, cl.name AS client_name FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id
       WHERE ${FILE_TL_WHERE}${cid ? " AND c.client_id = ?" : ""}${scopeSql(user, "c.client_id")} ORDER BY c.balance DESC LIMIT 2000`, ...(cid ? [cid] : []), ...scopeArgs(user));
     return { rows };
   },
   "attention.followUps": async ({ env, user, payload }) => {
     const cid = payload && payload.client_id ? str(payload.client_id, 60) : "";
-    const rows = await all(env, `SELECT c.id, c.last_worked_on, c.claim_no, c.account_no, c.patient, c.payer, c.balance, c.state, c.client_id, c.dos, c.priority, cl.name AS client_name, u.name AS biller_name,
+    const rows = await all(env, `SELECT c.id, c.last_worked_on, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.balance, c.state, c.client_id, c.dos, c.priority, cl.name AS client_name, u.name AS biller_name,
         f.n AS follow_ups, f.last_at, (SELECT n2.comment FROM notes n2 WHERE n2.claim_id = c.id AND n2.kind = 'work' ORDER BY n2.created_at DESC LIMIT 1) AS last_note
       FROM (${FOLLOWUPS3_SQL}) f JOIN claims c ON c.id = f.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN users u ON u.id = c.assigned_to
       WHERE 1 = 1${cid ? " AND c.client_id = ?" : ""}${scopeSql(user, "c.client_id")} ORDER BY f.n DESC, f.last_at ASC LIMIT 1000`, ...(cid ? [cid] : []), ...scopeArgs(user));
@@ -23080,7 +23080,7 @@ const OPS = {
   /* Resubmitted claims waiting on the recheck (accepted or rejected again?), for the biller who worked them, with the TAT. */
   "handoffs.myRechecks": async ({ env, user }) => {
     const rows = await all(env, `SELECT h.id, h.claim_id, h.client_id, h.dept, h.status, h.created_at, h.created_by_name, h.saag_action, h.due_at, h.available_at, h.from_dept, h.assigned_to, a.name AS check_name,
-        c.claim_no, c.account_no, c.patient, c.payer, c.dos, c.balance, cl.name AS client_name
+        c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, cl.name AS client_name
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN users a ON a.id = h.assigned_to
       WHERE h.dept = 'subcheck' AND h.status IN ('pending','assigned','client') AND (h.biller_id = ? OR (h.biller_id IS NULL AND (c.assigned_to = ? OR c.last_worked_by = ?)))
       ORDER BY h.due_at ASC LIMIT 200`, user.id, user.id, user.id);

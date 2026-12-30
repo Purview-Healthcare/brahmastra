@@ -1591,7 +1591,7 @@ function Bars({ rows, labelOf, valueOf, fmt = fmtMoney, subOf, onClick, isOn, co
     <div className="stack" style={{ gap: 6 }}>
       {rows.map((r, i) => { const on = isOn ? isOn(r) : false; return (
         <div key={i} className={"row" + (onClick ? " click" : "")} style={{ gap: 8, borderRadius: 6, cursor: onClick ? "pointer" : undefined, opacity: anyOn && !on ? 0.45 : 1, background: on ? "var(--soft)" : undefined, padding: on ? "2px 4px" : undefined }} title={tip(r)} onClick={onClick ? () => onClick(r) : undefined}>
-          <div style={{ width: wide ? 200 : 140, fontSize: 12.5, fontWeight: 600, flexShrink: 0, ...(wide ? { overflowWrap: "anywhere", lineHeight: 1.3 } : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }) }}>{labelOf(r)}{underOf && underOf(r) ? <div className="tiny muted" style={{ fontWeight: 400 }}>{underOf(r)}</div> : null}</div>
+          <div style={{ width: 140, fontSize: 12.5, fontWeight: 600, flexShrink: 0, ...(wide ? { overflowWrap: "anywhere", lineHeight: 1.3 } : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }) }}>{labelOf(r)}{underOf && underOf(r) ? <div className="tiny muted" style={{ fontWeight: 400 }}>{underOf(r)}</div> : null}</div>
           <div className="bar" style={{ flex: 1 }}><i style={{ width: (valueOf(r) / max * 100) + "%" }} /></div>
           <div className="mono small" style={{ width: 86, textAlign: "right" }}>{fmt(valueOf(r))}</div>
           <div className="small muted" style={{ width: 44, textAlign: "right" }}>{total ? Math.round(valueOf(r) / total * 100) + "%" : ""}</div>
@@ -3783,7 +3783,7 @@ function OverdueModal({ ctx, clientId, locId, onClose, onChanged }) {
       {!q.data && !q.error && <Loading />}
       {q.data && (
         <div className="table-wrap" style={{ maxHeight: 420 }}><table className="t"><thead><tr><th><input type="checkbox" checked={chosen.size === rows.length && rows.length > 0} onChange={(e) => setSel(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} /></th><th>Claim #</th><th>Patient</th><th>Payer</th><th className="r">Balance</th><th>Follow-up was</th><th>Last entry</th><th>Last worked by</th></tr></thead>
-          <tbody>{rows.map((r) => <tr key={r.id}><td><input type="checkbox" checked={chosen.has(r.id)} onChange={() => toggle(r.id)} /></td><td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.location_name || ""}</div></td><td className="small">{r.payer}</td><td className="num">{fmtMoney(r.balance)}</td><td className="small" style={{ color: "var(--red-ink)" }}>{fmtDate(r.follow_up_on)}</td><td className="small">{r.last_status_code}{r.last_sub_status ? <div className="tiny muted">{r.last_sub_status}</div> : null}</td><td className="small">{r.assigned_name || "–"}</td></tr>)}
+          <tbody>{rows.map((r) => <tr key={r.id}><td><input type="checkbox" checked={chosen.has(r.id)} onChange={() => toggle(r.id)} /></td><td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.location_name || ""}</div></td><td className="small"><Ins r={r} /></td><td className="num">{fmtMoney(r.balance)}</td><td className="small" style={{ color: "var(--red-ink)" }}>{fmtDate(r.follow_up_on)}</td><td className="small">{r.last_status_code}{r.last_sub_status ? <div className="tiny muted">{r.last_sub_status}</div> : null}</td><td className="small">{r.assigned_name || "–"}</td></tr>)}
             {!rows.length && <tr><td colSpan={8}><Empty>No overdue follow-ups.</Empty></td></tr>}</tbody></table></div>
       )}
     </Modal>
@@ -3801,7 +3801,7 @@ function PatientModal({ id, ctx, me, onClose, onOpenClaim }) {
       {q.data && (
         <div className="table-wrap" style={{ maxHeight: 480 }}><table className="t"><thead><tr><th>Claim #</th><th>DOS</th><th>CPT</th><th>Payer</th><th>Provider</th><th className="r">Balance</th><th className="r">Age</th><th>File status</th><th>Last SAAG entry</th><th>Follow-up</th><th>State</th><th>With</th></tr></thead>
           <tbody>{rows.map((r) => <tr key={r.id} className={"click " + workTone(r)} onClick={() => onOpenClaim && onOpenClaim(r)} title={r.last_note || ""}>
-            <td className="mono small">{r.claim_no || "–"}</td><td className="small">{fmtDate(r.dos)}</td><td className="mono small">{r.cpt}</td><td className="small">{r.payer}</td><td className="small">{r.provider}</td><td className="num">{fmtMoney(r.balance)}</td><td className="num">{ageNow(r) ?? "–"}</td>
+            <td className="mono small">{r.claim_no || "–"}</td><td className="small">{fmtDate(r.dos)}</td><td className="mono small">{r.cpt}</td><td className="small"><Ins r={r} /></td><td className="small">{r.provider}</td><td className="num">{fmtMoney(r.balance)}</td><td className="num">{ageNow(r) ?? "–"}</td>
             <td className="small">{r.file_status}{r.file_sub_status ? <div className="tiny muted">{r.file_sub_status}</div> : null}</td>
             <td className="small">{r.last_status_code ? <><b>{r.last_status_code}</b>{r.last_sub_status ? <div className="tiny muted">{r.last_sub_status}</div> : null}<div className="tiny muted">{r.last_action_code}{r.last_worked_on ? " · " + fmtDate(r.last_worked_on) : ""}</div></> : <span className="muted">not worked yet</span>}</td>
             <td className="small">{r.follow_up_on ? fmtDate(r.follow_up_on) : ""}</td><td><StateBadge state={r.state} /></td><td className="small">{r.mine ? "you" : r.assigned_name || "–"}</td></tr>)}
@@ -6876,7 +6876,7 @@ function DeskClaimsView({ ctx, me }) {
         </div>
         <div className="card tight"><div className="table-wrap"><table className="t">
           <thead><tr><th>Claim #</th><th>Patient</th><th>DOS</th><th>Payer</th><th className="num">Balance</th><th>State</th><th>With</th></tr></thead>
-          <tbody>{rows.map((c) => <tr key={c.id} className="click" onClick={() => setOpen(c.id)}><td className="mono">{c.claim_no}</td><td className="phi">{c.patient}</td><td>{fmtDate(c.dos)}</td><td>{c.payer}</td><td className="num">{fmtMoney(c.balance, 2)}</td><td className="small">{c.state}</td><td className="small">{c.assigned_name || "–"}</td></tr>)}</tbody></table></div>
+          <tbody>{rows.map((c) => <tr key={c.id} className="click" onClick={() => setOpen(c.id)}><td className="mono">{c.claim_no}</td><td className="phi">{c.patient}</td><td>{fmtDate(c.dos)}</td><td><Ins r={c} /></td><td className="num">{fmtMoney(c.balance, 2)}</td><td className="small">{c.state}</td><td className="small">{c.assigned_name || "–"}</td></tr>)}</tbody></table></div>
           {!q.data ? <Loading label="Loading…" /> : !rows.length ? <Empty>No claims match.</Empty> : null}
           {q.data && q.data.total > rows.length && <div className="row between mt8"><span className="tiny muted">{plural(q.data.total, "claim")}</span><span><button className="btn sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button> <button className="btn sm" disabled={page * 50 >= q.data.total} onClick={() => setPage(page + 1)}>Next</button></span></div>}
         </div></>}
@@ -8086,7 +8086,7 @@ function ReviewStep({ built, kind, onBack, onLoad, busy }) {
       {(s.footer > 0 || s.blank > 0) && <div className="small muted">Skipped {s.footer} total/footer rows and {s.blank} rows with no claim, patient or date.</div>}
       <div><div className="b small mb">Preview: top of the work order (highest priority first)</div>
         <div className="table-wrap" style={{ maxHeight: 360 }}><table className="t"><thead><tr><th>Claim #</th><th>Patient</th><th>Payer</th><th>DOS</th><th className="r">Age</th><th className="r">Balance</th><th>Tier</th><th>Status</th><th>Why this order</th></tr></thead>
-          <tbody>{preview.map((c, i) => <tr key={i}><td className="mono small">{c.claim_no || "–"}</td><td>{c.patient}</td><td>{c.payer}</td><td className="small">{fmtDate(c.dos)}</td><td className="num">{c.age_days ?? "–"}</td><td className="num">{fmtMoney(c.balance)}</td><td><TierBadge tier={c.tier} /></td><td><ClassBadge cls={c.status_class} /></td><td className="small muted">{c.priority_reason}</td></tr>)}</tbody></table></div></div>
+          <tbody>{preview.map((c, i) => <tr key={i}><td className="mono small">{c.claim_no || "–"}</td><td>{c.patient}</td><td><Ins r={c} /></td><td className="small">{fmtDate(c.dos)}</td><td className="num">{c.age_days ?? "–"}</td><td className="num">{fmtMoney(c.balance)}</td><td><TierBadge tier={c.tier} /></td><td><ClassBadge cls={c.status_class} /></td><td className="small muted">{c.priority_reason}</td></tr>)}</tbody></table></div></div>
       <div className="row between"><button className="btn" onClick={onBack} disabled={busy}>Back</button><button className="btn primary" onClick={onLoad} disabled={busy || !s.included}>{busy ? "Loading…" : `Load ${plural(s.included, "claim")}`}</button></div>
     </div>
   );
@@ -8402,7 +8402,7 @@ function UrgentSearch({ clientId, have, onAdd }) {
           <tbody>{rows.map((r) => { const off = !r.workable || have.has(r.id); return (
             <tr key={r.id} className={off ? "muted" : ""} onClick={() => { if (!off) flip(r.id); }} style={off ? undefined : { cursor: "pointer" }}>
               <td>{have.has(r.id) ? "✓" : r.workable ? <input type="checkbox" checked={tick.has(r.id)} onChange={() => flip(r.id)} onClick={(e) => e.stopPropagation()} /> : null}</td>
-              <td>{r.claim_no || "–"}</td><td>{r.patient}</td><td>{fmtDate(r.dos)}</td><td>{r.payer}</td><td className="r">{fmtMoney(r.balance)}</td>
+              <td>{r.claim_no || "–"}</td><td>{r.patient}</td><td>{fmtDate(r.dos)}</td><td><Ins r={r} /></td><td className="r">{fmtMoney(r.balance)}</td>
               <td>{have.has(r.id) ? "on the urgent list" : !r.workable ? "cannot be given (" + r.why + ")" : r.assigned_name || "in the pool"}</td></tr>); })}</tbody></table></div>
         <div className="row between">
           <span className="small muted">{res.total > rows.length ? `The first ${rows.length} of ${fmtInt(res.total)}: type more of the name, or add the date of service.` : plural(rows.length, "claim") + " found"}</span>
@@ -8547,7 +8547,7 @@ function UrgentModal({ ctx, clientId: fixed, defaultClient, ids: ticked, onClose
           <Field label={"2 · The urgent list" + (list.length ? ` · ${plural(list.length, "claim")} · ${fmtMoney(amount)}` : "")}>
             {!list.length ? <div className="small muted">{ticked && ticked.length ? "Loading the ticked claims…" : "Nothing yet: find claims above and add them."}</div> : <>
               <div className="table-wrap" style={{ maxHeight: 260 }}><table className="t urg-t urg-list"><thead><tr><th>#</th><th>Claim #</th><th>Patient</th><th>DOS</th><th>Payer</th><th className="r">Balance</th><th>On whose list now</th><th>Goes to</th><th /></tr></thead>
-                <tbody>{list.map((c, i) => <tr key={c.id}><td className="muted">{i + 1}</td><td>{c.claim_no || "–"}</td><td>{c.patient}</td><td>{fmtDate(c.dos)}</td><td>{c.payer}</td><td className="r">{fmtMoney(c.balance)}</td>
+                <tbody>{list.map((c, i) => <tr key={c.id}><td className="muted">{i + 1}</td><td>{c.claim_no || "–"}</td><td>{c.patient}</td><td>{fmtDate(c.dos)}</td><td><Ins r={c} /></td><td className="r">{fmtMoney(c.balance)}</td>
                   <td>{c.assigned_name || <span className="muted">the pool</span>}</td><td>{deal[i] ? <b>{nameOf.get(deal[i])}</b> : <span className="muted">–</span>}</td>
                   <td><button className="btn sm ghost" title="Take it off the urgent list" aria-label="Take it off the urgent list" onClick={() => setList((l) => l.filter((x) => x.id !== c.id))}>×</button></td></tr>)}</tbody></table></div>
               <div className="row"><button className="btn sm ghost" onClick={() => setList([])}>Empty the list</button></div></>}
@@ -10037,7 +10037,7 @@ function EscalationsView({ ctx, me, refreshAttention, clientId, pick, tat, dow, 
           <tbody>{rows.map((r) => (
             <tr key={r.id} className={r.overdue && !r.held ? "tat-missed" : ""}>
               <td>{r.overdue && !r.held ? <span className="badge red">TAT missed · {fmtWait(r.waiting_ms)}</span> : <span className={"badge " + (r.waiting_ms > (q.data.tat_hours - 8) * 3600000 ? "amber" : "gray")}>{fmtWait(r.waiting_ms)}</span>}<div className="tiny muted">since {fmtWhen(r.escalated_at)}</div>{attnHold("flag", r, { tat, onHold, onTat })}</td>
-              <td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.account_no}</div></td><td className="small">{r.client_name}{r.location_name ? " · " + r.location_name : ""}</td><td className="small">{r.payer}</td><td className="num">{fmtMoney(r.balance)}</td>
+              <td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.account_no}</div></td><td className="small">{r.client_name}{r.location_name ? " · " + r.location_name : ""}</td><td className="small"><Ins r={r} /></td><td className="num">{fmtMoney(r.balance)}</td>
               <td className="small">{r.escalated_by_name || r.assigned_name || "–"}{r.flag_label && <div className="tiny amber-ink">{r.flag_label}</div>}</td>
               <td className="small" style={{ maxWidth: 340 }}>{r.last_status_code ? <b>{r.last_status_code}{r.last_sub_status ? " › " + r.last_sub_status : ""}</b> : null}<div className="tiny" style={{ overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical" }}>{r.last_note}</div></td>
               <td className="r" style={{ whiteSpace: "nowrap" }}><button className="btn sm" onClick={() => setOpen(r.id)}>Open claim</button> <button className="btn sm primary" onClick={() => setReview({ ...r, review_why: r.flag_label ? r.flag_label + " (Need assistance from AR)" : "Escalated by " + (r.sent_by_name || "the biller") + (r.last_status_code ? " (" + r.last_status_code + (r.last_sub_status ? " › " + r.last_sub_status : "") + ")" : ""), review_context: r.last_note })}>Review</button></td>
@@ -13698,7 +13698,7 @@ function MissedModal({ row, kind, onClose }) {
         <div className="table-wrap"><table className="t">
           {kind === "ar" ? <>
             <thead><tr><th>Patient</th><th>Claim #</th><th>Payer</th><th>Balance</th><th>Biller</th><th>Allocated</th><th>Status</th></tr></thead>
-            <tbody>{rows.map((c) => <tr key={c.id}><td className="b">{c.patient || "–"}</td><td className="mono">{c.claim_no}</td><td>{c.payer || "–"}</td><td className="mono">{fmtMoney(c.balance)}</td><td>{c.who || "–"}</td><td className="small">{fmtWhen(c.assigned_at)}</td><td><StateBadge state={c.state} /></td></tr>)}</tbody>
+            <tbody>{rows.map((c) => <tr key={c.id}><td className="b">{c.patient || "–"}</td><td className="mono">{c.claim_no}</td><td><Ins r={c} /></td><td className="mono">{fmtMoney(c.balance)}</td><td>{c.who || "–"}</td><td className="small">{fmtWhen(c.assigned_at)}</td><td><StateBadge state={c.state} /></td></tr>)}</tbody>
           </> : <>
             <thead><tr><th>Patient</th><th>Claim #</th><th>Step</th><th>With</th><th>Due</th><th>Finished</th><th>Late by</th></tr></thead>
             <tbody>{rows.map((h) => <tr key={h.id}><td className="b">{h.patient || "–"}</td><td className="mono">{h.claim_no}</td><td>{DEPT_NAME[h.dept] || h.dept}</td><td>{h.who || "–"}</td><td className="small">{fmtWhen(h.due_at)}</td><td className="small">{h.done_at ? fmtWhen(h.done_at) : <span className="badge amber">still open</span>}</td><td><span className="badge red">{late(h)}h late</span></td></tr>)}</tbody>
@@ -16482,7 +16482,7 @@ function EvClaimChecks({ ctx, me }) {
           return <tr key={h.id}>
             <td className="nowrap">{fmtWhen(h.created_at)}</td>
             <td><span className={"badge " + (h.from_dept === "review" ? "amber" : "blue")}>{evFrom(h)}</span><div className="tiny muted">{h.created_by_name}</div></td>
-            <td className="mono">{h.claim_no || "–"}</td><td>{h.patient}</td><td>{h.payer}</td>
+            <td className="mono">{h.claim_no || "–"}</td><td>{h.patient}</td><td><Ins r={h} /></td>
             <td style={{ maxWidth: 320 }}><div className="small">{h.note}</div>{!isOpen && <div className="tiny muted">{h.done_by_name} · sent back to {{ desk: "who sent it", sender: "who sent it", ar: "the AR biller", submission: "Submission", posting: "Posting" }[pr.to] || "who sent it"}</div>}</td>
             <td className={"nowrap " + (isOpen && h.overdue ? "red-ink" : "")}>{fmtWhen(isOpen ? h.due_at : h.done_at)}</td>
             <td className="r nowrap"><div className="ho-acts"><button className="btn sm" onClick={() => setOpen(h.claim_id)}>Open claim</button>
@@ -19153,7 +19153,7 @@ function TeamDesk({ ctx, from, to, rangeLabel, fixedUser }) {
             <td className="small"><b>{r.who}</b></td>
             <td><span className="mono small">{r.claim_no || r.account_no || "–"}</span><div className="tiny muted">{r.patient}</div></td>
             <td className="small">{r.client_name}{r.location_name ? <div className="tiny muted">{r.location_name}</div> : null}</td>
-            <td className="small">{r.payer}</td><td className="num">{fmtMoney(r.balance)}</td>
+            <td className="small"><Ins r={r} /></td><td className="num">{fmtMoney(r.balance)}</td>
             <td className="small">{r.assigned_at ? fmtWhen(r.assigned_at) : <span className="muted">–</span>}</td>
             <td className="desk-split small" style={{ minWidth: 300 }}>
               <span className={"badge " + r.st.tone}>{r.st.label}</span>{r.escalated ? <span className="badge red" style={{ marginLeft: 4 }}>escalated</span> : null}
@@ -19518,7 +19518,7 @@ function MyRechecks({ ctx, me }) {
           <tr key={r.id} className={r.overdue ? "tat-missed" : ""}>
             <td style={{ whiteSpace: "nowrap" }}>{!r.open ? <span className="badge gray" title="Opens after the client's recheck time: 48 working hours after submitting unless the client needs it sooner">opens {fmtWhen(r.available_at)}</span>
               : r.overdue ? <span className="badge red">{r.left_wh != null ? Math.round(-r.left_wh) + " working h" : left(r.left_ms)} past TAT</span> : <span className={"badge " + (r.due_soon ? "amber" : "teal")}>{r.left_wh != null ? (r.left_wh < 1 ? Math.max(1, Math.round(r.left_wh * 60)) + " min" : Math.round(r.left_wh) + " working h") : left(r.left_ms)} left</span>}<div className="tiny muted">due {fmtWhen(r.due_at)}</div></td>
-            <td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.account_no}</div></td><td className="small">{r.client_name}</td><td className="small">{r.payer}</td><td className="num">{fmtMoney(r.balance)}</td>
+            <td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.account_no}</div></td><td className="small">{r.client_name}</td><td className="small"><Ins r={r} /></td><td className="num">{fmtMoney(r.balance)}</td>
             <td className="small"><span className={"badge " + (r.from_dept === "rejection" ? "red" : "blue")}>{r.from_label}</span><div className="tiny muted">{r.created_by_name} · {fmtWhen(r.created_at)}</div>{r.check_name && r.assigned_to !== me.id ? <div className="tiny muted">recheck with {r.check_name} too</div> : null}</td>
             <td className="r" style={{ whiteSpace: "nowrap" }}><button className="btn sm" onClick={() => setOpen(r.claim_id)}>Open claim</button>{r.open && <> <button className="btn sm primary" onClick={() => setAct({ h: r, outcome: "complete" })}>✓ Accepted</button> <button className="btn sm danger" onClick={() => setAct({ h: r, outcome: "rejected" })}>✗ Rejected again</button></>}</td>
           </tr>))}</tbody></table></div>
