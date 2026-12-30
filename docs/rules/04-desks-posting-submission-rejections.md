@@ -19,7 +19,7 @@ themselves (the bucket is locked on the work form, with a "Workflow:" hint):
 | Need to Resubmit, Need to Submit Paper Claim, Correction, Resubmission & Reprocessing | Pending-Submission | Purview | Not closed: it goes to Submission (or Rejections first for a rejected claim) |
 | Submission marks it Completed | Pending-Collectible Insurance | Payer | Back with the biller: follow-up in 15 days, the 48-hour recheck, any rejection |
 
-**The bucket while Posting has it (owner, 30 Dec 2026, server 2.281.0 / page 2.329.0).** Purview until Posting marks it Completed, then Closed; sent back or
+**The bucket while Posting has it (owner, 30 Dec 2026, server 2.281.0 / page 2.330.0).** Purview until Posting marks it Completed, then Closed; sent back or
 a balance left: still Purview. Only the bucket changed: AR's part counts as closed as before (the effective status decides). Claims with Posting before the
 change were moved once (postingBucketBefore); earlier notes and rows already in OneDrive keep what they said. (Check: suite262, shot-postbucket.cjs.)
 

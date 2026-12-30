@@ -1,4 +1,4 @@
-/* Suite 262 (server 2.281.0 / page 2.329.0; feedback of 30 Dec 2026): the bucket of a claim sent to Payment posting is Purview until it is
+/* Suite 262 (server 2.281.0 / page 2.330.0; feedback of 30 Dec 2026): the bucket of a claim sent to Payment posting is Purview until it is
    posted, then Closed. Made-up people and patients only. */
 import { makeRig } from "./rig.mjs";
 const results = []; let section = "";
