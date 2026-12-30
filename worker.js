@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.271.0";
+const VERSION = "2.273.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -285,9 +285,9 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_batch_prev_claim ON batch_prev (claim_id)`,
   // tries counted per caller and per thing (wrong passwords from an address, name searches, test emails): one row a try
   `CREATE TABLE IF NOT EXISTS auth_hits (k TEXT NOT NULL, at INTEGER NOT NULL)`,
-  // the second sign-in check (2.271.0): a right password waiting for its code ("ticket"), a browser that typed one lately ("trust"); k is a hash
+  // the second sign-in check (2.273.0): a right password waiting for its code ("ticket"), a browser that typed one lately ("trust"); k is a hash
   `CREATE TABLE IF NOT EXISTS sign_trust (k TEXT PRIMARY KEY, user_id TEXT NOT NULL, salt TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL, until INTEGER NOT NULL)`,
-  // a claim's history kept when its client is started fresh (2.271.0)
+  // a claim's history kept when its client is started fresh (2.273.0)
   `CREATE TABLE IF NOT EXISTS claim_events_kept (id TEXT PRIMARY KEY, claim_id TEXT NOT NULL, client_id TEXT NOT NULL, claim_no TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, user_id TEXT, user_name TEXT NOT NULL DEFAULT '',
      kind TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', data_json TEXT NOT NULL DEFAULT '{}', kept_at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_claim_events_kept ON claim_events_kept (client_id, kept_at)`,
@@ -3485,7 +3485,7 @@ async function checkOtp(env, email, code, caller) {
 async function emailProved(env, u, via) {
   if (via === "email" && u && u.email_typed === 1) await run(env, "UPDATE users SET email_typed = 3 WHERE id = ? AND email = ? AND email_typed = 1", u.id, u.email);
 }
-/* The second sign-in check (2.271.0, owner 30 Dec 2026, security check point 4): the admin's and a team lead's (and anyone's above) password
+/* The second sign-in check (2.273.0, owner 30 Dec 2026, security check point 4): the admin's and a team lead's (and anyone's above) password
    also needs a code sent to their email, once in SECOND_HOURS on each browser, so a stolen password alone opens nothing. A team lead whose
    email does not arrive takes a sign-in code from whoever leads them (Team list). A changed password ends every browser's trust.
    SECOND_CHECK = "off" in wrangler.toml turns it off (if emails stop); the browser-only demo does without it. */
@@ -4078,7 +4078,7 @@ async function sessionKeyOf(token) {
    on the account (Forgot it?), or the admin's reset, opens it again. A team lead cannot. */
 const LOCK_AFTER = 5, LOCK_MS = 60 * 60000;
 const LOCKED_MSG = "This account is locked for an hour on this network after " + LOCK_AFTER + " wrong passwords. Sign in with Email code, use Forgot it? to reset your password with a code sent to your official email, or ask the admin.";
-/* The lock is for the network the wrong passwords came from (2.271.0, owner 30 Dec 2026, security check point 7): a stranger who types five
+/* The lock is for the network the wrong passwords came from (2.273.0, owner 30 Dec 2026, security check point 7): a stranger who types five
    wrong ones is locked out, the person at another address is not. Tries on one account from all networks together stop at ACCOUNT_PW_MAX an
    hour, so many addresses cannot guess on for ever; Email code always works. users.failed_logins and locked_at say what happened last (the
    Team list, and who may reset); what counts is in auth_hits, under the password's own salt, so a new password starts from nothing. */
@@ -4128,7 +4128,8 @@ async function passwordTry(env, u, passHash, caller = "local") {
   const n = u.failed_logins = t.n, lock = n >= LOCK_AFTER;
   // a wrong password, and a lock, in the audit trail (QA, needs approval): the account and the try number, nothing typed
   await audit(env, u, lock ? "auth.locked" : "auth.fail", null, "wrong password, try " + n);
-  await run(env, "UPDATE users SET failed_logins = ?, locked_at = CASE WHEN ? = 1 THEN ? ELSE locked_at END WHERE id = ?", n, lock ? 1 : 0, Date.now(), u.id);
+  // tries sent at the same moment are written in any order: while locked, the count shown never goes back down
+  await run(env, "UPDATE users SET failed_logins = CASE WHEN locked_at > ? THEN MAX(failed_logins, ?) ELSE ? END, locked_at = CASE WHEN ? = 1 THEN ? ELSE locked_at END WHERE id = ?", Date.now() - LOCK_MS, n, n, lock ? 1 : 0, Date.now(), u.id);
   if (lock) { await lockHere(env, t); throw new ApiError(423, LOCKED_MSG); }
   return false;
 }
@@ -4140,7 +4141,7 @@ async function noAccountTry(env, email, caller, words = "That email or password 
   if (t.n >= LOCK_AFTER) { await lockHere(env, t); throw new ApiError(423, LOCKED_MSG); }
   throw new ApiError(401, words + triesLeft({ failed_logins: t.n }));
 }
-/* A new password (2.270.0, owner 30 Dec 2026, security check point 5): the page sends it with its hash, only when one is being set, so the server
+/* A new password (2.272.0, owner 30 Dec 2026, security check point 5): the page sends it with its hash, only when one is being set, so the server
    itself checks its length. It is not kept or logged; only the salted hash is. The browser-only demo (no real accounts) may leave it out. */
 const PASS_MIN = 8, PASS_MAX = 200;
 async function newPassOk(env, pass, hash) {
@@ -5626,7 +5627,7 @@ function domainOk(env, email) {
   return allowedDomains(env).some((p) => domainMatches(p, domain));
 }
 
-/* The exact company domains (2.271.0, owner 30 Dec 2026, security check point 14: "companies' domains are available in Shastra"): of the domains a
+/* The exact company domains (2.273.0, owner 30 Dec 2026, security check point 14: "companies' domains are available in Shastra"): of the domains a
    "*" in ALLOWED_DOMAINS lets in, only the ones two or more working people have in the Shastra roster (kept at every sync), so an address on
    somebody else's domain with purview in its name is refused. One written in full in ALLOWED_DOMAINS is always taken. */
 const domainOf = (email) => String(email || "").toLowerCase().slice(String(email || "").lastIndexOf("@") + 1);
@@ -5689,7 +5690,7 @@ function shiftWindow(shift, now, dayStart) {
 const templateSnap = (t) => ({ title: t.title, text: t.text, client_id: t.client_id || null, client: t.client_name || "", by_name: t.by_name || "", at: t.at || null });
 const templateLog = (env, user, id, action, before, after, at) => env.DB.prepare("INSERT INTO note_template_log (id, template_id, at, by_id, by_name, action, old_json, new_json) VALUES (?,?,?,?,?,?,?,?)")
   .bind(uuid(), id, at || Date.now(), (user && user.id) || null, (user && user.name) || "", action, JSON.stringify(before || {}), JSON.stringify(after || {}));
-/* Opening a client's claim list: one line an hour for each person and client (2.271.0, security check point 12), without what they searched for. */
+/* Opening a client's claim list: one line an hour for each person and client (2.273.0, security check point 12), without what they searched for. */
 const LIST_SEEN = new Map();
 async function listSeen(env, user, clientId) {
   const cid = str(clientId, 60), k = user.id + ":" + cid, now = Date.now(), at = LIST_SEEN.get(k);
@@ -6464,7 +6465,7 @@ async function scopeOf(env, user, pre = null, opt = {}) {
   const mine = (user.scope_projects && user.scope_projects.length ? user.scope_projects
     : (user.projects || []).map((p) => (p && p.name != null ? p.name : p))).filter(Boolean);
   // Anyone added by hand with no projects sees the clients they are set on, share or have claims of, not every client: a team lead too since
-  // 2.271.0 (owner, 30 Dec 2026, security check point 13; before, one with nothing picked saw every client).
+  // 2.273.0 (owner, 30 Dec 2026, security check point 13; before, one with nothing picked saw every client).
   // opt.noHeld (releaseLostClaims): whether they still work a client for any reason other than holding its claims, else a biller
   // added by hand could never lose a client by being taken off its list (QA1-03)
   const handBiller = !mine.length && user.source !== "roster" && !opt.noHeld
@@ -13495,7 +13496,7 @@ const OPS = {
     // limited per address (2.121.0): LOOKUP_MAX name searches an hour
     if (!(await takeHit(env, "find:" + caller, LOOKUP_MAX, Date.now() - 3600000))) throw new ApiError(429, "Too many name searches from this network in the last hour. Wait a little, or sign in with Email code.");
     const like = likeAny(q);
-    // anyone on the internet may ask (2.271.0, owner 30 Dec 2026, security check point 8): the name and a part of the email only, and an Emp ID finds
+    // anyone on the internet may ask (2.273.0, owner 30 Dec 2026, security check point 8): the name and a part of the email only, and an Emp ID finds
     // its person only when typed whole
     const rows = await all(env, `SELECT id, name, email, email_missing, role FROM users
       WHERE active = 1 AND (lower(name) LIKE ?${LIKE_ESC} OR lower(emp_id) = ? OR (role = 'admin' AND ? LIKE '%admin%')) ORDER BY role = 'admin' DESC, name LIMIT 8`, like, q, q);
@@ -13567,7 +13568,7 @@ const OPS = {
     const fail = () => new ApiError(401, "That password doesn't match.");
     if (!u || !u.active || u.role === "admin") throw fail();
     if (!isHash(payload.passHash)) throw bad("Enter your password.");
-    // no password yet is not said (2.271.0): the page offers First time here? to everyone
+    // no password yet is not said (2.273.0): the page offers First time here? to everyone
     if (!u.pass_hash) await noAccountTry(env, "id:" + u.id, caller, "That password doesn't match. ");
     if (!(await passwordTry(env, u, payload.passHash, caller))) throw new ApiError(401, "That password doesn't match. " + triesLeft(u));
     await nameSignInOk(env, u);
@@ -13732,7 +13733,7 @@ const OPS = {
     if (needOld) {
       if (!isHash(payload.oldHash)) throw bad("Enter your current password.");
       if (String(payload.oldHash).toLowerCase() === String(payload.newHash).toLowerCase()) throw bad("Choose a different password.");
-      // counted like a sign-in (2.270.0): five wrong ones lock the account for an hour, so an open screen cannot be used to guess it
+      // counted like a sign-in (2.272.0): five wrong ones lock the account for an hour, so an open screen cannot be used to guess it
       if (!(await passwordTry(env, u, payload.oldHash, caller))) throw bad("Your current password doesn't match. " + triesLeft(u));
     }
     const salt = randomHex(16);
@@ -17627,7 +17628,7 @@ const OPS = {
       env.DB.prepare(`DELETE FROM notes WHERE ${inClient}`).bind(ex.id),
       env.DB.prepare("DELETE FROM attachment_parts WHERE attachment_id IN (SELECT a.id FROM attachments a JOIN claims c ON c.id = a.claim_id WHERE c.client_id = ?)").bind(ex.id),
       env.DB.prepare(`DELETE FROM attachments WHERE ${inClient}`).bind(ex.id),
-      // the history is kept, off the screens (2.271.0, owner 30 Dec 2026, security check point 12)
+      // the history is kept, off the screens (2.273.0, owner 30 Dec 2026, security check point 12)
       env.DB.prepare("INSERT OR IGNORE INTO claim_events_kept (id, claim_id, client_id, claim_no, at, user_id, user_name, kind, text, data_json, kept_at) SELECT e.id, e.claim_id, c.client_id, COALESCE(c.claim_no, ''), e.at, e.user_id, e.user_name, e.kind, e.text, e.data_json, ? FROM claim_events e JOIN claims c ON c.id = e.claim_id WHERE c.client_id = ?").bind(Date.now(), ex.id),
       env.DB.prepare(`DELETE FROM claim_events WHERE ${inClient}`).bind(ex.id),
       env.DB.prepare(`DELETE FROM handoffs WHERE client_id = ? OR ${inClient}`).bind(ex.id, ex.id),
@@ -19879,7 +19880,9 @@ const OPS = {
       // Rejections: what was wrong, for the rejection reports.
       if (h.dept === "rejection") { proof.code = str(p.code, 80).trim(); if (!REJECT_CODES.includes(proof.code)) throw bad("Pick what was wrong with the claim (the rejection code)."); }
       if (h.dept === "subcheck" && !proof.date) throw bad("Enter the date the payer accepted it.");
-      if (h.dept !== "subcheck" && (!proof.date || !proof.ref)) throw bad(h.dept === "posting" ? "Enter the posted date and the check / EFT number." : "Enter the submitted date and the batch or claim ID.");
+      // 2.271.0 (owner, 30 Dec 2026): the batch or claim ID is optional on Submission and Rejections; Posting still needs the check / EFT number
+      if (h.dept === "posting" && (!proof.date || !proof.ref)) throw bad("Enter the posted date and the check / EFT number.");
+      if (h.dept !== "posting" && h.dept !== "subcheck" && !proof.date) throw bad("Enter the submitted date.");
       guard = env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, proof_json = ?, note = ? WHERE id = ? AND ${STILL}`).bind(now, user.id, user.name, JSON.stringify(proof), note, h.id);
       if (h.dept === "posting") {
         if (post && post.route) {
@@ -19923,7 +19926,7 @@ const OPS = {
         if (who) {
           const avail = addWorkingHours(now, subcheckHours(cl)), due = addWorkingHours(avail, tatHours(cl, "submission"));
           stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, available_at, lead_id, assigned_to, assigned_at, biller_id, from_dept) VALUES (?,?,?,'subcheck','assigned',?,?,?,?,?,?,?,?,?,?,?)`)
-            .bind(uuid(), c.id, h.client_id, now, user.id, user.name, "Submitted " + (proof.ref || ""), due, avail, who, who, now, h.biller_id || h.created_by || c.assigned_to || c.last_worked_by || null, h.dept));
+            .bind(uuid(), c.id, h.client_id, now, user.id, user.name, ("Submitted " + (proof.ref || "")).trim(), due, avail, who, who, now, h.biller_id || h.created_by || c.assigned_to || c.last_worked_by || null, h.dept));
           const wn = await one(env, "SELECT name FROM users WHERE id = ?", who);
           stmts.push(claimEvent(env, c.id, user, "handoff_check", wn ? wn.name : "", { dept: "subcheck", available_at: avail, due_at: due }));
         }

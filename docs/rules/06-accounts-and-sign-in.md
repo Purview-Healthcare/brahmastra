@@ -200,30 +200,30 @@ Save, and deploy if the editor asks.
   stay, and the Feedback inbox says the files were removed.
 - **Stronger password storage** is the PASSWORD_PBKDF2 variable (needs the Workers Paid plan), on in `wrangler.toml` since 28 Dec
   2026 (owner: "it's a paid one go ahead"); each password is stored the stronger way at the person's next password sign-in.
-- **Second sign-in check (owner, 30 Dec 2026, 2.271.0, security check point 4).** The admin and team leads (and everyone above) type a code sent
+- **Second sign-in check (owner, 30 Dec 2026, 2.273.0, security check point 4).** The admin and team leads (and everyone above) type a code sent
   to their email after their right password, once in 20 hours on each browser (SECOND_HOURS). Billers do not. No email, or it does not arrive:
   a sign-in code from whoever leads them works in the same box. Changing the password ends every browser's trust. If emails stop for everyone,
   the admin sets `SECOND_CHECK` to `off` in the Worker's variables. Email code and Forgot it? stay one step: the code is the proof.
-- **The lock is for the network (point 7, 2.271.0).** Five wrong passwords lock the account for an hour on the network they came from; the person
+- **The lock is for the network (point 7, 2.273.0).** Five wrong passwords lock the account for an hour on the network they came from; the person
   signs in from another as usual, and Email code works everywhere. 25 wrong ones in an hour from all networks together lock it everywhere.
   One IPv6 network (/64) counts as one address. This replaces "five wrong passwords lock the account" wherever it is said below.
-- **The name search shows less (point 8, 2.271.0).** To anyone: the name and a part of the email. An Emp ID finds its person only typed whole.
+- **The name search shows less (point 8, 2.273.0).** To anyone: the name and a part of the email. An Emp ID finds its person only typed whole.
   Whether a password is set is not shown: everyone sees the password box and "First time here, or forgot it?".
-- **Company domains come from Shastra (point 14, 2.271.0).** Of the addresses `ALLOWED_DOMAINS` lets in with a `*`, only the domains two or more
+- **Company domains come from Shastra (point 14, 2.273.0).** Of the addresses `ALLOWED_DOMAINS` lets in with a `*`, only the domains two or more
   working people have in the roster are taken (kept at every sync, shown on the Roster screen). Anyone else: Extra sign-in emails.
-- **Added by hand with no projects (point 13, 2.271.0):** a team lead sees no client until one is picked, set on them or shared with them.
-- **Audit trail (point 12, 2.271.0):** also a set or changed password, signing out, and opening a client's claim list (one line an hour, never what was
+- **Added by hand with no projects (point 13, 2.273.0):** a team lead sees no client until one is picked, set on them or shared with them.
+- **Audit trail (point 12, 2.273.0):** also a set or changed password, signing out, and opening a client's claim list (one line an hour, never what was
   searched). A line that cannot be kept, and 40 wrong passwords or 5 locks in an hour, are emailed to the admin (numbers only). Start fresh keeps
   the claims' history in `claim_events_kept`, off the screens.
-- **The page's scripts (point 9, page 2.317.0)** all come from the app itself (`lib/`, see THIRD-PARTY.txt); the ones written in index.html are allowed
+- **The page's scripts (point 9, page 2.319.0)** all come from the app itself (`lib/`, see THIRD-PARTY.txt); the ones written in index.html are allowed
   by their hash, which `node tools/build.mjs` stamps. After any change to index.html, run it. This replaces what is said of cdnjs below.
-- **New passwords are checked by the server (owner, 30 Dec 2026, 2.270.0, security check point 5).** 8 to 200 characters, wherever one is
+- **New passwords are checked by the server (owner, 30 Dec 2026, 2.272.0, security check point 5).** 8 to 200 characters, wherever one is
   set: sign up, first password, change password, a temporary one from the admin. The page sends the new password with its hash, over
   https and only then (signing in still sends the hash only); the server checks the length and that the two match, and keeps and logs
   only the salted hash. A page opened before this version is told to reload. Older short passwords still sign in.
 - **Current password tries are counted (point 6).** In Change password, a wrong current password counts as a wrong one at sign-in does:
   the tries left are shown, five in a row lock the account for an hour, each is in the audit trail.
-- **The Microsoft sign-in lasts as long as the tab (point 2, page 2.316.0).** It is kept in the tab's own storage: a reload keeps it, a new
+- **The Microsoft sign-in lasts as long as the tab (point 2, page 2.318.0).** It is kept in the tab's own storage: a reload keeps it, a new
   tab or a closed one asks again, and Third Eye, Drishti and other pages on the same address do not find it in the shared storage. What an
   older version left there is removed on opening.
 - **Show password** (2.135.2): every password box (sign-in, new password, change password) has an eye button to show or hide
