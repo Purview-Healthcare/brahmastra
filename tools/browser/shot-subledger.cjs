@@ -151,7 +151,7 @@ const wm = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wm, XLSX.utils.ao
   await p.evaluate(async ([sun]) => { await window.__sql("UPDATE clients SET submission_lead = (SELECT id FROM users WHERE name = 'Quin Submit') WHERE id = ?", sun); }, [tok.sun]);
   await p.evaluate(async (tk) => { await window.__flush(); window.__setToken(tk); location.hash = "#/handoffs"; }, tok.quin); await p.reload(); await t(3500);
   await p.evaluate((id) => { location.hash = "#/clients"; setTimeout(() => { location.hash = "#/handoffs?board=ledger&client_id=" + id; }, 300); }, tok.sun); await t(4500);
-  ok("the supervisor keeps Desk and Ledger", /^Desk\|.*Ledger$/.test((await p.locator('[aria-label="Desk board"] button').allInnerTexts()).join("|")));
+  ok("the supervisor has the submitter's two tabs (owner, 30 Dec 2026)", /^AR claims( \d+)?\|Regular submissions( \d+)?$/.test((await p.locator('[aria-label="Desk board"] button').allInnerTexts()).join("|")));
   await p.locator('.claim-card:has-text("Waiting for the supervisor")').click(); await t(600); await p.screenshot({ path: path.join(OUT, "12-supervisor.png") });
   ok("the supervisor sees it and picks an action", await p.locator('[aria-label^="Action for row"]').count() === 1);
   console.log("errors:", errs.slice(0, 5)); await b.close(); process.exit(bad || errs.length ? 1 : 0);

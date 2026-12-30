@@ -35,8 +35,8 @@ const FEED = [P("M1", "Joseph Manager", "Manager", "AR", ""), P("S1", "Quin Subm
   const bar = async () => (await p.locator(".nav").first().innerText()).replace(/\d+/g, "").split(/\n+/).map((x) => x.trim()).filter(Boolean).join("|");
   for (const [k, tab, word] of [["S1", "Submission", "Submitted"], ["T1", "Payment posting", "Posted"]]) {
     await as(k, "#/handoffs");
-    const n = await bar(); ok(tab + " lead: own desk first, no Claims on the bar", n.replace(/\s*▾/g, "").startsWith(tab + "|Work|Audit|Live|SLA|Reports|Manage"), n);
-    const bd = (await p.locator('[aria-label="Desk board"] button').allInnerTexts()).join("|"); ok(tab + ": Desk and Ledger only", /^Desk\|.*Ledger$/.test(bd), bd);
+    const n = await bar(); ok(tab + " lead: own desk first, no Claims on the bar", n.replace(/\s*▾/g, "").startsWith(tab + "|Work|Audit|Live|SLA|Reports|To do|Ask a doubt|Manage"), n);
+    const bd = (await p.locator('[aria-label="Desk board"] button').allInnerTexts()).join("|"); ok(tab + ": two tabs only", (k === "S1" ? /^AR claims( \d+)?\|Regular submissions( \d+)?$/ : /^Desk\|.*Ledger$/).test(bd), bd);
     const tx = await p.innerText(".main"); ok(tab + ": the team's numbers over the list", /Team numbers/.test(tx) && new RegExp("Received \\d+ · " + word + " \\d+").test(tx) && /Within TAT/i.test(tx), tx.slice(0, 600));
     await p.screenshot({ path: path.join(OUT, k + "-1-desk.png") });
     await p.locator('button:has-text("By day, person, client")').click(); await t(600); const t2 = await p.innerText(".main"); ok(tab + ": the numbers open", /By person/.test(t2) && /By client/.test(t2) && /Why claims needed AR/.test(t2));

@@ -11908,7 +11908,7 @@ function LedgerClients({ all, month, kind, onOpen }) {
       <td className="small">{(l.sync || {}).ok === false ? <span className="red-ink">{ledgerSyncLine(l)}</span> : l.last_sync_at ? fmtWhen(l.last_sync_at) : "not yet"}</td>
       <td className="r"><button type="button" className="btn sm" onClick={() => onOpen(l.client_id)} aria-label={"Open " + l.client_name}>Open</button></td></tr>)}</tbody></table></div>;
 }
-function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, onWorked }) {
+function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, supReg, onWorked }) {
   const lq = useRpc("ledger.list", {}, []);
   const all0 = ((lq.data && lq.data.ledgers) || []).filter((l) => kinds.includes(l.kind));
   const [lid, setLid] = useState("");
@@ -11938,7 +11938,10 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, onWorked }) {
   // the claims AR sent, they are on the AR claims tab; one of their own that needs fixing in the sheet stays, it shows nowhere else
   const own = (r) => r.as_user === me.id || (!!me.emp_id && String(r.emp_id || "").toUpperCase() === String(me.emp_id).toUpperCase());
   const isAr = (r) => /^AR /.test(r.category || ""), allRows = (rq.data && rq.data.rows) || [];
-  const rowsU = useMemo(() => (noAr ? allRows.filter((r) => !isAr(r) || (ledgerTabOf(r) === "fix" && own(r))) : allRows), [rq.data, noAr]);
+  // 2.320.0 (owner, 30 Dec 2026): a supervisor's list (supReg) is the regular claims as well; AR's that wait for them (to fix, to decide) stay, and
+  // Whole ledger has every row
+  const [whole, setWhole] = useState(false), arRows = useMemo(() => allRows.filter((r) => isAr(r) && !r.gone).length, [rq.data]), regOnly = (r) => !isAr(r) || ["fix", "review"].includes(ledgerTabOf(r));
+  const rowsU = useMemo(() => (noAr ? allRows.filter((r) => !isAr(r) || (ledgerTabOf(r) === "fix" && own(r))) : supReg && !whole ? allRows.filter(regOnly) : allRows), [rq.data, noAr, supReg, whole]);
   // 2.305.0 (owner, 29 Dec 2026): a submitter's claims are Pending until a Status and a comment are on them, then Completed; Everyone's rows has the whole ledger
   const [mv, setMv] = useState("pending"), isDone = (r) => !!r.work_wait || r.status === "recorded" || (!!r.next_step && r.status !== "problem"), inMv = (r, k) => k === "all" || (!r.gone && own(r) && isDone(r) === (k === "done"));
   const rows0 = useMemo(() => (noAr ? rowsU.filter((r) => inMv(r, mv)) : rowsU), [rowsU, noAr, mv]);
@@ -11965,7 +11968,7 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, onWorked }) {
   const [oldest, setOldest] = useState(true);
   const rowsT = f.tab ? base.filter((r) => ledgerOn(r, f.tab)) : base;
   const rows = oldest && rowsT.some((r) => r.wait) ? [...rowsT].sort((a, b) => (a.wait ? a.wait.from : Infinity) - (b.wait ? b.wait.from : Infinity) || a.row_no - b.row_no) : rowsT;
-  const cards = LEDGER_TABS.filter(([k, , , of, always]) => (!of || of === kind) && !(noAr && (["arsub", "regsub"].includes(k) || (mv !== "all" && ["mine", "submitted", "pending"].includes(k) && !(mv === "done" && k === "submitted")))) && (always || f.tab === k || rows0.some((r) => !r.gone && ledgerOn(r, k))))
+  const cards = LEDGER_TABS.filter(([k, , , of, always]) => (!of || of === kind) && !(supReg && !whole && ["arsub", "regsub"].includes(k)) && !(noAr && (["arsub", "regsub"].includes(k) || (mv !== "all" && ["mine", "submitted", "pending"].includes(k) && !(mv === "done" && k === "submitted")))) && (always || f.tab === k || rows0.some((r) => !r.gone && ledgerOn(r, k))))
     .map(([k, l, c]) => { const xs = base.filter((r) => ledgerOn(r, k)); return { k, l, c, n: xs.length, amt: xs.reduce((a, r) => a + ledgerAmt(r, posting), 0) }; });
   const eobMissing = rows0.filter(ledgerEobMissing).length;
   const distinct = (xs) => [...new Set(xs.filter(Boolean))].sort();
@@ -12042,6 +12045,8 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, onWorked }) {
       </div>
       {lg && noAr && <div className="row" style={{ gap: 5 }} role="group" aria-label="My claims">{(cutOn ? [["pending", "Pending"], ["done", "Done today"]] : [["pending", "Pending"], ["done", "Completed"], ["all", "Everyone's rows"]]).map(([k, l]) => <button key={k} type="button" className={"chip " + (mv === k ? "on" : "")} aria-pressed={mv === k} onClick={() => { setMv(k); setF(LEDGER_F0); }}
         title={k === "pending" ? "Your claims with no Status yet, and the ones to fix" : k === "done" ? "Your claims with a Status and a comment" : "Everyone's rows in this ledger"}>{l} {fmtInt(rowsU.filter((r) => !r.gone && inMv(r, k)).length)}</button>)}{cutOn && <span className="small muted" style={{ alignSelf: "center" }}>Earlier days: your count by date is on <a href="#/history">My work</a>.</span>}</div>}
+      {lg && supReg && arRows > 0 && <div className="row" style={{ gap: 5 }} role="group" aria-label="Which claims">{[[false, "Regular claims", allRows.filter((r) => !r.gone && regOnly(r)).length], [true, "Whole ledger, with AR's claims", allRows.filter((r) => !r.gone).length]].map(([k, l, n]) =>
+        <button key={l} type="button" className={"chip " + (whole === k ? "on" : "")} aria-pressed={whole === k} onClick={() => { setWhole(k); setF(LEDGER_F0); }}>{l} {fmtInt(n)}</button>)}</div>}
       {lg && <div className="ledger-cards" role="group" aria-label="Ledger cards">{cards.map((x) => <button key={x.k || "all"} type="button" className={"claim-card" + (f.tab === x.k ? " on" : "")} style={{ "--cc": x.c }} aria-pressed={f.tab === x.k}
         onClick={() => setF({ ...f, tab: f.tab === x.k ? "" : x.k, res: "" })}><span className="cc-l">{x.l}</span><span className="cc-n">{fmtInt(x.n)}</span><span className="cc-a">{fmtUsd0(x.amt)}{x.k ? "" : posting ? " net" : " billed"}</span></button>)}</div>}
       {lg && <div className="row top" style={{ gap: 12, alignItems: "flex-start" }}>
@@ -12368,7 +12373,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   const [subLed, setSubLed] = useState(false);
   const mine = desk === "submission" && (hd.includes("subcheck") || hd.includes("rejection")) ? ["submission", ...hd.filter((x) => x === "subcheck" || x === "rejection")] : null;
   const [dept, setDept] = useState((params && ["posting", "submission", "rejection"].includes(params.dept) && params.dept) || (desk === "posting" ? "posting" : desk === "submission" && !mine ? "submission" : ""));
-  const [view, setView] = useState("open");
+  const [view, setView] = useState("openall");
   // a card picked on top (Past TAT, On hold) narrows the list; claims waiting on the client can be left out
   const [pick, setPick] = useState((params && ["late", "held"].includes(params.pick) && params.pick) || "");
   const [hideClient, setHideClient] = useState(false);
@@ -12416,16 +12421,19 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   const upOn = desk !== "posting" && subLedClient(ctx.clients.find((c) => c.id === clientId)), upq = useRpc("subledger.meta", { client_id: clientId }, [clientId], !!upOn);
   // a notification about ledger claims opens the ledger of its client, also when this page is open already
   useEffect(() => { if (params && params.board === "ledger") { setBoard("ledger"); if (params.client_id) setClientId(params.client_id); } }, [params]);
-  // 2.299.0 (owner, 29 Dec 2026): a submitter sees AR claims | Regular submissions, each with its count; supervisors keep Desk | Ledger
-  const split = desk === "submission" && me.role !== "supervisor", lq = useRpc("ledger.list", {}, [board, clientId], split);
-  const regN = split && lq.data ? lq.data.ledgers.filter((l) => l.kind === "submission" && l.month === lq.data.month && (!clientId || l.client_id === clientId)).reduce((s, l) => s + (l.mine_n || 0), 0) : 0;
+  // AR claims | Regular submissions, each with its count: submitters (owner, 29 Dec 2026), then supervisors too (30 Dec 2026: "it should be same
+  // for everyone so that no one could get confused"). The numbers are the person's own; a supervisor's are the team's.
+  const split = desk === "submission", lead = me.role === "supervisor", regular = split && !lead, lq = useRpc("ledger.list", {}, [board, clientId], split);
+  const regN = split && lq.data ? lq.data.ledgers.filter((l) => l.kind === "submission" && l.month === lq.data.month && (!clientId || l.client_id === clientId)).reduce((s, l) => s + ((lead ? l.reg_n : l.mine_n) || 0), 0) : 0;
   const ledgerKinds = desk === "posting" ? ["posting"] : desk === "submission" ? ["submission"] : ["posting", "submission"];
   const all0 = q.data ? q.data.rows : [];
   const rows = (pick === "late" ? all0.filter((h) => h.overdue) : pick === "held" ? all0.filter((h) => h.hold && h.hold.active) : all0).filter((h) => dowMatch(h.done_at, dow.k, dow.a, dow.b));
   const st = (q.data && q.data.stats) || {};
   const sort = useTableSort("due_at", "asc");
   const shown = sort.sortRows(rows, { due_at: handoffDueKey });
-  const pickCard = (k) => { setView("open"); setPick(pick === k ? "" : k); };
+  const openN = st.openall_n || 0, card = (label, n, sub, tone, k, title) => { const p = k === "late" || k === "held", on = p ? pick === k : view === k && !pick;
+    return <Kpi label={label} value={fmtInt(n)} sub={sub} tone={tone} title={title} on={on} onClick={() => (p ? pickCard(k) : (setView(k), setPick("")))} />; };
+  const pickCard = (k) => { setView("openall"); setPick(pick === k ? "" : k); };
   const changed = () => { setSel(new Set()); q.reload(); refreshHandoffs && refreshHandoffs(); };
   // bulk (owner, 16 Dec 2026): tick claims (or all shown) and use the same choices each claim has, or give them all to one person
   const [sel, setSel] = useState(() => new Set());
@@ -12463,7 +12471,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
     setBusy(true);
     try {
       const r = await rpcAllPages("handoffs.export", { ...listArgs, scope }, 5000);
-      const tabName = pick === "late" ? "Past TAT" : pick === "held" ? "On hold" : { open: "Open", mine: "Assigned to me", client: "Waiting on client", done: "Completed", assist: "Assistance from AR" }[view] || view;
+      const tabName = pick === "late" ? "Past TAT" : pick === "held" ? "On hold" : { openall: "Open", closed: "Closed", all: "Total", mine: "Assigned to me", client: "Waiting on client", done: "Completed", assist: "Assistance from AR" }[view] || view;
       downloadText(arrayCSV(r.header, r.rows), `${r.name} - ${tabName} - ${todayISO()}.csv`, { logged: true });
       toast(plural(r.rows.length, "claim") + " downloaded, in the " + r.name + " production file's columns.");
     } catch (e) { toast(e.message, "err"); }
@@ -12475,21 +12483,23 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
       {desk ? <div><h1>{DESK_TEXT[desk][0]}</h1><div className="sub">{DESK_TEXT[desk][1]} Each client's TAT (working hours) is set on its profile.</div></div> : <div><h1>Payment posting & submission</h1><div className="sub">Claims sent by billers through their SAAG action (Need to Post / Posting Correction → Payment Posting; resubmission and paper claims → Submission). Each client's TAT (working hours, set on its profile) to complete each one or ask for assistance; Saturday, Sunday and Shastra holidays do not count.</div></div>}
         {(!desk || desk === "submission" || desk === "both") && subLedClient(ctx.clients.find((c) => c.id === clientId)) && <button className="btn sm" hidden={!(upq.data && upq.data.can)} onClick={() => setSubLed(true)} title="The client's raw submission inventory: see where each claim stands, then give the ones you pick to a person">⇪ Upload inventory and assign</button>}
         {subLed && clientId && <SubLedgerUploadBox ctx={ctx} clientId={clientId} onClose={() => setSubLed(false)} />}
-        <div className="seg2" role="radiogroup" aria-label="Desk board">{(split ? [["desk", "AR claims", st.open_n], ["ledger", "Regular submissions", regN]] : [["desk", "Desk"], ["ledger", "📒 Ledger"]]).map(([k, l, n]) =>
-          <button key={k} type="button" className={board === k ? "on" : ""} onClick={() => setBoard(k)} title={split ? (k === "ledger" ? "Claims from the client's inventory, given to you" : "Claims AR sent to Submission: the open ones") : k === "ledger" ? "This month's ledger: every row and what Brahmastra did with it" : "Claims sent to the desk by AR, and the team's numbers"}>{l}{n > 0 && <b> {fmtInt(n)}</b>}</button>)}</div></div>
+        <div className="seg2" role="radiogroup" aria-label="Desk board">{(split ? [["desk", "AR claims", openN], ["ledger", "Regular submissions", regN]] : [["desk", "Desk"], ["ledger", "📒 Ledger"]]).map(([k, l, n]) =>
+          <button key={k} type="button" className={board === k ? "on" : ""} onClick={() => setBoard(k)} title={split ? (k === "ledger" ? lead ? "Claims from the client's inventory: the ones still to work" : "Claims from the client's inventory, given to you" : "Claims AR sent to Submission: the open ones") : k === "ledger" ? "This month's ledger: every row and what Brahmastra did with it" : "Claims sent to the desk by AR, and the team's numbers"}>{l}{n > 0 && <b> {fmtInt(n)}</b>}</button>)}</div></div>
       {/* the client first: it moves every number, the lists and the ledger below (owner, 24 Dec 2026) */}
       <div className="row desk-client" style={{ gap: 10, alignItems: "flex-end" }}><div style={{ minWidth: 280 }}><ClientPicker ctx={ctx} clientId={clientId} setClientId={setClientId} allowAll /></div></div>
-      {board === "ledger" ? <LedgerBoard ctx={ctx} me={me} kinds={ledgerKinds} client={clientId} onClient={setClientId} noAr={split} onWorked={lq.reload} /> : <>
+      {board === "ledger" ? <LedgerBoard ctx={ctx} me={me} kinds={ledgerKinds} client={clientId} onClient={setClientId} noAr={regular} supReg={split && lead} onWorked={lq.reload} /> : <>
       {/* Submission has no stack card here (owner, 30 Dec 2026: "remove this from submission tab, keep in my performance") */}
       {me.role !== "supervisor" && ["posting", "both"].includes(desk) && <MyPostStackCard />}
-      {desk !== "posting" && <FaxLedgerStrip old={split} clientId={clientId} only={ctx.clients.filter((c) => c.active).length < 2} onPick={setClientId} />}
-      <div className="grid g6">
-        <Kpi label="Open" value={fmtInt(st.open_n || 0)} sub={st.rejection_n ? st.rejection_n + " rejection" + (st.rejection_n === 1 ? "" : "s") + " first" : "within each client's TAT"} tone="accent" onClick={() => { setView("open"); setPick(""); }} on={view === "open" && !pick} />
-        <Kpi label="Past TAT" value={fmtInt(st.overdue || 0)} tone={st.overdue ? "bad" : ""} sub={st.overdue ? "at the top of Open: answer these first" : "none"} onClick={() => pickCard("late")} on={pick === "late"} title="Show only the claims past their TAT" />
-        <Kpi label="On hold" value={fmtInt(st.held_n || 0)} tone={st.held_n ? "warn" : ""} sub="can't close yet, reason given" onClick={() => pickCard("held")} on={pick === "held"} title="Show only the claims on hold" />
-        <Kpi label="Done · 30 days" value={fmtInt(st.done_n || 0)} tone="good" onClick={() => { setView("done"); setPick(""); }} on={view === "done"} />
-        <Kpi label="Within TAT" value={met == null ? "–" : met + "%"} sub={st.kept_n ? "of the " + fmtInt(tatN) + " done with a known TAT" : "of those done in 30 days"} />
-        <Kpi label="Waiting on client" value={fmtInt(st.client_n || 0)} sub="TAT clock still running" tone={st.client_n ? "warn" : ""} onClick={() => { setView("client"); setPick(""); }} on={view === "client"} />
+      {desk !== "posting" && <FaxLedgerStrip old={regular} clientId={clientId} only={ctx.clients.filter((c) => c.active).length < 2} onPick={setClientId} />}
+      {/* owner, 30 Dec 2026: "total claim, then past TAT in that, then open claims and closed claims ... cards little smaller". On hold and
+          Waiting on client are part of Open: a card only when there is one. */}
+      <div className="desk-cards" role="group" aria-label="Claim counts">
+        {card("Total", openN + (st.done_n || 0), "open + closed", "", "all", "Every claim: open now, and closed in the last 30 days")}
+        {card("Past TAT", st.overdue || 0, st.overdue ? "of the " + fmtInt(openN) + " open" : "none late", st.overdue ? "bad" : "", "late", "Open claims past their TAT")}
+        {card("Open", openN, st.free_n ? fmtInt(st.free_n) + " not given to anyone yet" : st.rejection_n ? plural(st.rejection_n, "rejection") + " first" : "still to work", "accent", "openall", "Claims still to work")}
+        {card("Closed", st.done_n || 0, "last 30 days" + (met == null ? "" : " · " + met + "% within TAT"), "good", "closed", "Completed, rejected or sent back in the last 30 days" + (st.kept_n ? ". Within TAT is of the " + fmtInt(tatN) + " with a known TAT" : ""))}
+        {(st.held_n > 0 || pick === "held") && card("On hold", st.held_n || 0, "part of open", "warn", "held", "Open claims that can't close yet, reason given")}
+        {(st.client_n > 0 || view === "client") && card("Waiting on client", st.client_n || 0, "part of open", "warn", "client", "Open claims waiting on the client; the TAT clock is still running")}
       </div>
       {desk && me.role === "supervisor" && <DeskDashboard ctx={ctx} desk={desk} box client={clientId} startOpen={!!params && params.board === "dash"} />}
       {st.overdue > 0 && pick !== "late" && <div className="alert err row between"><span><b>⏰ {plural(st.overdue, "claim is", "claims are")} past the TAT:</b> at the top of Open.{me.role === "supervisor" ? " Every supervisor, SME and above on the client gets a reminder at 08:30 IST until each is closed or put on hold (Can't close yet)." : " Complete them or ask for assistance."}</span><button className="btn sm" onClick={() => pickCard("late")}>Show only these</button></div>}
@@ -12497,7 +12507,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
       <div className="row between" style={{ flexWrap: "wrap", gap: 8 }}>
         {!desk || desk === "both" ? <div className="row" style={{ gap: 5 }}>{[["", "Both"], ["posting", "Payment posting"], ["submission", "Submission"]].map(([k, l]) => <button key={k} className={"chip " + (dept === k ? "on" : "")} onClick={() => setDept(k)}>{l}</button>)}</div>
           : mine ? <div className="row" style={{ gap: 5 }}>{[["", "All mine"], ...mine.map((k) => [k, DEPT_NAME[k]])].map(([k, l]) => <button key={k} className={"chip " + (dept === k ? "on" : "")} onClick={() => setDept(k)}>{l}</button>)}</div> : <span />}
-        <div className="row" style={{ gap: 5 }}>{[["open", "Open"], ["mine", "Assigned to me"], ["client", "Waiting on client" + (st.client_n ? " " + st.client_n : "")], ["done", "Completed"], ["assist", "Assistance from AR"]].map(([k, l]) => <button key={k} className={"chip " + (view === k ? "on" : "")} onClick={() => { setView(k); setPick(""); }}>{l}</button>)}</div>
+        <div className="row" style={{ gap: 5 }}>{[["openall", "Open"], ["mine", "Assigned to me"], ["client", "Waiting on client" + (st.client_n ? " " + st.client_n : "")], ["done", "Completed"], ["assist", "Assistance from AR"]].map(([k, l]) => <button key={k} className={"chip " + (view === k ? "on" : "")} onClick={() => { setView(k); setPick(""); }}>{l}</button>)}</div>
       </div>
       <div className="row desk-filters" style={{ gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
         <DateRange value={dr} onChange={setDr} allowAll label="Sent to the desk" />
@@ -12526,9 +12536,9 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
         <Field label="to"><input className="input sm" type="number" step="0.01" style={{ width: 100 }} value={fltTyped.bal_max} onChange={(e) => setFltTyped({ ...fltTyped, bal_max: e.target.value })} placeholder="$" /></Field>
       </div>}
       {(st.recheck_now_n > 0 || st.due_soon_n > 0 || st.chase_n > 0) && <div className="row" style={{ gap: 8 }}>
-        {st.recheck_now_n > 0 && <div className="alert info row between" style={{ flex: 1 }}><span><b>{st.recheck_now_n} recheck{st.recheck_now_n === 1 ? "" : "s"} due now:</b> was the submission accepted or rejected?</span><button className="btn sm" onClick={() => { setDept("subcheck"); setView("open"); }}>Show rechecks</button></div>}
+        {st.recheck_now_n > 0 && <div className="alert info row between" style={{ flex: 1 }}><span><b>{st.recheck_now_n} recheck{st.recheck_now_n === 1 ? "" : "s"} due now:</b> was the submission accepted or rejected?</span><button className="btn sm" onClick={() => { setDept("subcheck"); setView("openall"); }}>Show rechecks</button></div>}
         {st.due_soon_n > 0 && <div className="alert warn" style={{ flex: 1 }}><b>{st.due_soon_n} under 4 hours left</b> on the TAT: they are at the top of Open.</div>}
-        {st.chase_n > 0 && <div className="alert warn row between" style={{ flex: 1 }}><span><b>{st.chase_n} to chase:</b> the client has not answered in 3 working days.</span><button className="btn sm" onClick={() => setView("open")}>Show</button></div>}
+        {st.chase_n > 0 && <div className="alert warn row between" style={{ flex: 1 }}><span><b>{st.chase_n} to chase:</b> the client has not answered in 3 working days.</span><button className="btn sm" onClick={() => setView("client")}>Show</button></div>}
       </div>}
       <div className="card tight">
         <ErrorBox error={q.error} />
@@ -12541,7 +12551,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
             {bulkAssignable.length > 0 && <Combo sm width={200} value={bulkAssign} disabled={busy} onChange={(v) => { setBulkAssign(v); assignMany(v); }} placeholder={"Assign " + (bulkAssignable.length === chosen.length ? "all" : bulkAssignable.length) + " to…"}
               options={bulkTeam.filter((u, i, a) => a.findIndex((x) => x.id === u.id) === i).map((u) => ({ id: u.id, label: u.id === me.id ? u.name + " (me)" : u.name }))} />}
           </>}</div>}
-        <div className="table-wrap"><table className="t desk-t"><thead><tr>{tickable.length > 0 && <th style={{ width: 28 }}><input type="checkbox" aria-label="Tick all shown" checked={chosen.length > 0 && chosen.length === tickable.length} onChange={(e) => setSel(e.target.checked ? new Set(tickable.map((h) => h.id)) : new Set())} /></th>}{sort.Th("due_at", view === "open" || view === "mine" ? "TAT" : view === "client" ? "Waiting since" : "Done")}{sort.Th("dept", "Department")}{sort.Th("claim_no", "Claim #")}{sort.Th("patient", "Patient")}{sort.Th("client_name", "Client")}{sort.Th("payer", "Payer")}{sort.Th("balance", "Balance", "r")}{sort.Th("created_by_name", "Sent by")}{sort.Th("assigned_name", "Assigned to")}<th></th></tr></thead>
+        <div className="table-wrap"><table className="t desk-t"><thead><tr>{tickable.length > 0 && <th style={{ width: 28 }}><input type="checkbox" aria-label="Tick all shown" checked={chosen.length > 0 && chosen.length === tickable.length} onChange={(e) => setSel(e.target.checked ? new Set(tickable.map((h) => h.id)) : new Set())} /></th>}{sort.Th("due_at", view === "openall" || view === "all" || view === "mine" ? "TAT" : view === "client" ? "Waiting since" : "Done")}{sort.Th("dept", "Department")}{sort.Th("claim_no", "Claim #")}{sort.Th("patient", "Patient")}{sort.Th("client_name", "Client")}{sort.Th("payer", "Payer")}{sort.Th("balance", "Balance", "r")}{sort.Th("created_by_name", "Sent by")}{sort.Th("assigned_name", "Assigned to")}<th></th></tr></thead>
           <tbody>{shown.map((h) => { const isOpen = ["pending", "assigned", "client"].includes(h.status); return (
             <tr key={h.id} className={(h.overdue ? "tat-missed" : "") + (sel.has(h.id) ? " picked" : "")}>
               {tickable.length > 0 && <td>{canTick(h) && <input type="checkbox" aria-label={"Tick claim " + (h.claim_no || h.patient || "")} checked={sel.has(h.id)} onChange={() => toggle(h.id)} />}</td>}
@@ -12566,7 +12576,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
                 {!isOpen && (h.status === "assistance" || h.status === "rejected") && <div className="tiny" style={{ color: "var(--red-ink)" }}>{h.reason}</div>}</td>
               <td className="r">{!h.kept && <HandoffActions h={h} canClose={isOpen && h.can_close && !recheckLater(h)} onOpen={() => setOpen(h.claim_id)} onAct={(outcome) => setAct({ h, outcome })} />}</td>
             </tr>); })}
-            {q.data && !rows.length && <tr><td colSpan={11}><Empty>{fltOn.length ? "No claim matches these filters." : view === "open" ? "Nothing waiting. Claims arrive here when a biller saves a posting or submission action on a client that has a person set for it (Clients & locations)." : "Nothing here."}</Empty></td></tr>}</tbody></table></div>
+            {q.data && !rows.length && <tr><td colSpan={11}><Empty>{fltOn.length ? "No claim matches these filters." : view === "openall" ? "Nothing waiting. Claims arrive here when a biller saves a posting or submission action on a client that has a person set for it (Clients & locations)." : "Nothing here."}</Empty></td></tr>}</tbody></table></div>
         {q.data && q.data.total > q.data.page_size && <div className="row between mt8" style={{ flexWrap: "wrap", gap: 8 }}><span className="tiny muted">Rows {fmtInt((q.data.page - 1) * q.data.page_size + 1)} to {fmtInt((q.data.page - 1) * q.data.page_size + all0.length)} of {fmtInt(q.data.total)}, {DESK_PAGE} a page in the desk's order. The counts above count every one.</span>
           <Pager page={q.data.page} pageSize={q.data.page_size} total={q.data.total} onPage={(n) => setPg({ k: fkey, n })} /></div>}
       </div>
