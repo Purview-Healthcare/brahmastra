@@ -194,15 +194,25 @@ S("6. Assigned and worked in Brahmastra");
 
 S("6b. Claims go to the client card's Submission person by themselves; what they did counts");
 {
-  await DB.prepare("UPDATE clients SET submission_lead = ? WHERE id = ?").bind(U.U1.id, cl.id).run();
+  await DB.prepare("UPDATE clients SET submission_lead = ?, resp_team_json = ? WHERE id = ?").bind(U.U1.id, JSON.stringify({ submission: [U.U1.id] }), cl.id).run();
   const n0 = (await U.U1.as("ledger.list")).ledgers.find((l) => l.id === LG.id).mine_n;
   const a = put("fresh", fresh(6)), b = put("fresh", fresh(7, { "Submitted by (Emp ID)": "U3" })), c = put("fresh", fresh(8, { Payer: "" })); await sync();
   const mine = async (who, r) => (await who("ledger.rows", { id: LG.id })).rows.find((x) => x.rid === cell(r, "fresh", "Row ID"));
-  ok("a new claim is the submitter's at the first read, before the sheet has the Emp ID", (await mine(U.U1.as, a)).mine === true && (await U.U1.as("ledger.list")).ledgers.find((l) => l.id === LG.id).mine_n === n0 + 1);
+  ok("a new claim is the submitter's at the first read, before the sheet has the Emp ID", (await mine(U.U1.as, a)).mine === true && (await U.U1.as("ledger.list")).ledgers.find((l) => l.id === LG.id).mine_n === n0 + 2);
   await sync(); ok("then the Emp ID is in the sheet", cell(a, "fresh", "Submitted by (Emp ID)") === "U1");
   ok("a name typed in the sheet stays", cell(b, "fresh", "Submitted by (Emp ID)") === "U3" && (await mine(U.U3.as, b)).mine === true);
-  ok("a row not typed fully is nobody's yet", cell(c, "fresh", "Submitted by (Emp ID)") === "");
-  c[at("fresh", "Payer")] = "VSP"; await sync(); await sync(); ok("typed fully: it goes to the submitter", cell(c, "fresh", "Submitted by (Emp ID)") === "U1");
+  ok("a row that needs fixing goes to the submitter too (2.287.0)", cell(c, "fresh", "Submitted by (Emp ID)") === "U1" && (await mine(U.U1.as, c)).mine === true && /Payer missing/.test(cell(c, "fresh", "Problem")), c);
+  c[at("fresh", "Payer")] = "VSP"; await sync(); ok("fixed: still theirs", cell(c, "fresh", "Submitted by (Emp ID)") === "U1");
+  // 2.287.0: the card's Responsible get them, not the team lead; two share
+  const card0 = (await rows("SELECT submission_lead AS l, resp_team_json AS r FROM clients WHERE id = ?", cl.id))[0];
+  const card = (lead, ids) => DB.prepare("UPDATE clients SET submission_lead = ?, resp_team_json = ? WHERE id = ?").bind(lead, JSON.stringify({ submission: ids }), cl.id).run();
+  await card(U.Q1.id, [U.U2.id]); const d = put("fresh", fresh(16, { DOS: serial("2026-12-16") })), e = put("fresh", fresh(17, { DOS: serial("2026-12-17"), "Entered By (Emp ID)": "" })); await sync(); await sync();
+  ok("the Responsible person gets it, not the team lead", cell(d, "fresh", "Submitted by (Emp ID)") === "U2", d);
+  ok("Entered By missing: the Responsible person gets it too", cell(e, "fresh", "Submitted by (Emp ID)") === "U2" && /Entered By/.test(cell(e, "fresh", "Problem")), e);
+  await card(U.Q1.id, [U.U2.id, U.U3.id]); const more = [18, 19, 20, 21, 22, 23].map((n) => put("fresh", fresh(n, { DOS: serial("2026-12-" + n) }))); await sync(); await sync();
+  const got = more.map((r) => cell(r, "fresh", "Submitted by (Emp ID)")); ok("two Responsible: both get some, nobody else", got.every((x) => x === "U2" || x === "U3") && got.includes("U3") && got.includes("U2"), got);
+  await card(U.Q1.id, []); const g = put("fresh", fresh(24, { DOS: serial("2026-12-24") })); await sync(); await sync(); ok("nobody Responsible: the team lead", cell(g, "fresh", "Submitted by (Emp ID)") === "Q1", g);
+  await DB.prepare("UPDATE clients SET submission_lead = ?, resp_team_json = ? WHERE id = ?").bind(card0.l, card0.r, cl.id).run();
   a[at("fresh", "Submission Comments")] = "Called the office"; await sync(); let x = await mine(U.U1.as, a);
   ok("a comment and no Status: still theirs, and it says pick the Status", !x.next_step && x.mine && /Pick the Status/.test(x.problem), x);
   a[at("fresh", "Status")] = "Not submitted"; a[at("fresh", "Date worked")] = ""; await sync(); x = await mine(U.U1.as, a);

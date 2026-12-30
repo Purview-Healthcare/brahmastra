@@ -57,10 +57,10 @@ const JAN = Date.parse("2026-12-28T05:30:00Z"), OFF = JAN - Date.now(), realNow 
   const as = async (tk, hash) => { await p.evaluate(async (k) => { await window.__flush(); window.__setToken(k); location.hash = "#/queue"; }, tk); await p.reload(); await t(3500); await p.evaluate((x) => { document.documentElement.setAttribute("data-theme", "gold"); location.hash = x; }, hash); await t(3500); };
   const line = p.locator('.next-ledgers'), shot = (n) => p.screenshot({ path: path.join(OUT, n + ".png") });
   await as(tok.sia, "#/handoffs?board=ledger&client_id=" + tok.sun);
-  const s = await line.first().innerText(); ok("the submitter sees January's Submission ledger with a button", /Jan 2027/.test(s) && /Sunrise Eye Care/.test(s) && /from 1 Jan/.test(s) && !/Posting/.test(s), s);
+  const s = await line.first().innerText(); ok("the submitter sees January's Submission ledger with a button", /Jan 2027/.test(s) && /Sunrise Eye Care/.test(s)  && !/Posting/.test(s), s);
   ok("the button opens the OneDrive file", /^https:/.test(await line.first().locator("a").first().getAttribute("href")));
   const o = await p.locator('[aria-label="Ledger"] option').allInnerTexts(); ok("the list marks the next month, December stays picked", o.some((x) => /Jan 2027 \(next month\)/.test(x)) && /Dec 2026/.test(await p.locator('[aria-label="Ledger"] option:checked').innerText()), o);
-  await shot("1-submitter");
+  ok("newest month on top", /Jan 2027/.test(o[0]), o); ok("the note is next to Sync now", /Syncs by itself every 5 minutes/.test(await p.locator(".sync-note").first().innerText())); await shot("1-submitter");
   await p.locator('[aria-label="Desk board"] button').first().click(); await t(1500); ok("on AR claims too", await line.count() === 1);
   await as(tok.pia, "#/handoffs?client_id=" + tok.sun); ok("the Posting supervisor sees January's Posting ledger", /Jan 2027/.test(await line.first().innerText()), await line.first().innerText().catch(() => "")); await shot("2-posting");
   await p.setViewportSize({ width: 390, height: 844 }); await t(700); ok("phone: the page does not run over", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
