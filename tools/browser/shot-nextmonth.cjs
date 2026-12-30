@@ -52,7 +52,7 @@ const JAN = Date.parse("2026-12-28T05:30:00Z"), OFF = JAN - Date.now(), realNow 
     await sql("UPDATE clients SET code = 'REC' WHERE id = ?", sun.id);
     for (const month of ["2026-12", "2027-01"]) for (const kind of ["submission", "posting"]) await rpc("ledger.create", { client_id: sun.id, kind, month });
     await rpc("clients.saveResponsibility", { client_id: sun.id, dept: "posting", mode: "person", lead: U("Pia Postlead") });
-    await window.__flush(); return { ...out, sun: sun.id };
+    await window.__flush(); return { ...out, sun: sun.id, raviId: U("Ravi Submitter") };
   }, FEED);
   const as = async (tk, hash) => { await p.evaluate(async (k) => { await window.__flush(); window.__setToken(k); location.hash = "#/queue"; }, tk); await p.reload(); await t(3500); await p.evaluate((x) => { document.documentElement.setAttribute("data-theme", "gold"); location.hash = x; }, hash); await t(3500); };
   const line = p.locator('.next-ledgers'), shot = (n) => p.screenshot({ path: path.join(OUT, n + ".png") });
@@ -62,6 +62,14 @@ const JAN = Date.parse("2026-12-28T05:30:00Z"), OFF = JAN - Date.now(), realNow 
   const o = await p.locator('[aria-label="Ledger"] option').allInnerTexts(); ok("the list marks the next month, December stays picked", o.some((x) => /Jan 2027 \(next month\)/.test(x)) && /Dec 2026/.test(await p.locator('[aria-label="Ledger"] option:checked').innerText()), o);
   ok("newest month on top", /Jan 2027/.test(o[0]), o); ok("the note is next to Sync now", /Syncs by itself every 5 minutes/.test(await p.locator(".sync-note").first().innerText())); await shot("1-submitter");
   await p.locator('[aria-label="Desk board"] button').first().click(); await t(1500); ok("on AR claims too", await line.count() === 1);
+  // the client card says "No, hide" (owner, 30 Dec 2026): every ledger button greyed out, with the reason
+  await p.evaluate(async ([sun, r]) => { const sql = window.__sql;
+    await sql("UPDATE clients SET resp_team_json = ?, files_show_json = ? WHERE id = ?", JSON.stringify({ submission: [r] }), JSON.stringify({ submission: "no", rejection: "no" }), sun);
+    await sql("INSERT INTO ledgers (id, client_id, kind, month, title, mode, web_url, path, created_at) VALUES ('LFX',?,'fax','2026-12','Dec 2026','would','https://od.example/fax','x',?)", sun, Date.now()); await window.__flush(); }, [tok.sun, tok.raviId]);
+  await as(tok.ravi, "#/handoffs?client_id=" + tok.sun); const tx = await p.innerText(".main"), lk = () => p.locator('.main a[href*="od.example"], .main a[href*="sharepoint"]').count();
+  ok("No, hide: the next month's button is greyed out and says why", await line.first().locator("button:disabled").count() === 1 && /No access: this client's card says/.test(await line.first().innerText()), tx.slice(0, 700));
+  ok("the Fax entry ledger's button too", await p.locator('.fax-strip button:disabled:has-text("Open ledger")').count() === 1 && await lk() === 0, tx.slice(0, 900)); await shot("3-hidden-ar-claims");
+  await p.locator('[aria-label="Desk board"] button').nth(1).click(); await t(2500); ok("Regular submissions: greyed out too, no link", await p.locator('button:disabled:has-text("Open ledger in OneDrive")').count() >= 1 && await lk() === 0); await shot("4-hidden-regular");
   await as(tok.pia, "#/handoffs?client_id=" + tok.sun); ok("the Posting supervisor sees January's Posting ledger", /Jan 2027/.test(await line.first().innerText()), await line.first().innerText().catch(() => "")); await shot("2-posting");
   await p.setViewportSize({ width: 390, height: 844 }); await t(700); ok("phone: the page does not run over", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   console.log("errors:", errs.slice(0, 5)); await b.close(); process.exit(bad || errs.length ? 1 : 0);

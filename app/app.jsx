@@ -2456,7 +2456,7 @@ const HELP_TOPICS = [
   { id: "showfiles", t: "Show or hide the ledger and production files for a team", k: "show hide ledger production files previous earlier old work team user see yes no responsible scope count by date client card add client edit profile", who: "Supervisors and team leads", f: "l dl",
     s: ["Add client asks it for every scope: Show the ledger and production files to the team? For a client you have: Clients & locations, Edit profile, step 2.",
       "Yes, show: they see all their work, old and new. No, hide: only pending claims and today's work, earlier days as a count by date on My work, no Files.",
-      "Payment posting with No: the month's Excel still opens, because payments are typed in it.", "Team leads and backups always see everything. Eligibility Verification is not asked: verifiers work in the sheet."], to: [["clients"]] },
+      "No also locks every link to the ledger's Excel, in every scope: the button is greyed out and says why. Someone who types in the Excel itself needs Yes.", "Team leads and backups always see everything. Eligibility Verification is not asked: verifiers work in the sheet."], to: [["clients"]] },
   { id: "ledger", t: "The monthly ledger (Posting and Submission)", k: "ledger excel onedrive sync posting submission monthly next month january early emp id supervisor kept open would do live type a claim send claims to ar", who: "Payment posting and Submission people, supervisors", f: "d dl",
     s: ["Open your desk page and press its second tab (Regular submissions, Regular postings), then Open ledger in OneDrive. The path is also on the client's card (Clients & locations). The next month's ledger is made 5 days before the month: its button is on top of your desk page. Brahmastra reads it every 5 minutes, like this month's.", "Type each claim in the Ledger sheet. Pick from the dropdowns; pick your own Emp ID (your name comes from Shastra).",
       "Brahmastra reads the ledger every 5 minutes, or press Sync now. The purple columns show what it did and the AR / team lead's answer. Purple, Supervisor and Balance left columns are locked.",
@@ -6453,14 +6453,14 @@ function NeedLeft({ missing }) {
   return <div className="need-left" aria-live="polite">{missing.length ? <><b>{missing.length} still needed:</b>{missing.map((m) => <button type="button" key={m} className="need-chip" onClick={() => go(m)}>{needWord(m)}</button>)}</> : <b className="green-ink">✓ Everything needed is filled.</b>}</div>;
 }
 /* Show the ledger and production files to the team? (page 2.324.0, owner, 30 Dec 2026: "this should scope wise"): a line for each scope but EV.
-   must: a new client, an empty line is red; else empty = as it was. Payment posting: posters type in the month's Excel, so it stays open. */
-const SHOW_SAYS = (k, v) => (v === "yes" ? "They see all their work, old and new." : v === "no" ? "They see only pending claims and today's work." + (k === "posting" ? " The month's Excel still opens: they type payments in it." : "") : "");
+   must: a new client, an empty line is red; else empty = as it was. No locks the ledger's Excel in every scope (2.337.0). */
+const SHOW_SAYS = (v) => (v === "yes" ? "They see all their work, old and new." : v === "no" ? "They see only pending claims and today's work, and cannot open the ledger's Excel (greyed out)." : "");
 function FilesShow({ f, set, must, names }) {
   return <div className="files-show">{f.scope.filter((k) => k !== "ev").map((k) => { const v = (f.show || {})[k], who = names(k);
     return <div key={k} id={"need-see-" + k} className="files-show-row" role="radiogroup" aria-label={SERVICE_UI_NAME[k] + ": show the ledger and production files to the team"}>
       <span><b>{SERVICE_UI_NAME[k]}</b>{who && <span className="tiny muted" style={{ display: "block" }}>{who}</span>}</span>
       {[["yes", "Yes, show"], ["no", "No, hide"]].map(([x, l]) => <label key={x} className={"scope-opt" + (v === x ? " on" : "") + (must && !v ? " unticked" : "")}><input type="radio" name={"see-" + k} checked={v === x} onChange={() => set({ show: { ...(f.show || {}), [k]: x } })} /><b>{l}</b></label>)}
-      <span className="small muted">{SHOW_SAYS(k, v) || (must ? "Pick one" : "Not picked: as it was till now")}</span></div>; })}</div>;
+      <span className="small muted">{SHOW_SAYS(v) || (must ? "Pick one" : "Not picked: as it was till now")}</span></div>; })}</div>;
 }
 function NewClientNeeded({ f, set, setResp, toggle, opts, missing, people, deptRe }) {
   const setTeam = (k, ids) => set(k === "ar" ? { billers: ids } : { team: { ...f.team, [k]: ids } });
@@ -11514,13 +11514,18 @@ const LEDGER_ACTS = [["As the poster said", "As the poster said"], ["Send to AR"
 const ledgerPosterSays = (r) => (/client/i.test(r.next_step || "") ? "Send to client" : "Send to AR");
 const copyPath = async (p) => { try { await navigator.clipboard.writeText(p); toast("Path copied."); } catch (e) { toast("Could not copy here; select the path instead.", "err"); } };
 const ledgerFrom = (l) => "1 " + ledgerMonthLabel(l.month).split(" ")[0];
+/* 2.337.0 (owner, 30 Dec 2026: "get greyed it out instead of removing it & mention don't have access due to"): the client card says "No, hide"
+   for this scope, so the server sends no link; the button stays, greyed out, and says why */
+const LEDGER_NO = "No access: this client's card says \"No, hide\" for the ledger. Ask your team lead.";
+const LedgerLocked = ({ children, cls, quiet }) => <><button type="button" className={"btn " + (cls || "")} disabled title={LEDGER_NO}>🔒 {children}</button>{!quiet && <span className="tiny muted ledger-no" style={{ alignSelf: "center" }}>{LEDGER_NO}</span>}</>;
 /* 2.330.0 (owner, 30 Dec 2026): the next month's Submission and Posting ledgers are made 5 days early; one line with a button for each opens them */
 function NextLedgers({ list, kinds, clientId }) {
-  const ls = (list || []).filter((l) => l.next && kinds.includes(l.kind) && (!clientId || l.client_id === clientId) && safeHref(l.web_url)).sort((a, b) => a.client_name.localeCompare(b.client_name) || a.kind.localeCompare(b.kind));
+  const ls = (list || []).filter((l) => l.next && kinds.includes(l.kind) && (!clientId || l.client_id === clientId) && (l.locked || safeHref(l.web_url))).sort((a, b) => a.client_name.localeCompare(b.client_name) || a.kind.localeCompare(b.kind));
   if (!ls.length) return null;
   const two = new Set(ls.map((l) => l.kind)).size > 1;
   return <div className="row next-ledgers" role="group" aria-label="Next month's ledgers" style={{ gap: 6, flexWrap: "wrap" }}><span className="small"><b>{ledgerFrom(ls[0]).slice(2)} {ls[0].month.slice(0, 4)}</b> {ls.length > 1 ? "ledgers are" : "ledger is"} ready:</span>
-    {ls.map((l) => <a key={l.id} className="btn sm" href={safeHref(l.web_url)} target="_blank" rel="noopener" title={l.path}>{l.client_name}{two ? " · " + (l.kind === "posting" ? "Posting" : "Submission") : ""} ↗</a>)}
+    {ls.map((l) => { const nm = l.client_name + (two ? " · " + (l.kind === "posting" ? "Posting" : "Submission") : ""); return l.locked ? <LedgerLocked key={l.id} cls="sm" quiet>{nm}</LedgerLocked> : <a key={l.id} className="btn sm" href={safeHref(l.web_url)} target="_blank" rel="noopener" title={l.path}>{nm} ↗</a>; })}
+    {ls.some((l) => l.locked) && <span className="tiny muted ledger-no">🔒 {LEDGER_NO}</span>}
     </div>;
 }
 function ledgerSyncLine(l) {
@@ -12311,6 +12316,7 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, supReg, onWorked 
             {mineOpen.length > 0 && <button className={"chip-btn " + (f.asg === me.id ? "on" : "")} onClick={() => setF(f.asg === me.id ? { ...f, asg: "", asgst: "" } : { ...f, asg: me.id, asgst: "open" })}>Assigned to me: <b>{mineOpen.length}</b></button>}
           </div>
           {lg && <div className="row" style={{ gap: 6 }}>
+            {lg.locked && <LedgerLocked>Open ledger in OneDrive</LedgerLocked>}
             {safeHref(lg.web_url) && <a className="btn primary" href={safeHref(lg.web_url)} target="_blank" rel="noopener" title={lg.path}>Open ledger in OneDrive ↗</a>}
             {lg.path && <button className="btn" onClick={() => copyPath(lg.path)}>Copy path</button>}
             {posting && eobF && safeHref(eobF.link) && <a className="btn" href={safeHref(eobF.link)} target="_blank" rel="noopener" title={"Save denial EOBs here, with the Claim # in the file name: " + eobF.path}>EOB folder ↗</a>}
@@ -12616,9 +12622,10 @@ function FaxLedgerStrip({ clientId, only, onPick, old }) {
     return <div key={l.id} className="card fax-strip" id={"fax-" + l.id}>
       <div className="row between top" style={{ gap: 10, flexWrap: "wrap" }}>
         <div><b>📠 {l.client_name} · {word} · {l.title}</b>
-          <div className="tiny muted">{l.all ? ledgerSyncLine(l) : l.two ? "Type each fax claim on the Fresh Claim Submission sheet. Claims from AR are on the AR Submission sheet." : "Type each fax claim here. Brahmastra reads it every 5 minutes and puts it on the Submission desk."}
+          <div className="tiny muted">{l.all ? ledgerSyncLine(l) : l.locked ? "🔒 " + LEDGER_NO : l.two ? "Type each fax claim on the Fresh Claim Submission sheet. Claims from AR are on the AR Submission sheet." : "Type each fax claim here. Brahmastra reads it every 5 minutes and puts it on the Submission desk."}
             {" "}<span className={"badge " + (l.mode === "live" ? "green" : "amber")} title={l.mode === "live" ? l.two ? "Submitted claims go to AR by themselves" : "Brahmastra sends the rows to the Submission desk" : "Brahmastra shows what it would do; nothing is sent yet"}>{l.mode === "live" ? "Live" : "Test mode"}</span></div></div>
         <span className="row" style={{ gap: 6 }}>
+          {l.locked && <LedgerLocked cls="sm" quiet>Open ledger in OneDrive</LedgerLocked>}
           {safeHref(l.web_url) && <a className="btn sm primary" href={safeHref(l.web_url)} target="_blank" rel="noopener">Open ledger in OneDrive ↗</a>}
           <button className="btn sm" disabled={busy} onClick={() => sync(l)}>Sync now</button>
           <button className="btn sm" onClick={() => setOpen((o) => ({ ...o, [l.id]: !o[l.id] }))}>{shut ? "Show counts ▾" : "Hide ▴"}</button></span></div>

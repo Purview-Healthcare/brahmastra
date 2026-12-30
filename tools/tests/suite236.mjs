@@ -177,7 +177,7 @@ S("6. A claim worked before is given again (2.253.0): it says so, with the old s
   const d = (await U.U3.as("handoffs.list", { dept: "submission", view: "open" })).rows.find((r) => r.id === "hb2");
   ok("AR claims: what Submission did the last time", d && d.before && d.before.label === "Submitted" && d.before.by === "Uma Submitter" && /portal/.test(d.before.note) && d.before.n === 1, d && d.before);
   const src = fs.readFileSync(path.join(REPO, "app/app.jsx"), "utf8");
-  ok("the submitter's tabs have their own names; DOW filter in the upload box", /\["desk", "AR claims", openN\], \["ledger", "Regular submissions", regN\]/.test(src) && /aria-label="DOW filter"/.test(src) && /dowMatch\(x\.day, dw\.k, dw\.a, dw\.b\)/.test(src));
+  ok("the submitter's tabs have their own names; DOW filter in the upload box", /\["desk", "AR claims", openN\], \["ledger", DESK_REGULAR\[desk\]/.test(src) && /DESK_REGULAR = \{ submission: "Regular submissions"/.test(src) && /aria-label="DOW filter"/.test(src) && /dowMatch\(x\.day, dw\.k, dw\.a, dw\.b\)/.test(src));
 }
 S("7. Two claim numbers of one patient on the same DOS stay two claims (2.253.0)");
 {

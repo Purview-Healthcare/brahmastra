@@ -16,6 +16,6 @@ for (const [k, tab] of [["submission", "Submission"], ["posting", "Payment posti
 }
 ok("AR and the admin: as before", names(bar("ar")) === "Work|Claims|Audit|Live|SLA|Reports|Manage" && /Posting & submission/.test(work(bar("ar"))) && !/Claims/.test(work(bar("ar"))), [names(bar("ar")), work(bar("ar"))]);
 ok("EV: as before", names(bar("ev")) === "Work|Claims|Audit|Live|SLA|Reports|Manage" && /Eligibility Verification/.test(work(bar("ev"))), [names(bar("ev")), work(bar("ev"))]);
-ok("the desk page: Desk and Ledger, no Dashboard board", /aria-label="Desk board">\{[^\n]*\[\["desk", "Desk"\], \["ledger", "📒 Ledger"\]\]\)\.map/.test(src) && !/board === "dash" \?/.test(src));
+ok("the desk page: AR claims and the regular ones, no Dashboard board", /aria-label="Desk board">\{\[\["desk", "AR claims", openN\], \["ledger", DESK_REGULAR\[desk\] \|\| "Regular claims", regN\]\]\.map/.test(src) && !/board === "dash" \?/.test(src));
 ok("the team's numbers are a box over the list, on the list's client, for team leads", /desk && me\.role === "supervisor" && <DeskDashboard ctx=\{ctx\} desk=\{desk\} box client=\{clientId\} startOpen=\{!!params && params\.board === "dash"\} \/>/.test(src) && /<h3>Team numbers<\/h3>/.test(src));
 console.log(`\n${n - bad} of ${n} passed`); process.exit(bad ? 1 : 0);

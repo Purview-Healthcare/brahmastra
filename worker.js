@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.288.0";
+const VERSION = "2.289.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -2097,10 +2097,9 @@ const showLead = (user, cid) => !user || !!user.is_admin || !!user.access_all ||
 const showFor = (user, cid, scope) => (showLead(user, cid) || evOnly(user) || !showScopesOf(user).includes(scope) ? "" : ((user.files_show && user.files_show.get(cid)) || {})[scope] || "");
 const cutIds = (user, scope) => (user && user.files_show ? [...user.files_show.keys()].filter((id) => showFor(user, id, scope) === "no") : []);
 const cutAny = (user, cid) => SHOW_SCOPES.some((k) => showFor(user, cid, k) === "no");
-// a ledger of a client whose team sees no earlier work: only the claims to work and today's; the Excel's link too, but not where the
-// team has to type in the Excel itself (Payment posting, the data entry sheets, a ledger Brahmastra can only read)
-const cutLedger = (user, lg) => (deskOf(user) ? ["posting", "submission"].includes(lg.kind) && showFor(user, lg.client_id, lg.kind) === "no" : showFor(user, lg.client_id, "ar") === "no");
-const cutLedgerLink = (user, lg) => cutLedger(user, lg) && (!deskOf(user) || (lg.kind === "submission" && !ledgerIsTwo(lg) && !jsonObj(lg.sync_json).read_only));
+// a ledger of a client whose team sees no earlier work: only the claims to work and today's, and no link to the Excel, in every scope
+// (2.289.0, owner, 30 Dec 2026: "selected hide still showing??", "fix this for all the scope"). The Fax entry ledger follows Submission.
+const cutLedger = (user, lg) => (deskOf(user) ? showFor(user, lg.client_id, lg.kind === "fax" ? "submission" : lg.kind) === "no" : showFor(user, lg.client_id, "ar") === "no");
 const deskCutKeys = (user) => SHOW_SCOPES.slice(1).flatMap((k) => cutIds(user, k).flatMap((id) => (k === "submission" ? ["submission|" + id, "subcheck|" + id] : [k + "|" + id])));
 const keptShown = (user, kept, F) => { const ks = new Set(user.count_ids || []); return ks.size ? kept.filter((r) => !ks.has(r.scope + "|" + r.client_id) || r.done_at >= istDayStart(F.today)) : kept; };
 const keptInView = (kept, view) => (["closed", "all"].includes(view) ? kept.filter((r) => ["complete", "rejected", "back", "assistance"].includes(r.status)) : view === "done" ? kept.filter((r) => ["complete", "rejected"].includes(r.status)) : view === "assist" ? kept.filter((r) => ["back", "assistance"].includes(r.status)) : []);
@@ -21933,8 +21932,8 @@ const OPS = {
     // no Fax entry ledger to make for a client whose Submission ledger has the two sheets (REC, from January 2027)
     const noFax = !!cid && isoToday().slice(0, 7) >= LEDGER_TWO_FROM && ledgerTwoClient(await one(env, "SELECT name, code FROM clients WHERE id = ?", cid));
     return { no_fax: noFax, month: isoToday().slice(0, 7), can_make: !!(user.is_admin || (cid && user.role === "supervisor" && canEditClient(user, cid) && !deskOf(user))), is_admin: !!user.is_admin,
-      ledgers: mine.map((l) => ({ id: l.id, client_id: l.client_id, client_name: l.client_name, kind: l.kind, label: LEDGER_LABEL[l.kind], month: l.month, title: l.title, name: l.name, path: cutLedgerLink(user, l) ? "" : l.path,
-        web_url: cutLedgerLink(user, l) ? "" : l.web_url, mode: l.mode, history: !!l.history, next: !l.history && l.month > isoToday().slice(0, 7), last_sync_at: l.last_sync_at, sync: jsonObj(l.sync_json), counts: counts.get(l.id) || {}, mine_n: mineN.get(l.id) || 0, reg_n: regN.get(l.id) || 0, two: ledgerIsTwo(l),
+      ledgers: mine.map((l) => ({ id: l.id, client_id: l.client_id, client_name: l.client_name, kind: l.kind, label: LEDGER_LABEL[l.kind], month: l.month, title: l.title, name: l.name, path: cutLedger(user, l) ? "" : l.path,
+        locked: cutLedger(user, l), web_url: cutLedger(user, l) ? "" : l.web_url, mode: l.mode, history: !!l.history, next: !l.history && l.month > isoToday().slice(0, 7), last_sync_at: l.last_sync_at, sync: jsonObj(l.sync_json), counts: counts.get(l.id) || {}, mine_n: mineN.get(l.id) || 0, reg_n: regN.get(l.id) || 0, two: ledgerIsTwo(l),
         supervisor: ledgerSupervisorOk(user, l.client_id, l.kind) })) };
   },
   /* 2.199.0 (owner, 21 Dec 2026, REC): the Fax entry ledger on the Submission desk page: the ledger link, counts, rows entered and
@@ -21973,7 +21972,8 @@ const OPS = {
         if (r.status === "problem" && (all1 || e === me)) fix.push({ row: r.row_no, emp: e, patient: xlStr(jsonObj(r.data_json)["Patient Name"]), problem: r.problem || r.result });
       }
       fix.sort((a, b) => a.row - b.row);
-      out.push({ id: l.id, client_id: l.client_id, client_name: l.client_name, title: l.title, web_url: l.web_url, path: l.path, mode: l.mode, last_sync_at: l.last_sync_at, sync: jsonObj(l.sync_json), two,
+      const cut = cutLedger(user, l);   // the client card says No: no link, the page shows its button greyed out (2.289.0)
+      out.push({ id: l.id, client_id: l.client_id, client_name: l.client_name, title: l.title, locked: cut, web_url: cut ? "" : l.web_url, path: cut ? "" : l.path, mode: l.mode, last_sync_at: l.last_sync_at, sync: jsonObj(l.sync_json), two,
         all: all1, rows: two ? entered : rows.length, counts, by_emp: [...by.values()].sort((a, b) => a.emp.localeCompare(b.emp)), fix: fix.slice(0, 300), fix_n: fix.length });
     }
     return { month, me, ledgers: out };
@@ -22283,7 +22283,7 @@ const OPS = {
   "ledger.rows": async ({ env, user, payload }) => {
     const lg = await one(env, "SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.id = ?", str(payload.id, 60));
     if (!lg || !ledgerKindsFor(user, lg.client_id).includes(lg.kind)) throw denied("That ledger is not one you can open.");
-    const cut = cutLedger(user, lg), noLink = cutLedgerLink(user, lg), cutDay = isoToday(), cutEmp = String(user.emp_id || "").trim().toUpperCase();
+    const cut = cutLedger(user, lg), noLink = cut, cutDay = isoToday(), cutEmp = String(user.emp_id || "").trim().toUpperCase();
     let rs = await all(env, `SELECT r.rid, r.row_no, r.data_json, r.claim_id, r.claim_no, r.location, r.emp_id, r.emp_name, r.next_step, r.result, r.problem, r.status, r.acted_at, r.sup_name, r.sup_dec, r.sup_note, r.answer, r.category, r.ctype, r.uid, r.alloc_day, r.emp_set, r.work_json, r.first_at,
         r.gone, r.updated_at, r.work_day, c.last_status_code AS c_st, c.last_sub_status AS c_sub, c.last_action_code AS c_act, c.file_status AS c_fst, c.file_sub_status AS c_fsub, c.file_action AS c_fact, c.state AS claim_state, c.balance AS claim_balance, c.follow_up_on AS claim_fu, c.completed_at AS claim_done_at, c.handoff_status AS claim_ho,
         cu.name AS claim_biller, lr.kind AS rv_kind, lr.at AS rv_at, lr.cleared_at AS rv_cleared, lr.cleared_how AS rv_how, lr.cleared_name AS rv_by, lr.code AS rv_code, lr.reason AS rv_reason,
@@ -22319,7 +22319,7 @@ const OPS = {
     const myEmp = String(user.emp_id || "").trim().toUpperCase();
     return { counts_only: cut, can_assign: mayWork, work_team: workTeam.map(({ user: _u, ...u }) => ({ ...u, open: rs.filter((r) => !r.gone && !r.next_step && r.status !== "recorded" && (r.emp_set || r.emp_id) === u.emp_id).length })),
       own_cols: own, choices: lg.history || !COLS_FILES[lg.kind] ? {} : Object.fromEntries(colsLists(lg.kind, { two: ledgerIsTwo(lg) }).filter((l) => ["reason", "mode"].includes(l.id)).map((l) => [l.id, colsListVals(l, ownCols.lists)])), can_cols: ["posting", "submission"].includes(lg.kind) && !lg.history && await colsMay(env, user, lg.client_id, lg.kind),
-      ledger: { id: lg.id, client_id: lg.client_id, client_name: lg.client_name, kind: lg.kind, two: ledgerIsTwo(lg), title: lg.title, mode: lg.mode, history: !!lg.history, web_url: noLink ? "" : lg.web_url, path: noLink ? "" : lg.path, last_sync_at: lg.last_sync_at, sync: jsonObj(lg.sync_json) },
+      ledger: { id: lg.id, client_id: lg.client_id, client_name: lg.client_name, kind: lg.kind, two: ledgerIsTwo(lg), title: lg.title, mode: lg.mode, history: !!lg.history, locked: noLink, web_url: noLink ? "" : lg.web_url, path: noLink ? "" : lg.path, last_sync_at: lg.last_sync_at, sync: jsonObj(lg.sync_json) },
       supervisor: ledgerSupervisorOk(user, lg.client_id, lg.kind), eob_folder: eobF && eobF.id ? { link: eobF.link || "", path: eobF.path || "" } : null, can_return: lg.kind === "posting" && (ledgerSupervisorOk(user, lg.client_id, "posting") || pstackMay(user)),
       rows: rs.map((r) => { const d = jsonObj(r.data_json), o = {}; for (const k of pick) if (d[k] !== undefined && d[k] !== "") o[k] = d[k];
         if (full && o.Payer) o.Payer = full(o.Payer, r.claim_no);
