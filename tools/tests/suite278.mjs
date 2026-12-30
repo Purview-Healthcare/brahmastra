@@ -72,6 +72,15 @@ S("5. Off: read as before");
   const b = build([R("IN-e1", "Nine", "E0143", "100"), R("IN-e1", "Nine", "E0156", "100"), R("", "", "E0159", "5", { dos: "" })], null);
   ok("same number joins as always, a row with only a CPT is skipped", b.claims.length === 1 && b.claims[0].balance === 200 && b.summary.blank === 1 && !b.summary.join, b.summary);
 }
+S("5b. The joined claims are assigned (owner: \"converting it to a single row claim and then assigning\")");
+{
+  await wipe(sun.id);
+  const rows = []; for (let i = 1; i <= 6; i++) for (const [c, a] of [["E0143", "100"], ["E0156", "20"], ["E0159", "5"]]) rows.push(R("IN-g" + i, "G" + i, c, a));
+  const b = build(rows, NUM); await up(b);
+  const cl = (await A("clients.list")).clients.find((c) => c.id === sun.id); app.setToken(TOK["Tina Lead"]); await app.autoAllocate({ ctx: { users: (await A("users.list")).users, clients: [cl] }, client: cl, loc: null });
+  const l = await live(), given = l.filter((c) => c.assigned_to);
+  ok("18 rows are 6 claims, each with one biller", l.length === 6 && given.length === 6 && given.every((c) => c.state === "assigned" && c.balance === 125 && c.cpt === "E0143, E0156, E0159"), l.map((c) => [c.claim_no, c.state, c.balance]));
+}
 S("6. The option is the client's own");
 {
   const of = async (api, id) => (await api("clients.list")).clients.find((c) => c.id === id).inv_join;
