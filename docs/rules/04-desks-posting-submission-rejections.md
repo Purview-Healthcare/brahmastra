@@ -2,22 +2,23 @@
 
 A biller's SAAG action sends a claim to the person set on the client (Clients &
 locations): Need to Post / Posting Correction to Payment Posting; resubmissions and
-paper claims to Submission; a **Claim Rejected** entry, or a rejected recheck, to the
+paper claims to Submission; a **Claim Rejected** entry to the
 client's **Rejections** person first (top of their list), else Submission. While it is
 there the claim is **In process** for AR (own dashboard card, off the biller's list).
 A team lead can close, exclude or reopen it once the desk finishes it or sends it back
 to AR, not while the desk still has it; and a claim that is closed or excluded is never
-opened again by a later desk step (a recheck marked Need assistance, for example).
+opened again by a later desk step.
 
 **Purview's workflow in the SAAG entry.** These actions set the effective status and the bucket
-themselves (the bucket is locked on the work form, with a "Workflow:" hint):
+themselves. For Need to Post and Need to submit / Resubmit the biller must pick the bucket, Purview or Client; the table is for Purview. Client goes to
+no desk (31 Dec 2026, docs/rules/08 "the bucket decides"). For the others the bucket is locked, with a "Workflow:" hint:
 
 | Action | Effective | Bucket | What happens |
 |---|---|---|---|
 | Need to Post / Posting Correction | AR Closed-Pending Posting | Purview (Closed until 2.283.0) | AR's part is done: the claim goes to Posting with no follow-up date |
 | Posting marks it Completed | Posting Closed | Closed | The claim closes; only QA is left (a separate workflow, not started yet) |
 | Need to Resubmit, Need to Submit Paper Claim, Correction, Resubmission & Reprocessing | Pending-Submission | Purview | Not closed: it goes to Submission (or Rejections first for a rejected claim) |
-| Submission marks it Completed | Pending-Collectible Insurance | Payer | Back with the biller: follow-up in 15 days, the 48-hour recheck, any rejection |
+| Submission marks it Completed | Pending-Collectible Insurance | Payer | Back with the biller: follow-up in 15 days (no Submission follow-up) |
 
 **The bucket while Posting has it (owner, 30 Dec 2026, server 2.283.0 / page 2.332.0).** Purview until Posting marks it Completed, then Closed; sent back or
 a balance left: still Purview. Only the bucket changed: AR's part counts as closed as before (the effective status decides). Claims with Posting before the
@@ -66,13 +67,10 @@ lead) or **Need assistance from client** (stays In process under Waiting on clie
 the 24-hour clock keeps running, and **Client answered** puts it back in the open
 list). Every choice takes a comment, required except on Completed and Client
 answered. Posting complete closes the claim as Payment posted. Submission complete
-sends it back to the biller with a 15-day follow-up and always opens a **recheck after the client's recheck time**
-(48 working hours unless the client needs it sooner; never later than 48) for the follow-up person on the client, or
-whoever submitted (the Completed box and its message give that client's number of hours):
-**Accepted · final check done**, or **Rejected** (to Rejections, then Submission).
+sends it back to the biller with a 15-day follow-up, and nothing more is open at Submission.
 
 **Assigning within the desk.** The lead or backup of a hand-off can give it to a person of the same desk (Payment
-posting; Submission for submissions, rejections and rechecks) who works that client. The list offers only those
+posting; Submission for submissions and rejections) who works that client. The list offers only those
 people, and the server refuses anyone else, since the person given a hand-off can open its claim and close it. Two people
 giving the same hand-off at once, or from a list read before someone else took it, are not both told yes: the second is told
 who was just given it.
@@ -192,7 +190,7 @@ same tab or card, client and sent dates, every page) in the saved layout of that
 in the same order: Payment posting's (client, UID, DOS, patient, invoice, insurance, location, CPT, billed, balance, the
 check / EFT number and date, payment type, posted date, allowed, paid, adjustment and its reason, deductible, co-insurance,
 co-pay, patient responsibility, write-off, balance after posting, allocation date, DOW, EMPID, posted by, status, comment),
-Submission's Production Format Conso columns (its rechecks too), or the Rejections file's. After them come **Desk status**,
+Submission's Production Format Conso columns, or the Rejections file's. After them come **Desk status**,
 **Sent by (AR)**, **Sent at (IST)**, **TAT (working hours)**, **TAT due (IST)** and **Within TAT** (Rejections already has
 the status, the sender and Within TAT, so only the time sent and the TAT are added). A claim still open has its posting
 columns empty; a finished one has exactly the row saved in OneDrive, with dates written mm/dd/yyyy. A list holding both
@@ -200,40 +198,34 @@ Submission's and Rejections' work has a button for each layout. Each person down
 them: their own desk's and, for a team lead, their own clients'.
 
 **Each client's TAT.** The person setting up the client sets the Payment posting TAT and the Submission TAT in
-working hours (Saturday and Sunday not counted; 24 to start). Rejections and the recheck after a resubmission use the
+working hours (Saturday and Sunday not counted; 24 to start). Rejections use the
 Submission TAT. Only AR has a daily target; Payment posting, Submission and Rejections work to the TAT. The month's
 **Submission TAT %** (SLA scorecard, Monday digest, the TAT report in OneDrive) counts every time a claim is sent to
-Submission, a first submission or a resubmission, and the Rejections tasks; the recheck after submitting is not counted
-(the biller checks the payer has the claim; it still has its own reminders).
+Submission, a first submission or a resubmission, and the Rejections tasks.
 
 **Desk choices.** Completed, In process (comment optional), Pending (with a comment), Need assistance from AR, Need
 assistance from client, and Other (with a reason and a comment). In process, Pending and Other keep the claim open
 on the desk; the TAT keeps running.
 
-**Recheck by the biller.** After Submission or Rejections resubmits a claim, the biller who worked it sees it on My
-day under **Resubmitted · recheck** with the time left on the TAT, and can mark it **Accepted** or **Rejected again**
-once it opens (the client's recheck time after submitting; until then the row says when),
-as can the recheck person, the Submission and Rejections people and the client's AR team leads. Rejected again goes
-straight back to the Rejections person (or Submission) to fix and resubmit, within the client's TAT. With nobody set for
-either, it goes back on the biller's list, unless the claim was already closed or excluded: then it stays so, and the
-rejection is kept on the recheck and in the claim history. Either way the client's team lead(s) get a line in the bell
-(the claim number only) saying nobody active is set for Rejections or Submission on the client's profile; it opens the
-profile. A client with Submission in its scope cannot be saved without an active Submission person (new or edited, on the
-profile or on the client card), so this happens when that person is later switched off or leaves, or when Submission
-was taken out of the scope while a recheck was still open.
+**No Submission follow-up (owner, 31 Dec 2026, server 2.305.0: "we'll be removing submission follow up workflow", "remove those claims from their
+allocation").** There used to be a check 48 working hours after submitting. Now nobody gets one. AR's own 15-day follow-up stays. When AR
+finds the claim rejected, the biller saves **Claim Rejected** and it goes to Rejections (else Submission). The follow-ups that were still open
+left everyone's list by themselves (subcheckOff, every minute; the rows are kept in the table handoffs_off). A claim one of them had put on
+"waiting on the client" is Submitted again. Those finished before stay in the claim's history and in the reports, as Submission follow-up.
+A client with Submission in its scope still cannot be saved without an active Submission person. (Check: suite295, and "Once sent, no
+follow-up is left" in the live workflow test.)
 
 **Supervisor review in Needs attention.** Each escalation (and each claim a department sent back) has **Review**:
 four notes (why it came, what was reviewed, the findings, the next action) go on the claim's timeline only (who escalated it and when, who reviewed it, where it went; the claim's notes and work stay as they were), and the claim
 goes to the biller who sent it, another biller (first on their list, with a notice), or back to the department that
 sent it (with the client's TAT). A claim still with a desk stays there: when Submission or Rejections finish it, it
-goes on that biller's list, first (Payment posting closes it instead), and the desk's notices and the recheck go to
+goes on that biller's list, first (Payment posting closes it instead), and the desk's notices go to
 that biller.
 
 **Sent back to AR.** Need assistance from AR goes straight to the biller, first on their list with a notice, and also lands in the client's AR team leads' (and managers') **Needs attention →
 Sent back by Posting / Submission**: when, who sent it, the department, the reason and comment, the biller, and how many
 times the claim has come back. It counts on the Needs attention badge, turns red after 48 working hours, and leaves the
-list once a biller saves an entry on the claim. A claim coming back to AR (sent back, a rejected recheck with nobody set
-for Rejections or Submission, a Needs attention answer that sends it back) whose biller is switched off or no longer works
+list once a biller saves an entry on the claim. A claim coming back to AR (sent back, a Needs attention answer that sends it back) whose biller is switched off or no longer works
 the client goes to the pool instead, first in the next allocation, and the client's team lead(s) get a bell line with the
 claim number saying why (one Submission completes stays Worked with its follow-up on nobody's list until allocation hands it out).
 
@@ -452,14 +444,14 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 - A supervisor's Regular submissions opens on **Regular claims** (AR's rows that need fixing or a decision stay in it); **Whole ledger, with AR's claims** has every row.
 - **The same titles on every desk page (owner, 30 Dec 2026, page 2.337.0).** Payment posting: **AR claims** and **Regular postings**. The combined page of AR leads and the admin: **AR claims** and **Regular claims**. No Desk | Ledger any more. Only the titles changed: these two pages' second tab still has the whole ledger, and shows no number.
 - **Who works the client's Submission (Responsible on its card) sees its open claims given to nobody yet**, with the ones given to them: on the list, the cards, the CSV and the tab's number (deskFreeSet). Before, only the desk's lead and backups saw them (NAEC: supervisor 70, the only Responsible person 13).
-  Working one makes it theirs; a refused save gives it back; two people at once: the first one gets it. A claim given to another person stays with that person. More than one Responsible: each of them sees the claims given to nobody. Submission, its rechecks and Rejections; not Payment posting.
+  Working one makes it theirs; a refused save gives it back; two people at once: the first one gets it. A claim given to another person stays with that person. More than one Responsible: each of them sees the claims given to nobody. Submission and Rejections; not Payment posting.
 - **Cards (owner: "total claim, then past TAT in that, then ... close claims and open claims ... cards little smaller")**, all desks: Total = Open + Closed; Past TAT is part of Open; Open = with the desk or waiting on the client, and says how many are not given to anyone yet; Closed = completed, rejected or sent back in the last 30 days, with the share within TAT.
   On hold and Waiting on client are part of Open and show only when there is one. Each card lists exactly what it counts (views openall, closed, all). (Check: suite254, shot-subcards.cjs.)
-- **AR's claims go to the Responsible person by themselves (owner, 30 Dec 2026: "Send the submission and posting claims of AR to responsible person. If has two person assign them equal divide them").** Every minute (deskShareRun), Payment posting, Submission, Rejections and rechecks, the claims already waiting too, 100 a minute.
+- **AR's claims go to the Responsible person by themselves (owner, 30 Dec 2026: "Send the submission and posting claims of AR to responsible person. If has two person assign them equal divide them").** Every minute (deskShareRun), Payment posting, Submission and Rejections, the claims already waiting too, 100 a minute.
   Two or more Responsible: the same number each a day, counted by client and desk (who was given the fewest today is next). Only who is in today shares; when nobody is in, all of them. Nobody Responsible: it waits for the team lead. A claim someone has is never moved; the team lead can still give it to another person. Its ledger row takes the person's Emp ID.
   Not the new claims from an inventory: the upload and the ledger pick their person. (Check: suite255.)
-- **Taken off a client: the open claims move (owner, 30 Dec 2026: "when some is removed then all the claims in his account will be moved to the currecnt accountable person's account"; "this is for all the scopes").** AR, Payment posting, Submission (with its rechecks and Rejections), Rejections and EV. When the person or a backup is taken off a desk on the client card, their open claims of that client and desk go to the person the card names now, at once (roleLeft, table role_left; one that fails is tried again every minute).
-  Waiting on the client stays waiting. Closed work and other clients stay theirs. If they were also the Submission follow-up person, the new Submission person is that too. Ledger rows with their Emp ID that nobody worked yet get the new Emp ID. The new person and the one taken off each get one bell line with the count; each claim's history has a line.
+- **Taken off a client: the open claims move (owner, 30 Dec 2026: "when some is removed then all the claims in his account will be moved to the currecnt accountable person's account"; "this is for all the scopes").** AR, Payment posting, Submission (with its Rejections), Rejections and EV. When the person or a backup is taken off a desk on the client card, their open claims of that client and desk go to the person the card names now, at once (roleLeft, table role_left; one that fails is tried again every minute).
+  Waiting on the client stays waiting. Closed work and other clients stay theirs. Ledger rows with their Emp ID that nobody worked yet get the new Emp ID. The new person and the one taken off each get one bell line with the count; each claim's history has a line.
   Someone Responsible taken off: the others who work the desk get equal shares, else the accountable person. Still on the card for that desk in another place: they keep their claims. An AR biller taken off the billers: back to the pool, as before.
   The client is also off that desk team lead's Submission / Posting page and numbers, even when it is still in their Shastra projects or shared with them (deskLeftSet); put back on the card, it shows again. AR's team leads and the admin watch the desks as before. People taken off in the two weeks before this version: done once by itself (roleLeftBefore). (Check: suite259.)
 

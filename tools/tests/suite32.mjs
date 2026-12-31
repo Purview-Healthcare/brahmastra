@@ -181,12 +181,8 @@ const bell = await TI("notify.list", {}).catch(() => null);
 const crItem = bell && (bell.items || []).find((x) => x.key === "client_requests");
 ok("the bell's client requests open the Client requests tab", !crItem || (crItem.params && crItem.params.tab === "client"), crItem);
 
-S("The desk's count leaves out rechecks that are not open yet");
-await sql("INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, due_at, available_at, lead_id, assigned_to) VALUES ('sc-later', ?, ?, 'subcheck', 'assigned', ?, ?, ?, ?, ?)", ids[18], sun.id, Date.now(), Date.now() + 200 * 3600000, Date.now() + 100 * 3600000, U("Quin Submit").id, U("Quin Submit").id);
-const qc1 = await QU("handoffs.count", {});
-await sql("UPDATE handoffs SET available_at = ? WHERE id = 'sc-later'", Date.now() - 3600000);
-const qc2 = await QU("handoffs.count", {});
-ok("a recheck opening later is not on the desk yet; once open it is", qc2.n === qc1.n + 1, [qc1.n, qc2.n]);
+S("No Submission follow-up on the desk (2.305.0)");
+ok("nobody can be set to follow up submitted claims", !(await T(() => TI("clients.saveResponsibility", { client_id: sun.id, dept: "subcheck", mode: "biller" }))).ok);
 
 S("An inventory refresh");
 const urow = (extra = {}) => ({ match_key: "ref-1", claim_no: "REF1", account_no: "AR-REF-1", patient: "Test, Refresh", payer: "Aetna", dos: dosAgo(85), balance: 300, status_class: "denied", priority: 40, tier: "Medium", ...extra });
@@ -271,33 +267,21 @@ S("A part of the scope of work always has a responsible person");
   const r2 = await T(() => TI("clients.saveResponsibility", { client_id: sun.id, dept: "submission", mode: "" }));
   ok("Payment posting / Submission in the scope cannot be left with nobody (not \"the client\", not unset)", !r1.ok && /Payment posting is in this client's scope of work/.test(r1.e || "") && !r2.ok && /Submission is in/.test(r2.e || ""), [r1.e, r2.e]);
   ok("...a person can be set", (await T(() => TI("clients.saveResponsibility", { client_id: sun.id, dept: "posting", mode: "person", lead: U("Pia Poster").id }))).ok);
-  ok("...the 48-hour recheck can be the biller who sent it, not nobody", (await T(() => TI("clients.saveResponsibility", { client_id: sun.id, dept: "subcheck", mode: "biller" }))).ok && !(await T(() => TI("clients.saveResponsibility", { client_id: sun.id, dept: "subcheck", mode: "" }))).ok);
   ok("a part that is not in the scope can be unset", (await T(() => TI("clients.saveResponsibility", { client_id: sun.id, dept: "rejection", mode: "" }))).ok);
   await sql("UPDATE clients SET scope_json = ? WHERE id = ?", was, sun.id); }
 
-S("The recheck after submitting: 48 working hours, sooner when the client needs it, never later");
-{ const prof = (sub) => ({ scope: ["ar", "submission"], targets: { ar: 40 }, tat: { submission: 24, ...(sub == null ? {} : { subcheck: sub }) },
-    resp: { ar: { lead: U("Tina Lead").id }, submission: { lead: U("Quin Submit").id }, subcheck: { mode: "biller" } } });
-  const mk = async (name, sub) => { await A("clients.save", { name, locations: ["Main"], profile: prof(sub) }); return (await row("SELECT subcheck_hours FROM clients WHERE name = ?", name)).subcheck_hours; };
-  const a = await mk("Recheck Clinic A", 24), b = await mk("Recheck Clinic B", 72), c0 = await mk("Recheck Clinic C", null);
-  ok("a client's recheck time: 24 is kept, 72 is saved as 48, none given is 48", a === 24 && b === 48 && c0 === 48, [a, b, c0]);
-  const r0 = await T(() => A("clients.save", { name: "Recheck Clinic D", locations: ["Main"], profile: prof(0) }));
-  ok("...and 0 is refused", !r0.ok && /recheck opens/.test(r0.e || ""), r0.e);
-  // the recheck opens after the client's own time: sooner at 24 than at the usual 48
-  const recheckAt = async (id, hours) => {
-    await sql("UPDATE clients SET subcheck_hours = ? WHERE id = ?", hours, sun.id);
-    await sql("UPDATE claims SET state = 'assigned', assigned_to = ?, first_up = 0, follow_up_on = '' WHERE id = ?", arun, id);
-    await AR("queue.open", { id });
-    await AR("queue.complete", { id, desk: true, saag: { status: "Claim Denied", sub_status: "Coding Error", action: "Need to Resubmit", bucket: "Purview", effective: "" }, note: nt, today });
-    const h = await row("SELECT id FROM handoffs WHERE claim_id = ? AND dept = 'submission' AND status IN ('pending','assigned')", id);
-    await QU("handoffs.close", { id: h.id, outcome: "complete", proof: { date: today, ref: "BATCH-" + hours } });
-    return (await row("SELECT available_at FROM handoffs WHERE claim_id = ? AND dept = 'subcheck'", id)).available_at;
-  };
-  const at24 = await recheckAt(ids[31], 24), at48 = await recheckAt(ids[32], null);
-  ok("a client with 24 working hours gets its recheck sooner than one with the usual 48", at24 && at48 && at24 < at48 && at24 > Date.now(), [at24, at48]);
-  const card = (await A("clients.list")).clients.find((x) => x.name === "Recheck Clinic A");
-  ok("the client card carries the recheck time (24 for that client)", card && card.subcheck_hours === 24, card && card.subcheck_hours);
-  await sql("UPDATE clients SET subcheck_hours = NULL WHERE id = ?", sun.id); }
+S("The client card has no follow-up time (2.305.0)");
+{ const prof = { scope: ["ar", "submission"], targets: { ar: 40 }, tat: { submission: 24, subcheck: 24 }, resp: { ar: { lead: U("Tina Lead").id }, submission: { lead: U("Quin Submit").id }, subcheck: { mode: "biller" } } };
+  const r0 = await T(() => A("clients.save", { name: "Follow Clinic", locations: ["Main"], profile: prof }));
+  ok("a page still open from before (it sends the old follow-up fields) saves", r0.ok, r0.e);
+  const card = (await A("clients.list")).clients.find((x) => x.name === "Follow Clinic");
+  ok("the card keeps the Submission TAT and gives no follow-up time", card && card.submission_tat_hours === 24 && !card.subcheck_hours, card && [card.submission_tat_hours, card.subcheck_hours]);
+  await sql("UPDATE claims SET state = 'assigned', assigned_to = ?, first_up = 0, follow_up_on = '' WHERE id = ?", arun, ids[31]);
+  await AR("queue.open", { id: ids[31] });
+  await AR("queue.complete", { id: ids[31], desk: true, saag: { status: "Claim Denied", sub_status: "Coding Error", action: "Need to Resubmit", bucket: "Purview", effective: "" }, note: nt, today });
+  const h = await row("SELECT id FROM handoffs WHERE claim_id = ? AND dept = 'submission' AND status IN ('pending','assigned')", ids[31]);
+  await QU("handoffs.close", { id: h.id, outcome: "complete", proof: { date: today, ref: "BATCH-1" } });
+  ok("submitting leaves nothing open for the claim", !(await row("SELECT id FROM handoffs WHERE claim_id = ? AND (dept = 'subcheck' OR status IN ('pending','assigned','client'))", ids[31]))); }
 
 S("Production rows for Third Eye");
 await sql("UPDATE claims SET dos = ?, age_days = 3, created_at = ? WHERE id = ?", dosAgo(120), Date.now() - 50 * d, ids[19]);

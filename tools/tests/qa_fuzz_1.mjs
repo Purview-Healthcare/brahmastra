@@ -86,7 +86,7 @@ await save(AR, mine[0], SAAG.resub);
 const hid = (await openH(mine[0], "submission")).id;
 const noteId = (await rows("SELECT id FROM notes WHERE kind = 'work' LIMIT 1"))[0].id;
 const OPS = ["queue.summary", "queue.next", "queue.skip", "queue.complete", "queue.open", "queue.list", "notes.update", "notes.add", "history.mine", "claims.timeline", "claims.get", "claims.tips", "claims.setState", "claims.setPriority", "claims.stats", "claims.list", "claims.byPatient",
-  "handoffs.list", "handoffs.dashboard", "handoffs.count", "handoffs.assign", "handoffs.close", "handoffs.myRechecks", "attention.list", "attention.count", "attention.review", "attention.answer", "attention.clientRequests", "attention.clientSent", "attention.fromDesks", "attention.reviewPeople",
+  "handoffs.list", "handoffs.dashboard", "handoffs.count", "handoffs.assign", "handoffs.close", "attention.list", "attention.count", "attention.review", "attention.answer", "attention.clientRequests", "attention.clientSent", "attention.fromDesks", "attention.reviewPeople",
   "escalations.list", "escalations.save", "escalations.reason", "escalations.count", "tat.list", "tat.hold", "tat.unhold", "tat.preview", "team.status", "team.range", "team.huddle", "team.activity", "team.setOut", "team.rebalance", "team.saveNote",
   "reports.work", "reports.production", "reports.desk", "reports.claimsProduction", "supervisor.productivity", "supervisor.callTime", "supervisor.allocations", "sla.extras", "stack.month", "notify.list", "inventory.status", "client.overview", "alloc.apply", "alloc.reassign", "alloc.unassign", "alloc.resplit", "attachments.add", "attachments.get", "attachments.delete", "denials.repeats"];
 const PAY = [

@@ -44,29 +44,28 @@ const H1 = (id) => row1("SELECT h.*, a.name AS an, l.name AS ln, b.name AS bn FR
 const with_ = async (n, c = sun.id) => (await row1(`SELECT COUNT(*) AS n FROM handoffs WHERE ${OPEN} AND client_id = ? AND ? IN (COALESCE(lead_id,''), COALESCE(backup_id,''), COALESCE(assigned_to,''))`, c, U(n).id)).n;
 await sql("DELETE FROM handoffs"); await sql("DELETE FROM attendance");
 await sql("UPDATE clients SET rejection_mode = '', rejection_lead = NULL, resp_team_json = ? WHERE id = ?", JSON.stringify({ submission: [U("Sam Sender").id], posting: [U("Pat Poster").id], rejection: [] }), sun.id);
-await set("submission", "Sela Lead"); await set("subcheck", "Sela Lead"); await set("posting", "Pia Lead"); await set("ev", "Evan Lead").catch((e) => console.log(String(e.message)));
+await set("submission", "Sela Lead"); await set("posting", "Pia Lead"); await set("ev", "Evan Lead").catch((e) => console.log(String(e.message)));
 
 S("1. Submission: the accountable person is changed");
-const a1 = await hand("submission", { who: "Sela Lead", lead: "Sela Lead" }), a2 = await hand("submission", { who: "Sam Sender", lead: "Sela Lead" }), a3 = await hand("subcheck", { who: "Sela Lead", lead: "Sela Lead" }),
+const a1 = await hand("submission", { who: "Sela Lead", lead: "Sela Lead" }), a2 = await hand("submission", { who: "Sam Sender", lead: "Sela Lead" }),
   a4 = await hand("rejection", { who: "Sela Lead", lead: "Sela Lead" }), a5 = await hand("submission", { who: "Sela Lead", lead: "Sela Lead", st: "client" }), a6 = await hand("submission", { who: "Sela Lead", lead: "Sela Lead", client: lake.id }),
   a7 = await hand("submission", { who: "Sela Lead", lead: "Sela Lead", st: "complete" }), a8 = await hand("posting", { who: "Pat Poster", lead: "Pia Lead" });
-let L = await SE("handoffs.list", { dept: "submission", client_id: sun.id, view: "openall" }); ok("before: she has them on her page", L.stats.openall_n === 5, L.stats);
+let L = await SE("handoffs.list", { dept: "submission", client_id: sun.id, view: "openall" }); ok("before: she has them on her page", L.stats.openall_n === 4, L.stats);
 await set("submission", "Sona Newlead");
-for (const [n, id] of [["given to her", a1], ["the recheck", a3], ["the rejection", a4]]) { const h = await H1(id); ok(`${n}: now the new person's`, h.an === "Sona Newlead" && h.ln === "Sona Newlead" && h.status === "assigned", [h.an, h.ln, h.status]); }
+for (const [n, id] of [["given to her", a1], ["the rejection", a4]]) { const h = await H1(id); ok(`${n}: now the new person's`, h.an === "Sona Newlead" && h.ln === "Sona Newlead" && h.status === "assigned", [h.an, h.ln, h.status]); }
 let h = await H1(a5); ok("waiting on the client: moved, still waiting", h.an === "Sona Newlead" && h.status === "client", [h.an, h.status]);
 h = await H1(a2); ok("a submitter keeps theirs, under the new person", h.an === "Sam Sender" && h.ln === "Sona Newlead", [h.an, h.ln]);
 ok("nothing open of this client is hers", (await with_("Sela Lead")) === 0, await with_("Sela Lead"));
 ok("her other client, the closed one and Posting stay", (await H1(a6)).an === "Sela Lead" && (await H1(a7)).an === "Sela Lead" && (await H1(a8)).an === "Pat Poster");
-ok("rechecks still to come go to the new person", (await row1("SELECT submission_check_person AS x FROM clients WHERE id = ?", sun.id)).x === U("Sona Newlead").id);
 L = await SE("handoffs.list", { dept: "submission", client_id: sun.id, view: "openall" }); ok("the client is off her Submission page, though it is in her Shastra projects", L.stats.openall_n === 0 || L.stats.openall_n == null, L.stats);
 L = await SE("handoffs.list", { dept: "submission", client_id: lake.id, view: "openall" }); ok("her other client is still there", L.stats.openall_n === 1, L.stats);
-const D = await SE("handoffs.dashboard", { dept: "submission", client_id: sun.id }); ok("and off her numbers", !JSON.stringify(D).includes('"open_now":5'), D.totals || Object.keys(D));
-ok("the new person is told how many", !!(await row1("SELECT 1 AS x FROM user_notices WHERE user_id = ? AND text LIKE '4 open Submission claims%Sela Lead%'", U("Sona Newlead").id)), await rows("SELECT text FROM user_notices WHERE user_id = ?", U("Sona Newlead").id));
+const D = await SE("handoffs.dashboard", { dept: "submission", client_id: sun.id }); ok("and off her numbers", !JSON.stringify(D).includes('"open_now":4'), D.totals || Object.keys(D));
+ok("the new person is told how many", !!(await row1("SELECT 1 AS x FROM user_notices WHERE user_id = ? AND text LIKE '3 open Submission claims%Sela Lead%'", U("Sona Newlead").id)), await rows("SELECT text FROM user_notices WHERE user_id = ?", U("Sona Newlead").id));
 ok("the claim's history says it", !!(await row1("SELECT 1 AS x FROM claim_events WHERE user_name = 'Brahmastra' AND kind = 'handoff_assigned' AND text = 'Sona Newlead'")));
 
 S("2. A backup, someone who stays on the card, and coming back");
 await set("submission", "Sona Newlead", "Sela Lead"); const b1 = await hand("submission", { who: "Sela Lead", lead: "Sona Newlead", bk: "Sela Lead" });
-L = await SE("handoffs.list", { dept: "submission", client_id: sun.id, view: "openall" }); ok("back on the card: the client is on her page again", L.stats.openall_n === 6, L.stats);
+L = await SE("handoffs.list", { dept: "submission", client_id: sun.id, view: "openall" }); ok("back on the card: the client is on her page again", L.stats.openall_n === 5, L.stats);
 await set("submission", "Sela Lead", "Sona Newlead"); ok("person and backup change places: each keeps their claims", (await H1(b1)).an === "Sela Lead" && (await H1(a1)).an === "Sona Newlead");
 await set("submission", "Sona Newlead"); h = await H1(b1); ok("off again: moved", h.an === "Sona Newlead" && h.bn == null, [h.an, h.bn]);
 

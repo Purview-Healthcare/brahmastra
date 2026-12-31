@@ -117,10 +117,9 @@ their Open list as **Chase the client**.
 bar on every screen. A claim returned to AR 3 times is escalated to the AR team lead and listed for the
 department lead. Department dashboards show **Needs you now** (the first 60 by due time; when there are more it says
 how many, and the rest are on the desk list), **why claims needed AR's help** (by reason and
-biller) and, for Submission, **rejections by code** (by code, client and biller). Rejected rechecks and
-resubmitted rejections carry a rejection code. Received, Submitted, Within TAT and the average count the desk's own
-tasks; the recheck after a submission is the same claim again, so it is not a second claim received and submitted
-(it still shows under Open now and Needs you now). Open now counts every open hand-off, rechecks included, alike in the card, By client and By person, so By person adds up to the card.
+biller) and, for Submission, **rejections by code** (by code, client and biller). Resubmitted
+rejections (and old rejected follow-ups) carry a rejection code. Received, Submitted, Within TAT and the average count the desk's own
+tasks. Open now counts every open hand-off, alike in the card, By client and By person, so By person adds up to the card.
 - Each roster project is matched to a client (same name or code automatically;
   otherwise a team lead is asked once; a project that is a new client opens the
   Add client setup with its name, so it gets its whole profile). Active AR agents
@@ -182,11 +181,11 @@ tasks; the recheck after a submission is the same claim again, so it is not a se
   first."), counts only.
 - **Claims page** opens with every state (Any state); a link from a dashboard figure still opens with its own filter.
   Its **Any posting / submission** filter (2.120.1) has every state a claim can be in with a desk, grouped by desk (Payment
-  posting, Submission with its rechecks, Rejections), in the words the desk pages and the claim's tag use: the tag (In process
+  posting, Submission, Rejections), in the words the desk pages and the claim's tag use: the tag (In process
   with the desk), **on the desk (Open)**, **sent, not yet given to anyone**, **given to a person**, **past TAT**, **under 4 hours
   left on the TAT**, **on hold (can't close yet)**, **waiting on client (needs assistance from client)**, **waiting on client,
-  time to chase**, Submission's **recheck due now**, **<desk> needs assistance from AR**, **completed in the last 30 days**, and
-  the tags after it (Payment posted; Submitted, recheck to come; accepted; rejected). Then **Any desk: on the desk (Open)**,
+  time to chase**, **<desk> needs assistance from AR**, **completed in the last 30 days**, and
+  the tags after it (Payment posted; Submitted; accepted; rejected). Then **Any desk: on the desk (Open)**,
   **past TAT**, **on hold**, **waiting on client** and **Any desk: needs assistance from AR**. A desk state lists the claims
   with a hand-off in that state by the desk page's own rule, so its count is that desk's card or tab for the same clients (one
   claim counted once); the Submission group leaves out the Rejections tab's. "Needs assistance from AR" follows the claim's tag:

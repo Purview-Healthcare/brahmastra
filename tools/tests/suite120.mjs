@@ -95,7 +95,7 @@ const effOf = (st, sub, a) => { const r = M.rows.find((x) => M.statuses[x[0]] ==
   ok("Claim Not On File › Claim available in Clearing House: all 4 offered", ["Need to submit", "Client to refile", "Sent to reprocess", "Resubmission Completed by AR"].every((a) => actsOf("Claim Not On File", "Claim available in Clearing House").includes(a)), actsOf("Claim Not On File", "Claim available in Clearing House"));
   ok("Effective: Resubmission Completed by AR and Sent to reprocess = Pending-Collectible Insurance; Client to refile = Pending-Client Assistance",
     effOf("Claim Denied", CRR, "Resubmission Completed by AR") === "Pending-Collectible Insurance" && effOf("Claim Denied", CRR, "Sent to reprocess") === "Pending-Collectible Insurance" && effOf("Claim Denied", CRR, "Client to refile") === "Pending-Client Assistance");
-  ok("Bill to Vision Plan takes only Need to Resubmit and Need to submit", JSON.stringify(actsOf("Claim Denied", "Bill to Vision Plan").sort()) === JSON.stringify(["Need to Resubmit", "Need to submit"]), actsOf("Claim Denied", "Bill to Vision Plan"));
+  ok("Bill to Vision Plan takes only Need to Resubmit and Need to submit", JSON.stringify(actsOf("Claim Denied", "Bill to Vision Plan").sort()) === JSON.stringify(["Need to Resubmit", "Need to submit", "Need to submit by client"]), actsOf("Claim Denied", "Bill to Vision Plan"));
 }
 const CRR = "Correction, Resubmission & Reprocessing";
 const SAAG = {

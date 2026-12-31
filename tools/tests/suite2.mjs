@@ -71,22 +71,18 @@ const h3 = (await SN("handoffs.list", {})).rows.find((h) => h.claim_id === c3.id
 r = await T(async () => SN("handoffs.close", { id: h3.id, outcome: "complete", proof: { date: "2026-11-02", ref: "EFT-1" }, note: "Posted in full" })); ok("posted with an optional comment", r.ok, r);
 const cl3 = await claim(c3); ok("claim closes as Payment posted", cl3.state === "closed" && cl3.handoff_status === "posted", [cl3.state, cl3.handoff_status]);
 
-S("Submission and the 48-hour recheck");
+S("Submission: no follow-up for the submitter (2.305.0)");
 const h2 = (await MK("handoffs.list", {})).rows.find((h) => h.claim_id === c2.id);
-const before = Date.now();
 r = await T(async () => MK("handoffs.close", { id: h2.id, outcome: "complete", proof: { date: "2026-11-02", ref: "BATCH-1" } })); ok("Mark submits", r.ok, r);
 cl2 = await claim(c2); ok("claim back to Worked with a 15-day follow-up, Submitted", cl2.state === "completed" && cl2.handoff_status === "submitted" && cl2.follow_up_on, [cl2.state, cl2.handoff_status, cl2.follow_up_on]);
-const chk = (await MK("handoffs.list", { dept: "subcheck" })).rows.find((h) => h.claim_id === c2.id);
-ok("recheck created for Mark (no check person set)", chk && chk.dept === "subcheck" && chk.assigned_to === U("Mark Sub").id, chk);
-const hrs = chk ? (chk.available_at - before) / 3600000 : 0;
-ok("recheck opens 48 working hours later (2 to 4 calendar days)", hrs >= 47.9 && hrs <= 96.1, hrs.toFixed(1) + " h");
+ok("no Submission follow-up is made: nothing more for Mark on this claim", !(await rig.backend.env.DB.prepare("SELECT id FROM handoffs WHERE claim_id = ? AND (dept = 'subcheck' OR status IN ('pending','assigned','client'))").bind(c2.id).all()).results.length && !(await MK("handoffs.list", {})).rows.some((h) => h.claim_id === c2.id));
 
 S("Rejections responsibility");
 r = await T(async () => A("clients.saveResponsibility", { client_id: sun.id, dept: "rejection", mode: "person", lead: U("Rina Rej").id })); ok("set Rina as Rejections person", r.ok, r);
 ok("Rina's desk is Submission (with rejections)", (await RI("handoffs.count")).depts.includes("rejection"), await RI("handoffs.count"));
-// the recheck can be marked once it has opened (48 working hours after submitting): move its opening into the past
-await rig.backend.env.DB.prepare("UPDATE handoffs SET available_at = ? WHERE id = ?").bind(Date.now() - 60000, chk.id).run();
-r = await T(async () => MK("handoffs.close", { id: chk.id, outcome: "rejected", reason: "Clearinghouse rejection", note: "Rejected for invalid subscriber ID" })); ok("Mark marks the recheck Rejected", r.ok, r);
+// AR's own follow-up finds it rejected: Claim Rejected sends it to the Rejections person
+await A("alloc.reassign", { ids: [c2.id], user_id: U("Arun Agent").id });
+r = await T(async () => AR("queue.complete", { id: c2.id, saag: { status: "Claim Rejected", sub_status: "Missing/ Invalid Information", action: "Need to Resubmit", bucket: "Purview", effective: "Rejected" }, note: { source: "Portal", findings: "Rejected for invalid subscriber ID", action: "claim corrected" }, rework: true })); ok("Arun finds it rejected and saves Claim Rejected", r.ok, r);
 const rl = await RI("handoffs.list", {}); const rj = rl.rows.find((h) => h.claim_id === c2.id);
 ok("rejection lands with Rina", rj && rj.dept === "rejection", rl.rows.map((h) => h.dept));
 cl2 = await claim(c2); ok("AR sees In process · Rejections", cl2.state === "in_process" && cl2.handoff_status === "with_rejection", [cl2.state, cl2.handoff_status]);
@@ -99,7 +95,7 @@ const mixed = await RI("handoffs.list", { dept: "submission" }); ok("Rina's list
 ok("Mark still gets the non-rejection resubmission", (await MK("handoffs.list", {})).rows.some((h) => h.claim_id === c5.id));
 const rj2 = rl2.rows.find((h) => h.claim_id === c4.id);
 r = await T(async () => RI("handoffs.close", { id: rj2.id, outcome: "complete", proof: { date: "2026-11-02", ref: "BATCH-RJ1", code: "Subscriber / member ID invalid" } })); ok("Rina resubmits", r.ok, r);
-ok("recheck created for Rina after resubmitting", (await RI("handoffs.list", { dept: "subcheck" })).rows.some((h) => h.claim_id === c4.id));
+ok("and Rina gets no follow-up of it either", !(await RI("handoffs.list", {})).rows.some((h) => h.claim_id === c4.id));
 const d = await RI("handoffs.dashboard", { from_ms: 0, to_ms: Date.now() + 1e7 }); ok("submission dashboard counts rejections work", d.totals.received >= 2, d.totals);
 
 console.log("\n==== " + results.filter((x) => x.pass).length + " passed, " + results.filter((x) => !x.pass).length + " failed of " + results.length);

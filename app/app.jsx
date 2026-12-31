@@ -133,14 +133,34 @@ function FollowUpDue({ c }) {
 /* Purview's workflow for the actions that go to a desk (the server applies the same rule, ROUTED_EFFECTIVE in worker.js): sending a
    claim for posting closes it for AR, and Posting closes it when the payment is posted; sending it for submission does not close it. */
 const ROUTED_EFFECTIVE = (action) => /^Need to Post\/Posting Correction$/i.test(action || "") ? "AR Closed-Pending Posting"
-  : /^(Need to submit|Need to Resubmit)$/i.test(action || "") ? "Pending-Submission" : /^(Client to refile|Need to Submit Paper Claim)$/i.test(action || "") ? "Pending-Client Assistance" : "";
+  : /^(Need to submit|Need to Resubmit)$/i.test(action || "") ? "Pending-Submission" : /^(Client to refile|Need to submit by client|Need to post by client|Need to Submit Paper Claim)$/i.test(action || "") ? "Pending-Client Assistance" : "";
 /* Says where the claim goes before the biller saves (every place the SAAG is picked shares WorkForm: My day, the claim, editing an
    entry, the team lead's Review). desk: the Submission desk's name for this claim (Rejections first for a rejected claim). */
+/* By whom (owner, 31 Dec 2026, page 2.352.0: "need to submit but by whom? By Purview team or by client", "bucket is must, depending on bucket claim
+   will go", the same for payment posting). For these actions the bucket starts empty and decides: Purview = our desk; Client = the client does it, saved
+   as the "by client" action (bucket Client, no desk). The Action box shows one action; the "by client" ones are not listed. */
+const SUBMIT_ASK = /^(Need to submit|Need to Resubmit|Need to submit by client)$/i, SUBMIT_CLIENT = "Need to submit by client";
+const POST_ASK = /^(Need to Post\/Posting Correction|Need to post by client)$/i, POST_CLIENT = "Need to post by client", POST_OURS = "Need to Post/Posting Correction";
+const BY_CLIENT = /^Need to (submit|post) by client$/i, oursOf = (a) => (a === SUBMIT_CLIENT ? "Need to submit" : a === POST_CLIENT ? POST_OURS : a);
+/* before: the claim is already marked the client's, or submitted, in the client's Submission ledgers or Master Conso. */
+function ByWhom({ post, status, picked, before, poster }) {
+  // a denied, rejected or paid claim was submitted, of course: "already submitted" is news only for the others
+  const warn = !post && before && (before.g === "client" || !/denied|reject|paid/i.test(status || "")) ? before : null, client = warn && warn.g === "client";
+  return <div className="by-whom">
+    {warn && <div className="alert warn mt8" role="alert"><div><b>{client ? "Check first: this claim is marked as the client's to submit." : "Check first: this claim is already submitted."}</b>{" "}
+      {warn.from}{warn.day ? ", " + fmtDate(warn.day) : ""}: <b>{warn.label || (client ? "Client" : "Submitted")}</b>{warn.note ? <> · "{warn.note}"</> : null}{warn.by ? " · " + warn.by : ""}.{" "}
+      {client ? "If that is still right, pick the bucket Client." : "If the payer still has no claim, write in your note what you checked. If not, it needs a follow-up, not a new submission."}</div></div>}
+    {!picked && <div className="alert info mt8" role="note"><div><b>Pick the bucket: who {post ? "posts this payment" : "submits this claim"}?</b> The claim goes by the bucket.<br />
+      <b>Purview:</b> {post ? (poster ? "our team posts it. It goes to Payment posting." : "our team posts it. This client has no Posting person yet, so it closes here.") : "our team submits it. It goes to Submission."}<br /><b>Client:</b> {post ? "the client posts it. It does not go to Payment posting." : "the client submits it. It does not go to Submission."}</div></div>}
+  </div>;
+}
 function DeskNote({ action, desk, noEob, pms, resub }) {
   const r = pms ? "" : ROUTED_EFFECTIVE(action);
   if (pms) return <div className="alert desk-note post" role="note"><span className="dn-ic">✓</span><div><b>No payment posting for this client.</b> Close the account in the PMS, tick the box below and save. The claim closes here too: Payment-Cash In Bank · bucket Closed.</div></div>;
   if (r === "Pending-Submission") return <div className="alert desk-note sub" role="note"><span className="dn-ic">→</span><div><b>This claim goes to {resub ? resub : `the ${desk || "Submission"} desk`} when you save.</b> Pending-Submission · bucket Purview. Write clearly what to resubmit and why: the desk works from your note.</div></div>;
   if (r === "AR Closed-Pending Posting") return <div className="alert desk-note post" role="note"><span className="dn-ic">→</span><div><b>This claim goes to the Payment posting desk when you save.</b> {noEob ? "Without EOB: Posting posts from the remittance you typed above. Write what to post." : "Attach the EOB (a must) and write what to post. Without them it comes back to AR."} Bucket Purview until the payment is posted, then Closed.</div></div>;
+  if (action === POST_CLIENT) return <div className="alert warn desk-note" role="note"><span className="dn-ic">!</span><div><b>The client posts this payment. It does not go to Payment posting.</b> Bucket Client · Pending-Client Assistance. It stays with you; follow up with the client.</div></div>;
+  if (action === SUBMIT_CLIENT) return <div className="alert warn desk-note" role="note"><span className="dn-ic">!</span><div><b>The client submits this claim. It does not go to Submission.</b> Bucket Client · Pending-Client Assistance. It stays with you; follow up with the client.</div></div>;
   if (r === "Pending-Client Assistance") return <div className="alert warn desk-note" role="note"><span className="dn-ic">!</span><div><b>No desk: the client refiles or sends this claim.</b> Bucket Client · Pending-Client Assistance. It stays with you; follow up with the client.</div></div>;
   return null;
 }
@@ -150,7 +170,7 @@ const PRECHECKS = ["Eligibility active on DOS", "Claim status with payer", "Time
 /* SAAG choices that must carry the document (EOB, appeal or reconsideration). Keep in step with attachNeeded() in worker.js. */
 const ATTACH_RULE = {
   subs: /^(EOB Available|Claim Applied Towards Offset\(EOB Available\)|POTF available)$/i,
-  actions: /^(Need to Post\/Posting Correction|Need to Appeal|Need to Appeal Mail|Appeal Sent|Paper Appeal|PLSAPPEAL|Recon\/Appeal In Process)$/i,
+  actions: /^(Need to Post\/Posting Correction|Need to post by client|Need to Appeal|Need to Appeal Mail|Appeal Sent|Paper Appeal|PLSAPPEAL|Recon\/Appeal In Process)$/i,
 };
 /* Claim Paid: the biller says how the payment is known (owner, 15 Dec 2026). With EOB: the EOB must be attached (as before).
    Without EOB (the payer gives no EOB by call, portal or fax, and the client agreed to post from the line details): the biller
@@ -238,6 +258,7 @@ function composeNote(fields, saag, followUp) {
     ...(/^\d{4}-\d{2}-\d{2}$/.test(fields.denial_date || "") ? [`DENIAL DATE: ${mmdd(fields.denial_date)}`] : []),
     ...(limDays(fields.tfl) ? [`TFL: ${limDays(fields.tfl)} days`] : []), ...(limDays(fields.afl) ? [`AFL: ${limDays(fields.afl)} days`] : []),
     ...(fields.remit && fields.remit.mode ? [remitText(fields.remit)] : []), ...(fields.pms_closed ? ["PMS: account closed, payment received"] : []),
+    ...(fields.submit_by ? ["SUBMIT BY: " + fields.submit_by] : []), ...(fields.post_by ? ["POST BY: " + fields.post_by] : []),
     ...(saag ? [`SAAG: ${t(saag.status) || "-"} > ${t(saag.sub_status) || "-"} > ${t(saag.action) || "-"}`, `BUCKET: ${t(saag.bucket) || "-"}`, `EFFECTIVE: ${t(saag.effective) || "-"}`] : []),
   ];
   if (followUp) parts.push(`FOLLOW-UP: ${mmdd(followUp)}`);
@@ -867,7 +888,7 @@ function turn90Of(c, today) {
   return age >= 77 && age <= 90 ? { age, left: 91 - age } : null;
 }
 const Turn90Badge = ({ c }) => { const t = turn90Of(c); return t ? <span className={"badge " + (t.left <= 7 ? "red" : "amber")} style={{ marginLeft: 4 }} title={"Turns 90 in " + t.left + (t.left === 1 ? " day" : " days") + ": it moves up the list so it is worked first"}>90 in {t.left}d</span> : null; };
-/* The AR follow-up that comes back once Submission submits a claim (15 days later), before or after its recheck. */
+/* The AR follow-up that comes back once Submission submits a claim (15 days later). */
 const afterSubmission = (c) => !!c && c.state === "completed" && /^(submitted|submission_accepted)$/.test(c.handoff_status || "");
 function scoreClaim(c, today) {
   const age = c.age_days;
@@ -1756,7 +1777,7 @@ const ClassBadge = ({ cls }) => <span className={"badge " + (CLASS_TONE[cls] || 
 /* The shared posting / submission status: the same badge for the TL, the biller and the department. */
 const HANDOFF_META = { with_posting: ["purple", "In process · Payment Posting"], posted: ["green", "Payment posted"], posting_assist: ["red", "Posting needs assistance from AR"],
   posting_back: ["amber", "Posting needs assistance from AR"], posting_client: ["amber", "Posting needs assistance from client"],
-  with_submission: ["blue", "In process · Submission"], submitted: ["green", "Submitted · recheck to come"], submission_assist: ["red", "Submission needs assistance from AR"],
+  with_submission: ["blue", "In process · Submission"], submitted: ["green", "Submitted"], submission_assist: ["red", "Submission needs assistance from AR"],
   submission_back: ["amber", "Submission needs assistance from AR"], submission_client: ["amber", "Submission needs assistance from client"],
   submission_accepted: ["green", "Submission accepted · final check done"], submission_rejected: ["red", "Submission rejected"],
   with_rejection: ["red", "In process · Rejections"], rejection_assist: ["red", "Rejections needs assistance from AR"], rejection_back: ["amber", "Rejections needs assistance from AR"], rejection_client: ["amber", "Rejections needs assistance from client"] };
@@ -1776,7 +1797,7 @@ const deskFilterGroup = (d, name, tags, extra) => [
   ...tags.slice(1).map((k) => ({ id: k, label: HANDOFF_META[k][1] }))];
 const HANDOFF_FILTER = [{ id: "", label: "Any posting / submission" },
   ...deskFilterGroup("posting", "Payment posting", ["with_posting", "posted"], []),
-  ...deskFilterGroup("submission", "Submission", ["with_submission", "submitted", "submission_accepted", "submission_rejected"], [{ id: "desk:submission:recheck", label: "Submission: recheck due now (accepted or rejected?)" }]),
+  ...deskFilterGroup("submission", "Submission", ["with_submission", "submitted", "submission_accepted", "submission_rejected"], []),
   ...deskFilterGroup("rejection", "Rejections", ["with_rejection"], []),
   { id: "desk:any:open", label: "Any desk: on the desk (Open)" }, { id: "desk:any:late", label: "Any desk: past TAT" }, { id: "desk:any:held", label: "Any desk: on hold" },
   { id: "desk:any:client", label: "Any desk: waiting on client" }, { id: "assist:any", label: "Any desk: needs assistance from AR" }];
@@ -2540,7 +2561,7 @@ const HELP_TOPICS = [
   { id: "profile", t: "Fix a client that says Profile incomplete", k: "profile incomplete missing edit profile scope responsible person target client setup", who: "Team leads and up", f: "l dl",
     s: ["Open Manage, then Clients & locations.", "A client with gaps shows Profile incomplete and what is missing.", "Press Edit profile and fill the missing parts.",
       "Each part in the scope of work needs a responsible person. To stop a part, take it out of the scope."], to: [["clients"]], p: ["Edit profile"] },
-  { id: "responsible", t: "Set who does Posting, Submission or Rejections for a client", k: "responsible person posting submission rejections backup backup 2 two backups sme recheck desk owner set person accountable", who: "Team leads and up", f: "l dl",
+  { id: "responsible", t: "Set who does Posting, Submission or Rejections for a client", k: "responsible person posting submission rejections backup backup 2 two backups sme desk owner set person accountable", who: "Team leads and up", f: "l dl",
     s: ["Open Manage, then Clients & locations, and find the client.", "Press Edit profile, then open RACI › Accountable: pick the team lead for each desk, and up to two backups (an SME or anyone) if you want. Press Save RACI.",
       "RACI › Responsible has who does the work. AR's Submission and Payment posting claims go to them by themselves, the same number each when there are two or more.", "The person gets a line in the bell and an email. They can now see that client and its claims.", "Take someone off, and their open claims of that client move by themselves to the person you put there."], to: [["clients"]] },
   { id: "scopeauditor", t: "Pick the auditor for each scope of a client", k: "auditor audit quality scope select qa person posting submission rejection eligibility ar who checks the work", who: "Team leads and up", f: "l dl",
@@ -2573,7 +2594,7 @@ const HELP_TOPICS = [
   { id: "mydaycolors", t: "What the colours on My day mean", k: "colour color green yellow white rows my day list filter", who: "Billers", f: "b",
     s: ["Green: your entry closed the claim.", "Yellow: worked today with another status.", "White: not worked yet.", "Use the filters (claim #, patient, payer, status and more) to find a claim."], to: [["queue"]] },
   { id: "saag", t: "Fill the SAAG entry and the note", k: "saag status sub-status action note rca findings denial source ref pre call check bucket entry template", who: "Billers", f: "b",
-    s: ["Pick the SAAG Status, then Sub-status, then Action. Only valid choices are offered.", "The bucket fills in by itself. You can change it, except for the desk actions.",
+    s: ["Pick the SAAG Status, then Sub-status, then Action. Only valid choices are offered.", "The bucket fills in by itself. For Need to submit and Need to Post you pick it: Purview or Client.",
       "Fill the note boxes: DOS, CLM#, DENIAL, SOURCE and REF (a call needs its reference), PRE CALL CHECK and RCA / FINDINGS.",
       "Use Insert a template above the RCA box to add ready text.", "Check the note preview, then save."], to: [["queue"]] },
   { id: "skip", t: "Skip a claim", k: "skip later pass not now come back postpone", who: "Billers", f: "b",
@@ -2593,8 +2614,10 @@ const HELP_TOPICS = [
     s: ["Every follow-up is due 15 days after the date worked.", "If that day is a weekend or a holiday, it moves to the next working day.", "The work form shows the date and why.",
       "Pick another date only when the payer gave you one.", "On the due date the claim comes back to the pool."], to: [["queue"]] },
   { id: "senddesk", t: "Send a claim to Payment posting or Submission", k: "send posting submission resubmit paper claim need to post correction desk hand off handoff rejected", who: "Billers", f: "b",
-    s: ["Pick the SAAG action. The action decides where the claim goes.", "Need to Post or Posting Correction goes to Payment posting.",
-      "Need to submit (and the older Need to Resubmit) goes to Submission. Client to refile and Need to Submit Paper Claim are the client's (bucket Client): Purview does not refile or send paper claims for them. Sent to reprocess and Resubmission Completed by AR stay with you, with a 15-day follow-up.", "A Claim Rejected entry goes to the Rejections person first.",
+    s: ["Pick the SAAG action, then the Bucket. For Need to submit and Need to Post the bucket is a must: the claim goes by the bucket.",
+      "Need to submit (and the older Need to Resubmit). Bucket Purview: our team submits it, it goes to Submission. Bucket Client: the client submits it, it stays with you. A warning shows when the claim is already marked the client's, or submitted.",
+      "Need to Post/Posting Correction. Bucket Purview: our team posts it, it goes to Payment posting. Bucket Client: the client posts it, it stays with you.",
+      "Client to refile and Need to Submit Paper Claim are the client's (bucket Client): Purview does not refile or send paper claims for them. Sent to reprocess and Resubmission Completed by AR stay with you, with a 15-day follow-up.", "A Claim Rejected entry goes to the Rejections person first.",
       "While the desk has it, the claim is In process and leaves your list."], to: [["queue"]] },
   { id: "postingdesk", t: "Payment posting desk", k: "posting payment post desk complete completed era eob hand off handoff", who: "Payment posting people", f: "d dl",
     s: ["Open your desk tab (Payment posting, or Posting & submission).", "Open a claim from the Open list.", "Choose Completed (with proof), In process, Pending, Need assistance from AR, Need assistance from client or Other.",
@@ -2676,14 +2699,11 @@ const HELP_TOPICS = [
     s: ["Need assistance from AR: the claim goes back to the biller, first on their list, with your reason.", "The third return of the same claim goes to their team lead.",
       "Need assistance from client: it stays with you under Waiting on client. The TAT keeps running.", "When the client answers, press Client answered to put it back in the Open list.",
       "Pending and In process keep the claim open on your desk."], to: [["handoffs"]] },
-  { id: "submissiondesk", t: "Submission desk and the recheck", k: "submission submit resubmit recheck 48 hours accepted rejected rejections desk", who: "Submission people", f: "d dl",
+  { id: "submissiondesk", t: "Submission desk", k: "submission submit resubmit rejected rejections desk", who: "Submission people", f: "d dl",
     s: ["Open your desk tab (Submission, or Posting & submission).", "Submit the claim, then choose Completed.", "The claim goes back to the biller with a 15 day follow-up.",
-      "A recheck opens after the client's recheck time (48 working hours unless the client needs it sooner).", "The recheck is marked Accepted, or Rejected (it goes to Rejections, then Submission)."], to: [["handoffs"]] },
-  { id: "recheck", t: "Recheck a resubmitted claim", k: "recheck resubmitted accepted rejected again final check", who: "Billers", f: "b",
-    s: ["On My day, look under Resubmitted · recheck.", "It shows the time left. It opens after the client's recheck time.", "Check the payer has the claim, then mark Accepted or Rejected again.",
-      "Rejected again goes straight back to Rejections (or Submission) to fix."], to: [["queue"]] },
+      "If the payer rejects it, AR sends it back to you (Rejections first, then Submission)."], to: [["handoffs"]] },
   { id: "rejections", t: "Rejections", k: "rejection rejected claim rejected fix resubmit rejections person code", who: "Submission and Rejections people", f: "d dl b",
-    s: ["A Claim Rejected entry, or a rejected recheck, goes to the client's Rejections person first.", "With no Rejections person, it goes to Submission.",
+    s: ["A Claim Rejected entry from AR goes to the client's Rejections person first.", "With no Rejections person, it goes to Submission.",
       "It is at the top of their list. They fix and resubmit it within the client's TAT."], to: [["handoffs"]] },
   { id: "deskcsv", t: "Download CSV on the desks", k: "download csv export excel desk posting submission rejections production file", who: "Payment posting and Submission people", f: "d dl",
     s: ["Open your desk tab and set the client and the sent dates you want.", "Press Download CSV.", "You get the claims the list shows, in the same columns as the desk's production file in OneDrive.",
@@ -2960,7 +2980,7 @@ const HELP_SYN = [
 const HELP_ASKS_WORD = /\b(what|whats|what's|wat)\s+(is|are|does|do)\b|\bmeaning\b|\bmeans?\b|\bfull form\b|\bstands? for\b|\bdefin\w*\b|\bmatlab\b|\bkya (hai|hota|hoti)\b/;
 HELP_TOPICS.push(...HELP_FRESH, ...HELP_MORE, ...HELP_WORDS.map(helpWordTopic));
 // what shows with nothing typed, for each kind of user
-const HELP_POPULAR = { b: ["newbiller", "nextclaim", "saag", "skip", "escalate", "senddesk", "followup", "reviewbox", "history", "recheck", "mytasks"],
+const HELP_POPULAR = { b: ["newbiller", "nextclaim", "saag", "skip", "escalate", "senddesk", "followup", "reviewbox", "history", "mytasks"],
   l: ["newlead", "allocate", "upload", "addclient", "addlocation", "auto5pm", "urgent", "attention", "undo", "outtoday", "teamtasks"],
   d: ["newdesk", "postingdesk", "ledger", "balanceleft", "submissiondesk", "deskchoices", "deskcsv", "deskassign", "rejections", "history", "mytasks"],
   dl: ["newdesk", "postingdesk", "ledger", "balanceleft", "submissiondesk", "deskassign", "deskcsv", "pasttat", "teamtasks", "addlocation", "responsible"] };
@@ -3209,7 +3229,6 @@ const GUIDE = [
     ["senddesk", "Send a claim to Posting or Submission", "The action you pick sends it to the right desk"],
     ["escalate", "Ask your team lead about a claim", "Flag it, and the answer comes to your bell"],
     ["skip", "Skip a claim for now", "It goes to the back of your list"],
-    ["recheck", "Recheck a resubmitted claim", "Mark it accepted or rejected again"],
     ["ledgerar", "Close a claim that Posting posted", "Check every CPT is paid, then close it", { to: [["queue"]] }],
     ["mistake", "Fix a mistake in your entry", "Change what you saved on a claim"],
     ["mytasks", "Update a task from your team lead", "Say how many are done, with a comment"],
@@ -3219,7 +3238,7 @@ const GUIDE = [
   ["Posting and Submission desks", [
     ["postingdesk", "Post a payment", "Open the claim, enter the amounts, complete it"],
     ["balanceleft", "Money left after posting", "Pick the reason and who does the next step"],
-    ["submissiondesk", "Submit or resubmit a claim", "Complete it, then the recheck opens after 48 hours"],
+    ["submissiondesk", "Submit or resubmit a claim", "Complete it, and it goes back to AR for its follow-up"],
     ["rejections", "Work rejected claims", "They sit on top of the list, fix and resubmit"],
     ["deskchoices", "Ask AR or the client for help", "Send the claim back with your reason"],
     ["deskbulk", "Finish many claims at once", "Tick claims and give all of them one choice"],
@@ -3379,8 +3398,7 @@ function deskOf(me, ho) {
   if (me.role === "supervisor" || dd.desk) return dd.desk;   // a Payment posting / Submission person or team lead
   if (!ho || !ho.depts || !ho.depts.length) return null;
   const d = new Set(ho.depts);
-  // the recheck after submitting is often done by the AR biller who sent the claim: rechecks alone do not make a desk
-  // (the server treats someone with no department as AR, so they keep My day and see the recheck under Posting & submission)
+  // the old follow-ups after submitting were often an AR biller's: they alone do not make a desk
   if ([...d].every((x) => x === "subcheck")) return null;
   if (d.has("posting") && !d.has("submission") && !d.has("subcheck")) return "posting";
   if (!d.has("posting")) return "submission";
@@ -4167,7 +4185,7 @@ function DeskDashboard({ ctx, desk, go, box, client, startOpen }) {
         {desk !== "posting" && <div className="card"><div className="row between"><h3>Rejections by code</h3><span className="small muted">{fmtInt(d.rejections.total)} rejection{d.rejections.total === 1 ? "" : "s"} recorded, {rangeText(dr)}</span></div>
           {d.rejections.total ? <div className="grid g3 mt8">
             {[["by_code", "What was wrong"], ["by_client", "By client"], ["by_biller", "By biller who sent it"]].map(([k, l]) => <div key={k}><div className="hub-l b small mb">{l}</div><Bars rows={d.rejections[k]} labelOf={(r) => r.name} valueOf={(r) => r.n} fmt={fmtInt} /></div>)}
-          </div> : <Empty>No rejections recorded in these dates. They are counted when a recheck is marked Rejected, or a Rejections hand-off is resubmitted with its code.</Empty>}</div>}
+          </div> : <Empty>No rejections recorded in these dates. They are counted when a Rejections hand-off is resubmitted with its code.</Empty>}</div>}
   </>;
   const doneWord = desk === "posting" ? "Posted" : desk === "submission" ? "Submitted" : "Completed";
   if (box) return (
@@ -4193,7 +4211,7 @@ function DeskDashboard({ ctx, desk, go, box, client, startOpen }) {
       {d && <>
         <div className="grid g4">
           <Kpi label="Received" value={fmtInt(t.received || 0)} sub={"sent to " + label + ", " + rangeText(dr)} tone="accent" />
-          <Kpi label={desk === "posting" ? "Posted" : desk === "submission" ? "Submitted" : "Completed"} value={fmtInt(t.completed || 0)} sub={(desk === "posting" ? fmtMoney(t.amount || 0) + " balance posted" : fmtInt(t.rejected || 0) + " rejected on recheck") + " · " + fmtInt(t.back || 0) + " back to AR"} tone="good" />
+          <Kpi label={desk === "posting" ? "Posted" : desk === "submission" ? "Submitted" : "Completed"} value={fmtInt(t.completed || 0)} sub={(desk === "posting" ? fmtMoney(t.amount || 0) + " balance posted" : "to the payer") + " · " + fmtInt(t.back || 0) + " back to AR"} tone="good" />
           <Kpi label="Within TAT" value={pct(t.met || 0, t.tat_n || 0)} sub={"average " + hrs(t.avg_hours) + " (working hours) to complete"} tone={t.tat_n && t.met / t.tat_n < 0.9 ? "warn" : undefined} />
           <Kpi label="Open now" value={fmtInt(t.open_now || 0)} sub={fmtInt(t.overdue_now || 0) + " past TAT · " + fmtInt(t.assist || 0) + " needed assistance"} tone={t.overdue_now ? "bad" : undefined} />
         </div>
@@ -6587,9 +6605,9 @@ const SERVICE_UI_NAME = Object.fromEntries(SERVICES_UI.map(([k, l]) => [k, l]));
 const newTeamOf = (f, k) => (k === "ar" ? f.billers : (f.team || {})[k]) || [];
 const profileFrom = (c) => {
   const pick = (m, l, b) => (c && c[m] === "person" ? { lead: c[l] || "", backup: (b && c[b]) || "", backup2: (b && c[b + "2"]) || "" } : { lead: "", backup: "", backup2: "" });
-  return { scope: (c && c.scope_of_work) || [], targets: (c && c.targets) || {}, tat: { posting: (c && c.posting_tat_hours) || 24, submission: (c && c.submission_tat_hours) || 24, subcheck: (c && c.subcheck_hours) || 48 },
+  return { scope: (c && c.scope_of_work) || [], targets: (c && c.targets) || {}, tat: { posting: (c && c.posting_tat_hours) || 24, submission: (c && c.submission_tat_hours) || 24 },
     resp: { ar: pick("ar_mode", "ar_lead", "ar_backup"), posting: pick("posting_mode", "posting_lead", "posting_backup"), submission: pick("submission_mode", "submission_lead", "submission_backup"),
-      rejection: pick("rejection_mode", "rejection_lead", "rejection_backup"), ev: pick("ev_mode", "ev_lead", "ev_backup"), subcheck: { mode: (c && c.submission_check_mode) || "", lead: (c && c.submission_check_person) || "" } } };
+      rejection: pick("rejection_mode", "rejection_lead", "rejection_backup"), ev: pick("ev_mode", "ev_lead", "ev_backup") } };
 };
 function profileMissing(f, locCount) {
   const m = [];
@@ -7263,7 +7281,7 @@ function ClientsView({ ctx, reload, embedded, me, go, params }) {
   useEffect(() => { if (reload) reload(); }, []);
   const [hist, setHist] = useState(null);
   const [prof, setProf] = useState(null);
-  // a bell line about a client's profile (a rejected recheck with nobody set for Rejections or Submission) opens that profile
+  // a bell line about a client's profile opens that profile
   const profAsked = useRef(false);
   useEffect(() => {
     if (profAsked.current || ro || !params || params.focus !== "profile" || !params.client_id) return;
@@ -8611,14 +8629,14 @@ function AllocationLogicButton() {
 function deskLogic(kind) {
   const sub = kind === "submission", K = sub ? "submission" : "posting", D = sub ? "Submission" : "Payment posting";
   return [
-    { k: "ar", t: sub ? "AR claims" : "AR posting", tag: "By itself, every minute", sub: sub ? "Claims AR sent to Submission, with the Rejections and the rechecks." : "Claims AR sent with Need to Post or Posting Correction.", parts: [
+    { k: "ar", t: sub ? "AR claims" : "AR posting", tag: "By itself, every minute", sub: sub ? "Claims AR sent to Submission, with the Rejections." : "Claims AR sent with Need to Post or Posting Correction.", parts: [
       ["Who gets it", [
         <>The <b>Responsible</b> people of {D} on the client card.</>,
         <>Two or more: <b>the same number each</b>. The next claim goes to who was given the fewest today for that client. A tie goes to who has fewer open.</>,
         <><b>Only who is in today</b> gets claims. If nobody is in, all of them share.</>,
         <>No Responsible person on the card: the claim <b>waits for the team lead</b>.</>,
         ...(sub ? [<>A client card can name <b>one person for all resubmissions</b> (Workflow): then they get every one, in today or not.</>] : [<>A client that closes paid accounts in the PMS (Workflow on its card) sends nothing here.</>]),
-        ...(sub ? [<>Rejections go to the Rejections people. If none are set, to the Submission people.</>, <>A recheck goes to the follow-up person on the client card, or to the biller who sent the claim.</>] : []) ]],
+        ...(sub ? [<>Rejections go to the Rejections people. If none are set, to the Submission people.</>] : []) ]],
       ["Which one to work first", [
         ...(sub ? [<><b>Rejections</b> are on top.</>] : []),
         <>{sub ? "Then the" : "The"} claim whose <b>TAT ends first</b>, so past TAT is above the rest.</>,
@@ -10839,7 +10857,7 @@ function NoteForm({ c, files, onChanged }) {
 }
 /* The history tab on the right edge and the timeline panel it opens: newest first, grouped by day, each entry with its time. */
 const HIST_FILTERS = [["all", "Everything"], ["work", "Work"], ["note", "Notes"], ["handoff", "Posting & submission"], ["file", "Files"], ["assign", "Assignments"], ["upload", "Uploads"]];
-const HIST_GROUP = { work: "work", edited: "work", skip: "work", returned: "work", opened: "work", escalated: "work", answer: "note", note: "note", file: "file", assigned: "assign", unassigned: "assign", state: "assign", loaded: "upload", refreshed: "upload", review: "note", file_work: "work", handoff_check: "handoff", handoff_rejected: "handoff", handoff_sent: "handoff", handoff_routed: "handoff", handoff_assigned: "handoff", handoff_done: "handoff", handoff_assist: "handoff", handoff_none: "handoff", handoff_back: "handoff", handoff_client: "handoff", handoff_resume: "handoff", handoff_client_sent: "handoff", handoff_pending: "handoff", handoff_review: "handoff", handoff_inprocess: "handoff", handoff_other: "handoff", review_to_biller: "note", review_to_dept: "note", returned_to_biller: "note", follow_up_moved: "assign" };
+const HIST_GROUP = { work: "work", edited: "work", skip: "work", returned: "work", opened: "work", escalated: "work", answer: "note", note: "note", file: "file", assigned: "assign", unassigned: "assign", state: "assign", loaded: "upload", refreshed: "upload", review: "note", file_work: "work", handoff_rejected: "handoff", handoff_sent: "handoff", handoff_routed: "handoff", handoff_assigned: "handoff", handoff_done: "handoff", handoff_assist: "handoff", handoff_none: "handoff", handoff_back: "handoff", handoff_client: "handoff", handoff_resume: "handoff", handoff_client_sent: "handoff", handoff_pending: "handoff", handoff_review: "handoff", handoff_inprocess: "handoff", handoff_other: "handoff", review_to_biller: "note", review_to_dept: "note", returned_to_biller: "note", follow_up_moved: "assign" };
 const CHANGE_LABEL = { payer: "Payer", state: "State", bucket: "Bucket", follow_up: "Follow-up", status: "SAAG status", carrier: "Carrier", plan: "Plan" };
 const fmtTime = (ms) => new Date(Number(ms)).toLocaleTimeString(LOC, { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const dayKey = (ms) => istISOOf(ms);   // the IST day, as Today and Yesterday below
@@ -10909,7 +10927,6 @@ function HistEvent({ it, onEdit, onFile }) {
     case "handoff_assigned": dot = D("#EEE7FB", "👤"); title = (DEPT_NAME[it.data && it.data.dept] || "Hand-off") + " assigned to " + (it.text || "someone") + who; break;
     case "handoff_done": { const pr = (it.data && it.data.proof) || {}; const posting = it.data && it.data.dept === "posting";
       dot = D("#E3FBEF", "✓"); title = (posting ? "Payment posted" : it.data && it.data.dept === "subcheck" ? "Submission accepted by the payer" : it.data && it.data.dept === "rejection" ? "Corrected and resubmitted (Rejections)" : "Submitted") + who; body = <><div className="x">{pr.ref ? <>{posting ? "Check / EFT " : "Batch / claim ID "}<b>{pr.ref}</b></> : null}{pr.code ? (pr.ref ? " · " : "") + "Rejection: " + pr.code : ""}{pr.date ? (pr.ref || pr.code ? " · " : "") + (it.data && it.data.dept === "subcheck" ? "accepted " : "") + fmtDate(pr.date) : ""}{pr.amount != null ? " · " + fmtMoney(pr.amount, 2) : ""}{pr.mode ? " · " + pr.mode : ""}{it.data.note ? "\n" + it.data.note : ""}</div>{pr.files && pr.files.length ? <div className="m">📎 proof: {pr.files.join(", ")}</div> : null}<div className="m">{it.data.within_tat ? "within TAT" : "after the TAT"}{it.data.listed ? " · on the biller's list now (given by the team lead's review)" : ""}</div></>; break; }
-    case "handoff_check": dot = D("#E0F7F4", "⏱"); title = "Recheck set for " + (it.text || "someone") + who; body = it.data && it.data.available_at ? <div className="m">check from {fmtWhen(it.data.available_at)} · due {fmtWhen(it.data.due_at)}</div> : null; break;
     case "handoff_rejected": dot = D("#FDEAEA", "✗"); title = "Submission rejected" + who; body = <><div className="x"><b>{it.data && it.data.reason}</b>{it.data && it.data.note ? ": " + it.data.note : ""}</div><div className="m">{it.data && it.data.resent ? "sent to " + (it.data.to === "Rejections" ? "the Rejections person (first priority)" : "the Submission team") + " to correct and resubmit" + (it.data.kept ? "; the claim was already " + (it.data.kept === "excluded" ? "excluded" : "closed") + " and stays so" : "")
               : it.data && it.data.kept ? "nobody is set for Rejections or Submission, and the claim was already " + (it.data.kept === "excluded" ? "excluded" : "closed") + ": it stays so" : "back on the biller's list"}</div></>; break;
     case "handoff_back": dot = D("#FFF3D6", "↩"); title = (it.text || "The department") + " needs assistance from AR" + who; body = <><div className="x"><b>{it.data && it.data.reason}</b>{it.data && it.data.note ? ": " + it.data.note : ""}</div><div className="m">{it.data && it.data.kept ? "the claim was already " + (it.data.kept === "excluded" ? "excluded" : "closed") + ": it stays as it is" : it.data && it.data.to_lead ? "with the AR team lead (Needs attention › Sent back to AR)" + (it.data.added ? " · added to AR: it was not in the inventory" : "") + (it.data.reopened ? " · reopened: Payment Posting had closed it" : "") : "on the biller's list today"}{it.data && it.data.within_tat === false ? " · after the TAT" : ""}{it.data && it.data.returns ? " · returned " + it.data.returns + "×" : ""}{it.data && it.data.bounced ? " · escalated to the team lead" : ""}</div></>; break;
@@ -10996,7 +11013,7 @@ function ClaimHistory({ claimId, claim, me, version, audit }) {
 }
 /* ---------- payment posting & submission hand-offs ---------- */
 const DEPT_NAME = { ar: "AR follow-up", posting: "Payment Posting", submission: "Submission", subcheck: "Submission follow-up", rejection: "Rejections", ev: "Eligibility Verification" };
-const RESP_COLS_UI = { ar: ["ar_mode", "ar_lead", "ar_backup"], posting: ["posting_mode", "posting_lead", "posting_backup"], submission: ["submission_mode", "submission_lead", "submission_backup"], subcheck: ["submission_check_mode", "submission_check_person", null],
+const RESP_COLS_UI = { ar: ["ar_mode", "ar_lead", "ar_backup"], posting: ["posting_mode", "posting_lead", "posting_backup"], submission: ["submission_mode", "submission_lead", "submission_backup"],
   rejection: ["rejection_mode", "rejection_lead", "rejection_backup"] };
 const MODE_LABEL = { person: "A person from the roster", client: "Client does it", biller: "Biller does it", "": "Not set" };
 const handoffToast = (h) => (!h ? "" : h.mode === "person" ? ` Sent to ${h.label}${h.to ? " (" + h.to + ")" : ""}.` : h.mode === "client" ? ` ${h.label} is done by the client for this project.` : h.mode === "biller" ? ` You do the ${h.label.toLowerCase()} for this project.` : ` No ${h.label.toLowerCase()} responsibility is set for this client yet: tell your team lead.`);
@@ -11037,26 +11054,25 @@ function AccessRow({ c, ctx, me, onSaved, dir }) {
 }
 function ResponsibilityRow({ c, dept, ctx, onSaved, me, readOnly }) {
   const [mc, lc, bc] = RESP_COLS_UI[dept];
-  const check = dept === "subcheck";
   const mode = c[mc] || "", lead = c[lc] || "", backup = bc ? c[bc] || "" : "", backup2 = bc ? c[bc + "2"] || "" : "";
   const [open, setOpen] = useState(false);
   const [d, setD] = useState({ mode, lead, backup, backup2 });
   const [busy, setBusy] = useState(false);
-  const deptRe = dept === "posting" ? /posting/i : dept === "ar" ? /^(ar|accounts)/i : check ? /^$/ : /submission/i;   // Rejections are usually Submission people
+  const deptRe = dept === "posting" ? /posting/i : dept === "ar" ? /^(ar|accounts)/i : /submission/i;   // Rejections are usually Submission people
   const names = new Set((c.roster_names || []).map((n) => String(n).toLowerCase()));
   const onProject = (u) => (u.projects || []).some((p) => names.has(String(p.name).toLowerCase()));
   const suggested = ctx.users.filter((u) => u.active && deptRe.test(u.department || "") && u.role === "supervisor" && onProject(u));
   const people = [...ctx.users.filter((u) => u.active)].sort((a, b) => (deptRe.test(b.department || "") - deptRe.test(a.department || "")) || a.name.localeCompare(b.name));
   const opts = people.map((u) => ({ id: u.id, label: u.name + (me && u.id === me.id ? " (me)" : ""), sub: [u.designation, u.department, suggested.includes(u) ? "suggested" : ""].filter(Boolean).join(" · ") }));
   const nameOf = (id) => (ctx.users.find((u) => u.id === id) || {}).name || (c.resp_names && (id === lead ? c.resp_names[lc] : bc ? c.resp_names[id === backup2 ? bc + "2" : bc] : "")) || "someone";
-  const modeLabel = (m) => (check && m === "biller" ? "The biller who sent it" : check && m === "person" ? "A person (supervisor, biller or me)" : MODE_LABEL[m]);
-  // in the scope of work: someone must be responsible (the recheck after submitting may also be the biller who sent it)
-  const scope = c.scope_of_work || [], needed = check ? scope.includes("submission") : scope.includes(dept);
-  const modes = needed ? (check ? ["person", "biller"] : ["person"]) : ["person", "biller", "client", ""];
+  const modeLabel = (m) => MODE_LABEL[m];
+  // in the scope of work: someone must be responsible
+  const scope = c.scope_of_work || [], needed = scope.includes(dept);
+  const modes = needed ? ["person"] : ["person", "biller", "client", ""];
   const save = async () => { setBusy(true); try { await rpc("clients.saveResponsibility", { client_id: c.id, dept, ...d }); toast(DEPT_NAME[dept] + " responsibility saved."); setOpen(false); onSaved && onSaved(); } catch (e) { toast(e.message, "err"); } setBusy(false); };
   return (
     <div className="small mt8">
-      <b>{check ? "Submission follow-up (" + (c.subcheck_hours || 48) + " working hours after submitting)" : dept === "rejection" ? "Rejections (first priority)" : dept === "ar" ? "AR follow-up (accountable)" : DEPT_NAME[dept]}:</b> {mode === "person" ? <>{nameOf(lead)}{backup ? <span className="muted"> · backup {nameOf(backup)}{backup2 ? ", " + nameOf(backup2) : ""}</span> : null}</> : <span className={mode ? "" : "muted"}>{modeLabel(mode)}</span>}{" "}
+      <b>{dept === "rejection" ? "Rejections (first priority)" : dept === "ar" ? "AR follow-up (accountable)" : DEPT_NAME[dept]}:</b> {mode === "person" ? <>{nameOf(lead)}{backup ? <span className="muted"> · backup {nameOf(backup)}{backup2 ? ", " + nameOf(backup2) : ""}</span> : null}</> : <span className={mode ? "" : "muted"}>{modeLabel(mode)}</span>}{" "}
       {!readOnly && <button className="btn link sm" onClick={() => { setOpen(!open); setD({ mode: modes.includes(mode) ? mode : "person", lead: lead || (suggested[0] || {}).id || "", backup, backup2 }); }}>{open ? "cancel" : mode ? "change" : "set"}</button>}
       {!mode && suggested.length > 0 && !open && <span className="tiny muted"> · roster suggests {suggested.map((u) => u.name).join(", ")}</span>}
       {open && (
@@ -11067,14 +11083,14 @@ function ResponsibilityRow({ c, dept, ctx, onSaved, me, readOnly }) {
           {d.mode === "person" && bc && <Combo sm width={210} value={d.backup} onChange={(v) => setD({ ...d, backup: v, ...(v ? {} : { backup2: "" }) })} placeholder="Backup 1 (optional)…" options={opts.filter((o) => o.id !== d.lead)} />}
           {d.mode === "person" && bc && d.backup && <Combo sm width={210} value={d.backup2} onChange={(v) => setD({ ...d, backup2: v })} placeholder="Backup 2 (optional)…" options={opts.filter((o) => o.id !== d.lead && o.id !== d.backup)} />}
           <button className="btn sm primary" disabled={busy || (d.mode === "person" && !d.lead)} onClick={save}>Save</button>
-          <span className="tiny muted" style={{ flexBasis: "100%" }}>{check ? (d.mode === "person" || d.mode === "biller" ? (c.subcheck_hours || 48) + " working hours after a claim is submitted, a recheck lands in this person's queue: Accepted by payer (final check done), or Rejected (to the Rejections person first, else the Submission team). The biller keeps the 15-day follow-up." : "Not set: the recheck goes to whoever submitted the claim, " + (c.subcheck_hours || 48) + " working hours later. The biller keeps the 15-day follow-up.") : dept === "rejection" ? (d.mode === "person" ? "Rejected claims (a rejected recheck, or a biller's Claim Rejected entry that needs resubmitting) go to this person first, at the top of their list." : "Not set: rejected claims go to the Submission person.") : d.mode === "person" ? `Claims with a ${dept === "posting" ? "Need to Post / Posting Correction" : "resubmission or paper-claim"} action go to this person's Posting & submission queue (24 working hours).${dept === "posting" ? " The claim is closed for the biller." : ""}` : d.mode === "client" ? "Nothing is sent: the entry notes that the client does it." : d.mode === "biller" ? "Nothing is sent: the biller does it as part of their own work." : "Nothing is sent until this is set."}</span>
+          <span className="tiny muted" style={{ flexBasis: "100%" }}>{dept === "rejection" ? (d.mode === "person" ? "Rejected claims (a biller's Claim Rejected entry that needs resubmitting) go to this person first, at the top of their list." : "Not set: rejected claims go to the Submission person.") : d.mode === "person" ? `Claims with a ${dept === "posting" ? "Need to Post / Posting Correction" : "resubmission or paper-claim"} action go to this person's Posting & submission queue (24 working hours).${dept === "posting" ? " The claim is closed for the biller." : ""}` : d.mode === "client" ? "Nothing is sent: the entry notes that the client does it." : d.mode === "biller" ? "Nothing is sent: the biller does it as part of their own work." : "Nothing is sent until this is set."}</span>
         </div>
       )}
     </div>
   );
 }
 /* The shared status on a claim, and (for the department) the actions. */
-/* Every hand-off still open on the claim (it can sit at Posting and have a recheck open at once), or else the latest one. */
+/* Every hand-off still open on the claim (it can sit at two desks at once), or else the latest one. */
 function HandoffCard({ handoffs, role, onChanged, compact }) {
   if (!handoffs || !handoffs.length) return null;
   const open = handoffs.filter((h) => ["pending", "assigned", "client"].includes(h.status));
@@ -11083,7 +11099,7 @@ function HandoffCard({ handoffs, role, onChanged, compact }) {
 function HandoffCardOne({ h, role, onChanged, compact }) {
   const [act, setAct] = useState(null);
   const open = ["pending", "assigned", "client"].includes(h.status);
-  const canClose = open && (role === "lead" || role === "member") && !recheckLater(h);
+  const canClose = open && (role === "lead" || role === "member");
   return (
     <div className="card tight" style={{ borderLeft: "4px solid " + (h.status === "complete" ? "#12B886" : h.status === "assistance" || h.overdue ? "#A32D2D" : "#7C5CD6") }}>
       <div className="row between" style={{ gap: 8, flexWrap: "wrap" }}>
@@ -11104,8 +11120,7 @@ function HandoffCardOne({ h, role, onChanged, compact }) {
 }
 // Need assistance from AR: what the department needs from the biller / AR.
 const AR_REASONS_UI = { posting: ["No EOB / ERA attached", "Wrong EOB or wrong information from AR", "Amount mismatch", "Patient / account not found", "Payer not set up", "Duplicate payment", "Not ready to post", "Wrong department", "Other"],
-  submission: ["Missing claim data", "Wrong information from AR", "No payer ID / address", "Authorization missing", "Duplicate claim", "Not ready to submit", "Wrong department", "Other"],
-  subcheck: ["Payer has no record yet", "Cannot reach the payer / portal", "Other"] };
+  submission: ["Missing claim data", "Wrong information from AR", "No payer ID / address", "Authorization missing", "Duplicate claim", "Not ready to submit", "Wrong department", "Other"] };
 AR_REASONS_UI.rejection = AR_REASONS_UI.submission;
 const CLIENT_REASONS_UI = { posting: ["Need EOB / ERA from the client", "Need payment / deposit details", "Need patient or account details", "Other"],
   submission: ["Need corrected demographics / insurance", "Need signature or documents", "Need authorization / referral", "Need coding clarification", "Other"] };
@@ -11140,17 +11155,12 @@ function ProofFiles({ files, setFiles, why }) {
 const PROOF_WHY = {
   posting: "a screenshot of the posted payment (or the EOB / ERA page) lets posting QA audit it and lets the biller see the payment without asking you.",
   submission: "the clearinghouse acceptance / batch report or portal screenshot shows the claim really went out, so the biller's 15-day follow-up starts from proof.",
-  subcheck: "the payer portal screenshot or acknowledgement shows the payer has the claim, in case it is later denied for timely filing.",
 };
-/* The 24-hour clock on a hand-off: time left, past the TAT, paused while waiting on the client, or (the follow-up check)
-   when the recheck opens, the client's recheck time after submitting (48 working hours unless set lower). */
+/* The 24-hour clock on a hand-off: time left, past the TAT, or paused while waiting on the client. */
 const durText = (ms) => { const a = Math.abs(ms); return a >= 86400000 ? Math.floor(a / 86400000) + "d " + Math.floor((a % 86400000) / 3600000) + "h" : Math.floor(a / 3600000) + "h " + Math.floor((a % 3600000) / 60000) + "m"; };
-/* A recheck after a submission that has not opened yet (the client's recheck time): nothing can be marked on it before then. */
-const recheckLater = (h) => h.dept === "subcheck" && !!h.available_at && Date.now() < h.available_at;
 function TatTag({ h }) {
   const now = Date.now();
-  if (h.dept === "subcheck" && h.available_at && now < h.available_at) return <div><span className="badge gray">Recheck from {fmtWhen(h.available_at)}</span><div className="tiny muted">the client's recheck time after submitting (48 working hours unless set lower)</div></div>;
-  const start = h.dept === "subcheck" && h.available_at ? h.available_at : h.created_at;
+  const start = h.created_at;
   const wh = h.left_wh != null, left = wh ? h.left_wh * 3600000 : h.due_at - now;
   const used = wh && h.used_pct != null ? h.used_pct : Math.max(0, Math.min(100, (100 * (now - start)) / Math.max(1, h.due_at - start)));
   const whText = (x) => (x < 1 ? Math.max(1, Math.round(x * 60)) + " min" : (Math.round(x * 10) / 10) + " working h");
@@ -11159,7 +11169,7 @@ function TatTag({ h }) {
     <div>
       {h.chase ? <div><span className="badge red" style={{ marginBottom: 4 }}>Chase the client</span></div> : h.status === "client" ? <div><span className="badge amber" style={{ marginBottom: 4 }}>Waiting on client</span></div> : null}
       {h.due_soon && <div><span className="badge amber" style={{ marginBottom: 4 }}>⚠ under 4 hours left</span></div>}
-      <span className={"badge " + tone}>{left < 0 ? "Past the TAT by " + (wh ? whText(-h.left_wh) : durText(left)) : (h.dept === "subcheck" ? "Recheck now · " : "TAT · ") + (wh ? whText(h.left_wh) : durText(left)) + " left"}</span>
+      <span className={"badge " + tone}>{left < 0 ? "Past the TAT by " + (wh ? whText(-h.left_wh) : durText(left)) : "TAT · " + (wh ? whText(h.left_wh) : durText(left)) + " left"}</span>
       <div className="tatline"><i style={{ width: (left < 0 ? 100 : used) + "%", background: "var(--" + (tone === "teal" ? "teal" : tone === "amber" ? "amber" : "red") + ")" }} /></div>
       <div className="tiny muted">{h.status === "client" ? "asked the client " + fmtWhen(h.paused_at) : "sent " + fmtWhen(h.created_at)} · due {fmtWhen(h.due_at)}</div>
     </div>
@@ -11168,16 +11178,15 @@ function TatTag({ h }) {
 /* What the department can do with a claim it was sent: Complete up front, the other choices under More. Every choice opens a box for a comment. */
 /* The choices on one hand-off: the main button and the rest under More (the bulk bar offers the same ones, handoffChoices). */
 function handoffChoices(h, canClose) {
-  const main = !canClose ? null : h.status === "client" ? ["resume", "▶ Client answered", "primary"] : h.dept === "subcheck" ? ["complete", "✓ Completed · accepted", "primary"] : ["complete", "✓ Completed", "primary"];
+  const main = !canClose ? null : h.status === "client" ? ["resume", "▶ Client answered", "primary"] : ["complete", "✓ Completed", "primary"];
   const rest = !canClose ? [] : h.status === "client" ? [["complete", "✓ Completed"], ["inprocess", "In process"], ["pending", "Pending (add a comment)"], ["back", "Need assistance from AR"], ["other", "Other (with a reason)"]]
-    : h.dept === "subcheck" ? [["rejected", "✗ Rejected"], ["inprocess", "In process"], ["pending", "Pending (add a comment)"], ["back", "Need assistance from AR"], ["other", "Other (with a reason)"]]
     : [["inprocess", "In process"], ["pending", "Pending (add a comment)"], ["back", "Need assistance from AR"], ["client", "Need assistance from client"],
       // EV checks the eligibility and sends it back (owner, 18 Dec 2026, 2.189.0); not again while EV still has it
       ...(h.desk_state === "ev" ? [] : [["ev", "Need assistance from EV"]]), ["other", "Other (with a reason)"]];
   return { main, rest };
 }
 // the order and names of the choices on the bulk bar (owner, 16 Dec 2026: the same choices as each claim's buttons)
-const BULK_CHOICES = [["complete", "✓ Completed"], ["resume", "▶ Client answered"], ["rejected", "✗ Rejected"], ["inprocess", "In process"], ["pending", "Pending"], ["back", "Need assistance from AR"], ["client", "Need assistance from client"], ["ev", "Need assistance from EV"], ["other", "Other"]];
+const BULK_CHOICES = [["complete", "✓ Completed"], ["resume", "▶ Client answered"], ["inprocess", "In process"], ["pending", "Pending"], ["back", "Need assistance from AR"], ["client", "Need assistance from client"], ["ev", "Need assistance from EV"], ["other", "Other"]];
 function HandoffActions({ h, canClose, onOpen, onAct }) {
   const [more, setMore] = useState(false);
   useEffect(() => { if (!more) return; const close = () => setMore(false); window.addEventListener("click", close); return () => window.removeEventListener("click", close); }, [more]);
@@ -11319,8 +11328,8 @@ function HandoffCloseModal({ act, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const [files, setFiles] = useState([]);
-  const posting = h.dept === "posting", check = h.dept === "subcheck";
-  const ownC = useOwnCols(h.client_id, { posting: "posting_prod", submission: "submission_prod", subcheck: "submission_prod", rejection: "rejection" }[h.dept], outcome === "complete" && !(many && many.some((x) => x.client_id !== h.client_id)));
+  const posting = h.dept === "posting";
+  const ownC = useOwnCols(h.client_id, { posting: "posting_prod", submission: "submission_prod", rejection: "rejection" }[h.dept], outcome === "complete" && !(many && many.some((x) => x.client_id !== h.client_id)));
   // Payment posting from a Without EOB entry: the amounts, the check / EFT number, date and type come from the lines the AR biller
   // typed (the entry that sent the claim here); the poster checks and changes them as needed (owner, 15 Dec 2026)
   const arq = useRpc("claims.get", { id: h.claim_id }, [h.claim_id], posting && outcome === "complete" && !many);
@@ -11348,8 +11357,8 @@ function HandoffCloseModal({ act, onClose, onDone }) {
   const few = (n) => note.trim().length < n && "write a comment of a few words", pc = postingCheck(p), pr = posting && outcome === "complete" ? postRuleUI(h, p) : { ok: true }, low1 = (s) => (s ? s[0].toLowerCase() + s.slice(1).replace(/\.$/, "") : "check what happens with the balance left");
   const needs = ok ? [] : (outcome === "complete" ? [!p.date && "pick the date", posting && !p.ref.trim() && "type the check / EFT number", h.dept === "rejection" && !p.code && "pick the rejection code",
       posting && pc.missing && "type the allowed and paid amounts", posting && calcOff && few(5), posting && calcOff && h.can_assign && p.sup_ok !== true && "tick that you checked the amounts", posting && (pc.ok || (calcOff && h.can_assign)) && !pr.ok && low1(pr.why)]
-    : [outcome === "other" ? reason.trim().length < 3 && "write the reason" : !["pending", "ev"].includes(outcome) && !reason && (outcome === "rejected" ? "pick the rejection code" : "pick a reason"), few(8)]).filter(Boolean);
-  const done = { complete: check ? "Completed: accepted by the payer, final check done." : posting ? (postRuleUI(h, p).kind === "zero" || p.post_action === "none" ? "Completed: payment posted." : "Payment posted. The balance left went to the client's AR team lead.") : "Completed: submitted, back to the biller with a 15-day follow-up; recheck in " + (h.recheck_hours || 48) + " working hours.", rejected: "Rejected: sent to the Rejections person (or the Submission team) to correct and resubmit.",
+    : [outcome === "other" ? reason.trim().length < 3 && "write the reason" : !["pending", "ev"].includes(outcome) && !reason && "pick a reason", few(8)]).filter(Boolean);
+  const done = { complete: posting ? (postRuleUI(h, p).kind === "zero" || p.post_action === "none" ? "Completed: payment posted." : "Payment posted. The balance left went to the client's AR team lead.") : "Completed: submitted, back to the biller with a 15-day follow-up.",
     assistance: "Sent to AR for assistance.", back: "Sent to AR for assistance: on the biller's list today with your comment.", client: "Sent to the team lead to ask the client.", resume: "Back in your open list, same due time.", pending: "Pending: comment saved.", ev: "Sent to EV: it waits With EV on your list and comes back with EV's note.", inprocess: "In process: saved.", other: "Other: saved with your reason." };
   const goMany = async () => {
     setBusy(true); setErr(null);
@@ -11376,16 +11385,11 @@ function HandoffCloseModal({ act, onClose, onDone }) {
       // seen: where the hand-off stood on this screen, so a choice made after someone else moved it is refused (409) and the list reloads
       const r = await rpc("handoffs.close", { id: h.id, outcome, proof: { ...p, files: names, ...(posting ? { seen_balance: h.balance } : {}) }, reason, note, seen: h.status }); typing.end();
       // listed: a team lead's review gave the claim to a biller while it was here, so it is on their list now (no 15-day wait)
-      // where a rejected recheck went: the Rejections person, the Submission team, the biller's list, or nowhere (the claim was closed)
-      const went = r && r.went && { rejection: "Rejected: sent to the Rejections person to correct and resubmit.", submission: "Rejected: sent to the Submission team to correct and resubmit.",
-        biller: "Rejected: nobody is set for Rejections or Submission on this client, so it is back on the biller's list.",
-        kept: "Rejected: nobody is set for Rejections or Submission on this client, and the claim was already closed, so it stays closed. The rejection is in its history.",
-        pool: "Rejected: nobody is set for Rejections or Submission on this client, and its biller no longer works the client, so it went to the pool. The team lead is told." }[r.went];
       // pool: the biller it would go back to no longer works the client, so it went to the pool and the team lead is told (QA3-02)
       const pooled = r && r.pool && { complete: "Completed: submitted; its biller no longer works this client, so it is on nobody's list until its follow-up is due. The team lead is told.",
         back: "Sent back to AR: its biller no longer works this client, so it went to the pool, first in the next allocation. The team lead is told." }[outcome];
       if (r && r.review) { toast(`The amounts do not add up: sent to ${r.to} for supervisor review.`); onDone(); setBusy(false); return; }
-      toast((went ? went : pooled ? pooled : r && r.listed ? "Completed: submitted, on the biller's list now (the team lead's review gave it to them); recheck in " + (h.recheck_hours || 48) + " working hours." : done[outcome]) + (names.length ? " Proof attached to the claim." : "")); onDone();
+      toast((pooled ? pooled : r && r.listed ? "Completed: submitted, on the biller's list now (the team lead's review gave it to them)." : done[outcome]) + (names.length ? " Proof attached to the claim." : "")); onDone();
     } catch (e) { if (e.status === 409) { toast(e.message, "err"); onDone(); } else setErr(e.message); }
     setBusy(false);
   };
@@ -11417,22 +11421,6 @@ function HandoffCloseModal({ act, onClose, onDone }) {
       </Modal>
     );
   }
-  if (check && outcome !== "assistance") return (
-    <Modal title={(outcome === "complete" ? "Accepted by payer · " : "Rejected · ") + "Submission follow-up" + (many ? " · " + plural(many.length, "claim") : "")} sub={bulkSub} onClose={shut} narrow
-      footer={<>{!busy && <SaveNeeds left={needs} />}<TypingSafe on={typing.safe} /><button className="btn" onClick={shut} disabled={busy}>Cancel</button><button className={"btn " + (outcome === "complete" ? "primary" : "danger")} disabled={busy || !ok} onClick={go}>{busy ? busyText : outcome === "complete" ? "Mark accepted" : "Mark rejected again"}</button></>}>
-      <div className="stack">
-        {back && <TypingBack onAgain={again} more={outcome === "complete" ? "Files are not kept: pick them again." : ""} />}
-        {outcome === "complete" ? <div className="grid g2">
-          <Field label="Accepted on"><input className="input" type="date" value={p.date} max={todayISO()} onChange={(e) => setP({ ...p, date: e.target.value })} /></Field>
-          <Field label="Payer claim # / reference (optional)"><input className="input mono" value={p.ref} onChange={(e) => setP({ ...p, ref: e.target.value })} autoFocus /></Field>
-        </div> : <Field label="Rejection code (what was wrong)"><Combo value={reason} onChange={setReason} placeholder="Pick the code…" options={REJECT_REASONS_UI.map((x) => ({ id: x, label: x }))} /></Field>}
-        <Field label={outcome === "complete" ? "Note (optional)" : "What was rejected"}><textarea className="textarea" style={{ minHeight: 60 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={outcome === "complete" ? "" : "Rejection message, what must be corrected before resubmitting."} /><TextLimit v={note} max={2000} /><DeskTplPick dept={h.dept} clientId={h.client_id} onPick={(t) => setNote((n) => (n ? n.replace(/\s+$/, "") + " " : "") + t)} /></Field>
-        {outcome === "complete" && <ProofFiles files={files} setFiles={setFiles} why={PROOF_WHY.subcheck} />}
-        <div className="tiny muted">{outcome === "complete" ? "The claim shows Submission accepted; the biller still follows up on payment after 15 days." : "The claim goes to the Rejections person on the client's profile (Submission when there is none) to correct and resubmit within the client's TAT, and the client's team lead is told in the bell to email the client."}</div>
-        <ErrorBox error={err} />
-      </div>
-    </Modal>
-  );
   return (
     <Modal title={"Completed · " + DEPT_NAME[h.dept] + (many ? " · " + plural(many.length, "claim") : "")} sub={bulkSub} onClose={shut} narrow={!posting && h.dept !== "submission"}
       footer={<>{!busy && <SaveNeeds left={needs} />}<TypingSafe on={typing.safe} /><button className="btn" onClick={shut} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !ok} onClick={go}>{busy ? busyText : calcOff && !h.can_assign ? "Send to supervisor review" : "Mark completed"}</button></>}>
@@ -11457,7 +11445,7 @@ function HandoffCloseModal({ act, onClose, onDone }) {
           <OwnCols add={ownC} val={p.x} onChange={(x) => setP({ ...p, x })} hint="Optional. Left empty, the client's own file fills it when it has the column." />
           <Field label={calcOff ? (h.can_assign ? "Comment (needed: why the amounts are right)" : "Comment for the supervisor (needed)") : "Comment (optional)"}><textarea className="textarea" style={{ minHeight: 60 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={calcOff ? "e.g. Payer paid under the contract rate, CO-45 on the EOB." : "Anything AR or QA should know about this one."} /><TextLimit v={note} max={2000} /><DeskTplPick dept={h.dept} clientId={h.client_id} onPick={(t) => setNote((n) => (n ? n.replace(/\s+$/, "") + " " : "") + t)} /></Field>
           <ProofFiles files={files} setFiles={setFiles} why={PROOF_WHY[h.dept] || PROOF_WHY.submission} />
-          <div className="tiny muted">{posting && calcOff && !h.can_assign ? "The claim does not close: it goes to the posting supervisor with your amounts and comment. They post it, or send it on." : posting ? "The claim shows Payment posted and closes for AR; posting QA audits it later." : "The claim goes back to the biller with a 15-day follow-up, and a recheck (accepted or rejected?) opens " + (h.recheck_hours || 48) + " working hours from now (the client's recheck time)."}</div>
+          <div className="tiny muted">{posting && calcOff && !h.can_assign ? "The claim does not close: it goes to the posting supervisor with your amounts and comment. They post it, or send it on." : posting ? "The claim shows Payment posted and closes for AR; posting QA audits it later." : "The claim goes back to the biller with a 15-day follow-up."}</div>
         </>
         <ErrorBox error={err} />
       </div>
@@ -13046,7 +13034,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   const desk = deskOf(me, handoffs);
   const hd = (handoffs && handoffs.depts) || [];
   const [subLed, setSubLed] = useState(false);
-  const mine = desk === "submission" && (hd.includes("subcheck") || hd.includes("rejection")) ? ["submission", ...hd.filter((x) => x === "subcheck" || x === "rejection")] : null;
+  const mine = desk === "submission" && hd.includes("rejection") ? ["submission", "rejection"] : null;
   const [dept, setDept] = useState((params && ["posting", "submission", "rejection"].includes(params.dept) && params.dept) || (desk === "posting" ? "posting" : desk === "submission" && !mine ? "submission" : ""));
   const [view, setView] = useState("openall");
   // a card picked on top (Past TAT, On hold) narrows the list; claims waiting on the client can be left out
@@ -13056,7 +13044,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   // which client, and when the claim was sent to the desk (the same day the AR biller worked it)
   const [clientId, setClientId] = useState((params && params.client_id) || "");
   const [dr, setDr] = useState(() => ({ ...newRange("all"), key: "all" }));
-  const [dow, setDow] = useState({ k: "", a: "", b: "" });   // DOW: the day the desk worked it (posted, submitted, rechecked)
+  const [dow, setDow] = useState({ k: "", a: "", b: "" });   // DOW: the day the desk worked it (posted, submitted)
   const span = rangeSpan(dr);
   // the desk's own filters (owner, 16 Dec 2026): payer, provider, patient, claim #, location, AR status, sent by, assigned to, SAAG
   // action, balance; the server filters (counts, pages and the CSV follow them). Patient and claim # wait for typing to stop.
@@ -13114,7 +13102,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   const [sel, setSel] = useState(() => new Set());
   const selKey = useRef(fkey);
   if (selKey.current !== fkey) { selKey.current = fkey; if (sel.size) setSel(new Set()); }
-  const canTick = (h) => ["pending", "assigned", "client"].includes(h.status) && ((h.can_close && !recheckLater(h)) || (h.can_assign && h.status !== "client"));
+  const canTick = (h) => ["pending", "assigned", "client"].includes(h.status) && ((h.can_close) || (h.can_assign && h.status !== "client"));
   const tickable = shown.filter(canTick);
   const chosen = tickable.filter((h) => sel.has(h.id));
   const toggle = (id) => setSel((s0) => { const s1 = new Set(s0); if (s1.has(id)) s1.delete(id); else s1.add(id); return s1; });
@@ -13126,9 +13114,9 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   // what every ticked claim allows (a choice shows when each one has it); Completed / Rejected need one department at a time, and
   // Payment posting is completed claim by claim (its amounts are each claim's own)
   const bulkDepts = [...new Set(chosen.map((h) => h.dept))];
-  const bulkOk = (o) => chosen.length > 0 && chosen.every((h) => { const c = handoffChoices(h, h.can_close && !recheckLater(h)); return (c.main && c.main[0] === o) || c.rest.some((x) => x[0] === o); });
+  const bulkOk = (o) => chosen.length > 0 && chosen.every((h) => { const c = handoffChoices(h, h.can_close); return (c.main && c.main[0] === o) || c.rest.some((x) => x[0] === o); });
   const bulkWhyOff = (o) => !bulkOk(o) ? "Not every ticked claim has this choice" : (o === "complete" || o === "rejected") && bulkDepts.length > 1 ? "Tick claims of one department (" + bulkDepts.map((d) => DEPT_NAME[d]).join(", ") + ") to do this together" : o === "complete" && bulkDepts[0] === "posting" ? "Payment posting is completed claim by claim: each one has its own amounts" : "";
-  const bulkLabel = (o, l) => (o === "complete" && bulkDepts.length === 1 && bulkDepts[0] === "subcheck" ? "✓ Completed · accepted" : l);
+  const bulkLabel = (o, l) => l;
   const bulkAssignable = chosen.filter((h) => h.can_assign && h.status !== "client");
   const bulkTeam = bulkAssignable.length ? bulkAssignable.map((h) => [...team(h), ...ctx.users.filter((u) => u.id === me.id)]).reduce((a, b) => a.filter((u) => b.some((x) => x.id === u.id))) : [];
   const assignMany = async (uid) => {
@@ -13139,7 +13127,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
   };
   // Download CSV: the hand-offs this list shows (its tab or card, client and dates, every page), in the layout the desk's rows are
   // saved in OneDrive; a list holding more than one desk's work (Submission with Rejections) has a button for each layout
-  const csvScopes = dept === "posting" ? ["posting"] : dept === "subcheck" ? ["submission"] : dept === "rejection" ? ["rejection"]
+  const csvScopes = dept === "posting" ? ["posting"] : dept === "rejection" ? ["rejection"]
     : dept === "submission" ? (desk === "submission" && !hd.includes("rejection") ? ["submission"] : ["submission", "rejection"])
     : desk === "posting" ? ["posting"] : desk === "submission" ? (hd.includes("rejection") ? ["submission", "rejection"] : ["submission"]) : ["posting", "submission", "rejection"];
   const downloadDesk = async (scope) => {
@@ -13212,8 +13200,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
         <Field label="Balance from"><input className="input sm" type="number" step="0.01" style={{ width: 100 }} value={fltTyped.bal_min} onChange={(e) => setFltTyped({ ...fltTyped, bal_min: e.target.value })} placeholder="$" /></Field>
         <Field label="to"><input className="input sm" type="number" step="0.01" style={{ width: 100 }} value={fltTyped.bal_max} onChange={(e) => setFltTyped({ ...fltTyped, bal_max: e.target.value })} placeholder="$" /></Field>
       </div>}
-      {(st.recheck_now_n > 0 || st.due_soon_n > 0 || st.chase_n > 0) && <div className="row" style={{ gap: 8 }}>
-        {st.recheck_now_n > 0 && <div className="alert info row between" style={{ flex: 1 }}><span><b>{st.recheck_now_n} recheck{st.recheck_now_n === 1 ? "" : "s"} due now:</b> was the submission accepted or rejected?</span><button className="btn sm" onClick={() => { setDept("subcheck"); setView("openall"); }}>Show rechecks</button></div>}
+      {(st.due_soon_n > 0 || st.chase_n > 0) && <div className="row" style={{ gap: 8 }}>
         {st.due_soon_n > 0 && <div className="alert warn" style={{ flex: 1 }}><b>{st.due_soon_n} under 4 hours left</b> on the TAT: they are at the top of Open.</div>}
         {st.chase_n > 0 && <div className="alert warn row between" style={{ flex: 1 }}><span><b>{st.chase_n} to chase:</b> the client has not answered in 3 working days.</span><button className="btn sm" onClick={() => setView("client")}>Show</button></div>}
       </div>}
@@ -13251,7 +13238,7 @@ function HandoffsView({ ctx, me, refreshHandoffs, handoffs, params }) {
                 : h.assigned_name || (isOpen ? <span className="muted">with {h.lead_name}</span> : h.done_by_name)}
                 {!isOpen && h.status === "complete" && <div className="tiny muted">{[h.proof.ref, h.proof.date ? fmtDate(h.proof.date) : ""].filter(Boolean).join(" · ")}{h.proof.files && h.proof.files.length ? " · 📎 proof" : ""}</div>}
                 {!isOpen && (h.status === "assistance" || h.status === "rejected") && <div className="tiny" style={{ color: "var(--red-ink)" }}>{h.reason}</div>}</td>
-              <td className="r">{!h.kept && <HandoffActions h={h} canClose={isOpen && h.can_close && !recheckLater(h)} onOpen={() => setOpen(h.claim_id)} onAct={(outcome) => setAct({ h, outcome })} />}{isOpen && typedDesk(typedOn, h.id) && <NotFinished />}</td>
+              <td className="r">{!h.kept && <HandoffActions h={h} canClose={isOpen && h.can_close} onOpen={() => setOpen(h.claim_id)} onAct={(outcome) => setAct({ h, outcome })} />}{isOpen && typedDesk(typedOn, h.id) && <NotFinished />}</td>
             </tr>); })}
             {q.data && !rows.length && <tr><td colSpan={11}><Empty>{fltOn.length ? "No claim matches these filters." : view === "openall" ? "Nothing waiting. Claims arrive here when a biller saves a posting or submission action on a client that has a person set for it (Clients & locations)." : "Nothing here."}</Empty></td></tr>}</tbody></table></div>
         {q.data && q.data.total > q.data.page_size && <div className="row between mt8" style={{ flexWrap: "wrap", gap: 8 }}><span className="tiny muted">Rows {fmtInt((q.data.page - 1) * q.data.page_size + 1)} to {fmtInt((q.data.page - 1) * q.data.page_size + all0.length)} of {fmtInt(q.data.total)}, {DESK_PAGE} a page in the desk's order; a heading sorts this page. The counts above count every one.</span>
@@ -13638,7 +13625,15 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
   const pickStatus = (v) => { setSaag({ status: v, sub_status: "", action: "", effective: "", bucket: "" }); if (v !== REMIT_PAID) setNote((n) => (n.remit ? { ...n, remit: null } : n)); };
   const pickSub = (v) => { setSaag((s) => ({ ...s, sub_status: v, action: "", effective: "", bucket: "" })); if (REMIT_EOB_SUBS.test(v)) setNote((n) => (n.remit && n.remit.mode === "no_eob" ? { ...n, remit: { ...n.remit, mode: "eob" } } : n)); setNote((n) => ({ ...n, denial: (!n.denial || SAAG.subStatuses.includes(n.denial)) ? v : n.denial })); };
   const bucketOf = (eff) => (eff === "AR Closed-Pending Posting" && !claim.desk_posting ? "Closed" : EFFECTIVE_BUCKET[eff]);
-  const pickAction = (v) => { const a = acts.find((x) => x.action === v); const eff = effOf(v, a && a.effective); setNote((n) => (n.pms_closed ? { ...n, pms_closed: false } : n)); setSaag((s) => ({ ...s, action: v, effective: eff, bucket: bucketOf(eff) || s.bucket || "" })); };
+  // Need to submit / Need to Post: the bucket is a must and says who does it (Purview or Client); it is never filled in by itself
+  const isAsk = (a) => SUBMIT_ASK.test(a || "") || (POST_ASK.test(a || "") && !pmsWay), ask = isAsk(saag.action), askPost = ask && POST_ASK.test(saag.action);
+  const by = !ask || !saag.bucket ? "" : BY_CLIENT.test(saag.action) ? "Client" : "Purview team";
+  const bucketFor = (a, eff, old) => (isAsk(a) && !BY_CLIENT.test(a) ? "" : bucketOf(eff) || old || "");
+  const pickBucket = (v) => setSaag((s) => { if (!isAsk(s.action)) return { ...s, bucket: v }; if (!v) return { ...s, bucket: "" };
+    const a = v === "Client" ? (POST_ASK.test(s.action) ? POST_CLIENT : SUBMIT_CLIENT) : oursOf(s.action), eff = effOf(a, ""); return { ...s, action: a, effective: eff, bucket: bucketOf(eff) }; });
+  const pickAction = (v) => { const a = acts.find((x) => x.action === v); const eff = effOf(v, a && a.effective); setNote((n) => (n.pms_closed ? { ...n, pms_closed: false } : n)); setSaag((s) => ({ ...s, action: v, effective: eff, bucket: bucketFor(v, eff, s.bucket) })); };
+  // what is saved with the note: who submits or posts it, read off the bucket
+  const noteOut = { ...note, submit_by: askPost ? "" : by, post_by: askPost ? by : "" };
   const togglePre = (p) => setNote((n) => ({ ...n, precheck: n.precheck.includes(p) ? n.precheck.filter((x) => x !== p) : [...n.precheck, p] }));
   // what the team picked most for this payer, and the team's note templates
   const sug = useRpc("saag.suggest", { client_id: claim.client_id, payer: claim.payer }, [claim.id], !!claim.client_id);
@@ -13648,13 +13643,13 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
   const pickSug = (x) => {
     const a = saagActions(x.status, x.sub_status).find((y) => y.action === x.action);
     const eff = effOf(x.action, a && a.effective);
-    setSaag({ status: x.status, sub_status: x.sub_status, action: x.action, effective: eff, bucket: bucketOf(eff) || x.bucket || "" });
+    setSaag({ status: x.status, sub_status: x.sub_status, action: x.action, effective: eff, bucket: bucketFor(x.action, eff, x.bucket) });
     setNote((n) => ({ ...n, remit: x.status === REMIT_PAID ? n.remit || null : null, denial: (!n.denial || SAAG.subStatuses.includes(n.denial)) ? x.sub_status : n.denial }));
   };
   const insertTpl = (id) => { const tt = ((tpl.data && tpl.data.rows) || []).find((x) => x.id === id); if (tt) setNote((n) => ({ ...n, findings: (n.findings ? n.findings.replace(/\s+$/, "") + " " : "") + tt.text })); };
   const missing = [];
   if (!saag.status || !saag.sub_status || !saag.action) missing.push("SAAG status, sub-status and action");
-  if (!saag.bucket) missing.push("bucket");
+  if (!saag.bucket) missing.push(ask ? `the bucket: Purview or Client (who ${askPost ? "posts" : "submits"} it)` : "bucket");
   if (!findingsOk(note.findings)) missing.push("RCA / findings");
   if (String(note.findings || "").length > FINDINGS_MAX) missing.push(`RCA / findings shorter than ${fmtInt(FINDINGS_MAX)} characters`);
   if (note.source === "Call" && !String(note.ref || "").trim()) missing.push("call REF");
@@ -13672,8 +13667,8 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
   const noteMissing = missing.filter((m) => m === "RCA / findings" || m === "call REF");
   // only "Add as note" offered (a claim not on a biller's list): ask only for what a note needs
   const onlyNote = !!buttons && buttons.length > 0 && buttons.every((b) => b.noSaag), shownMissing = onlyNote ? noteMissing : missing;
-  const preview = composeNote({ ...note, dos: mmdd(note.dos) || note.dos, ...(pms ? { remit: null } : { pms_closed: false }) }, saag, fu);
-  const submit = async (key) => { setBusy(key); setErr(null); try { await onSave({ saag, note, follow_up_on: fu, escalate }, key); } catch (e) { setErr(e.message); } setBusy(null); };
+  const preview = composeNote({ ...noteOut, dos: mmdd(note.dos) || note.dos, ...(pms ? { remit: null } : { pms_closed: false }) }, saag, fu);
+  const submit = async (key) => { setBusy(key); setErr(null); try { await onSave({ saag, note: noteOut, follow_up_on: fu, escalate }, key); } catch (e) { setErr(e.message); } setBusy(null); };
   const sel = (v, on, list, ph, dis) => <Combo value={v} onChange={on} disabled={dis} placeholder={ph} options={[{ id: "", label: ph }, ...list.map((x) => ({ id: x, label: x }))]} />;
   const setN = (k) => (v) => setNote((n) => ({ ...n, [k]: v }));
   return (
@@ -13685,11 +13680,14 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
         <div className="grid g4">
           <Field label="Status">{sel(saag.status, pickStatus, SAAG.statuses, "Pick a status…")}</Field>
           <Field label="Sub-status">{sel(saag.sub_status, pickSub, subs, saag.status ? "Pick a sub-status…" : "Pick a status first", !saag.status)}</Field>
-          <Field label="Action">{sel(saag.action, pickAction, acts.map((a) => a.action), saag.sub_status ? "Pick an action…" : "Pick a sub-status first", !saag.sub_status)}</Field>
-          <Field label="Bucket" hint={ROUTED_EFFECTIVE(saag.action) ? "Workflow: " + saag.effective : saag.effective ? "Effective matrix: " + saag.effective : "set from the action; change it if needed"}><Combo value={saag.bucket} disabled={!!ROUTED_EFFECTIVE(saag.action)} onChange={(v) => setSaag((s) => ({ ...s, bucket: v }))} placeholder="Pick…" options={BUCKETS4.map((b) => ({ id: b, label: b }))} /></Field>
+          <Field label="Action">{sel(oursOf(saag.action), pickAction, acts.map((a) => a.action).filter((a) => !BY_CLIENT.test(a)), saag.sub_status ? "Pick an action…" : "Pick a sub-status first", !saag.sub_status)}</Field>
+          <Field label={ask ? "Bucket *" : "Bucket"} hint={ask && !saag.bucket ? "a must: the claim goes by the bucket" : ROUTED_EFFECTIVE(saag.action) ? "Workflow: " + saag.effective : saag.effective ? "Effective matrix: " + saag.effective : "set from the action; change it if needed"}>
+            {ask ? <Combo value={!by ? "" : by === "Client" ? "Client" : "Purview"} onChange={pickBucket} placeholder="Purview or Client?" options={["Purview", "Client"].map((b) => ({ id: b, label: b }))} />
+              : <Combo value={saag.bucket} disabled={!!ROUTED_EFFECTIVE(saag.action)} onChange={pickBucket} placeholder="Pick…" options={BUCKETS4.map((b) => ({ id: b, label: b }))} />}</Field>
         </div>
         {paid && <RemitBox claim={claim} remit={remit} setRemit={(v) => setNote((n) => ({ ...n, remit: v }))} eobOnly={REMIT_EOB_SUBS.test(saag.sub_status || "")} />}
-        <DeskNote action={saag.action} desk={subDesk} noEob={!!(remit && remit.mode === "no_eob")} pms={pms} resub={subDesk ? claim.resub_to : ""} />
+        {ask && <ByWhom post={askPost} status={saag.status} picked={!!by} before={claim.submitted_before} poster={!!claim.desk_posting} />}
+        {(!ask || by) && <DeskNote action={saag.action} desk={subDesk} noEob={!!(remit && remit.mode === "no_eob")} pms={pms} resub={subDesk ? claim.resub_to : ""} />}
         {pms && <label className="check mt8"><input type="checkbox" checked={!!note.pms_closed} onChange={(e) => setN("pms_closed")(e.target.checked)} /> <b>I closed this account in the PMS</b> <Star /></label>}
         <ClaimTips claim={claim} saag={saag} onUseDate={closed ? undefined : (d) => setFollowUp(d)} />
       </div>
@@ -13709,8 +13707,8 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
         <div className="gt row" style={{ gap: 8 }}><span className="stepn">3</span>Follow-up</div>
         <div className="row" style={{ gap: 18, alignItems: "flex-end", flexWrap: "wrap" }}>
           {!closed && !toDesk && <Field label="Follow-up due" hint={autoFollow ? <>{pastFu ? <span className="amber-ink">{fmtDate(followUp)} is in the past, so the usual date is used. </span> : null}Due {fmtDate(autoFollow)}: <b>date worked + 15 days</b>{autoFollow !== addDaysISO(today, FOLLOW_UP_DAYS) ? ` (moved off ${movedOffWhy(addDaysISO(today, FOLLOW_UP_DAYS), autoFollow)})` : ""}. Change it only if the payer gave a date.</> : "set once you pick the action"}><input className="input" type="date" style={{ width: 190 }} value={fu} min={today} onChange={(e) => setFollowUp(e.target.value)} /></Field>}
-          {saag.effective === "AR Closed-Pending Posting" ? <div className="alert info"><b>AR closed, posting pending.</b> {claim.desk_posting ? "It goes to Posting and leaves your list; Posting closes it when the payment is posted (then only QA is left)." : "This client's profile has no active Posting person yet: the claim closes for AR, ask your team lead to set one so the payment gets posted."}</div>
-            : saag.effective === "Pending-Submission" ? <div className="alert info"><b>Pending submission, not closed.</b> {subDesk ? `It goes to ${claim.resub_to || subDesk}; once it is submitted it comes back to AR for its follow-up (15 days), with the recheck ${claim.recheck_hours || 48} working hours after submitting and any rejection.` : "This client's profile has no active Submission person yet: it stays on your list with a follow-up in 15 days."}</div>
+          {ask && !by ? null : saag.effective === "AR Closed-Pending Posting" ? <div className="alert info"><b>AR closed, posting pending.</b> {claim.desk_posting ? "It goes to Posting and leaves your list; Posting closes it when the payment is posted (then only QA is left)." : "This client's profile has no active Posting person yet: the claim closes for AR, ask your team lead to set one so the payment gets posted."}</div>
+            : saag.effective === "Pending-Submission" ? <div className="alert info"><b>Pending submission, not closed.</b> {subDesk ? `It goes to ${claim.resub_to || subDesk}; once it is submitted it comes back to AR for its follow-up (15 days).` : "This client's profile has no active Submission person yet: it stays on your list with a follow-up in 15 days."}</div>
             : closed && saag.status && <div className="alert info">{pms ? <b>Payment received, account closed in the PMS. </b> : null}This entry closes the claim: it leaves the desk and the follow-up list.</div>}
           {!compact && <label className="check" style={{ paddingBottom: 8 }}><input type="checkbox" checked={escalate} onChange={(e) => setEscalate(e.target.checked)} /> Flag for my team lead (escalate)</label>}
           <span style={{ flex: 1 }} />{extraActions}
@@ -14404,7 +14402,7 @@ function RaciEditModal({ row, people, vp, onClose, onSaved }) {
 }
 const MISSED_KINDS = { ar: ["AR", "Allocated before today and still not worked by the biller."],
   posting: ["Posting", "Past the TAT: still open, or finished late in the last 30 days."],
-  submission: ["Submission", "Past the TAT (submission, recheck and rejections): still open, or finished late in the last 30 days."] };
+  submission: ["Submission", "Past the TAT (submission and rejections): still open, or finished late in the last 30 days."] };
 function MissedModal({ row, kind, onClose }) {
   const q = useRpc("raci.missed", { client_id: row.client_id, kind }, [row.client_id, kind]);
   const rows = (q.data && q.data.rows) || [];
@@ -15099,7 +15097,7 @@ function InvStrip({ stages, mini }) {
 function PendingCard({ p, clientId, go }) {
   const tatTxt = (h) => (h ? h + " working hours" : "each client's own");
   const desk = (k, title, color) => { const b = p.desks[k]; return { k, title, color, n: b.n, bal: b.bal, rows: [["Within TAT", b.ok, b.ok ? "g" : ""], ["Due in the next " + p.due_soon_hours + " hours", b.soon, b.soon ? "a" : ""], ...(b.hold ? [["On hold, reason given", b.hold, "a", "held"]] : []), ["Past TAT", b.late, b.late ? "r" : "g", "late"]],
-    extra: k === "submission" && b.rechecks ? "includes " + plural(b.rechecks, "recheck") : "", tat: tatTxt(k === "posting" ? p.tat.posting : p.tat.submission),
+    extra: "", tat: tatTxt(k === "posting" ? p.tat.posting : p.tat.submission),
     badge: b.late ? ["red", b.late + " past TAT"] : b.soon ? ["amber", b.soon + " due soon"] : b.n ? ["green", "all within TAT"] : ["gray", "nothing pending"],
     open: (pick) => go("handoffs", { client_id: clientId || undefined, dept: k, ...(pick ? { pick } : {}) }) }; };
   const a = p.attn;
@@ -17390,7 +17388,7 @@ function EvSheetCard({ sheets, month }) {
    one this person may open is used), and `mine` (green) or `end` (grey). A link: from, to, words on it, "over" / "two". */
 const WF_NAME = { ar: "AR", posting: "Payment posting", submission: "Submission", rejection: "Rejections", ev: "Eligibility Verification" };
 const WF_W = 206, WF_H = 90, WF_GY = 20;   // the tallest chart (AR, four rows) fits a laptop screen without scrolling
-const wfSay = (mine) => mine.map((m) => WF_NAME[m.key] + (m.as === "check" ? " (recheck)" : "")).join(", ");
+const wfSay = (mine) => mine.map((m) => WF_NAME[m.key]).join(", ");
 // who does a step: one or two names, else how many
 const wfWorkers = (c, k, one, many) => { const l = (c.people[k] && c.people[k].workers) || []; return l.length && l.length < 3 ? l.join(", ") : l.length ? l.length + " " + many : one; };
 function wfCharts(c) {
@@ -17417,7 +17415,7 @@ function wfCharts(c) {
       n("due", 4, 0, "Follow-up date comes", "The claim is ready to give out again", "Brahmastra", [P.give])];
     const links = [["inv", "give"], ["give", "work"], ["work", "aud"], ["work", "pay"], ["pay", "due"], ["due", "give", "given out again", "over"]];
     let r = 1;
-    if (sub) { nodes.push(n("sub", 3, r, "Submission", "Sends or resends the claim", subber, [P.sub, P.claims]), n("suba", 4, r, "Back with the biller", `Rechecked in ${c.tat.recheck} working hours, follow-up in 15 days`, biller, [P.claims])); links.push(["work", "sub"], ["sub", "suba"]); r++; }
+    if (sub) { nodes.push(n("sub", 3, r, "Submission", "Sends or resends the claim", subber, [P.sub, P.claims]), n("suba", 4, r, "Back with the biller", "Follow-up in 15 days", biller, [P.claims])); links.push(["work", "sub"], ["sub", "suba"]); r++; }
     if (post) { nodes.push(n("post", 3, r, "Payment posting", "Posts the payment", poster, [P.post, P.claims]), n("cl", 4, r, "Claim closed", "Paid in full. A balance left comes to Needs attention", "", [P.claims], END)); links.push(["work", "post"], ["post", "cl"]); r++; }
     else { nodes.push(n("cl", 3, r, "Paid: claim closed", c.pay_close === "pms" ? "Account closed in the PMS. No payment posting" : "Payment posting is not in our scope here", c.pay_close === "pms" ? biller : "", [P.claims], END)); links.push(["work", "cl"]); r++; }
     nodes.push(n("att", 3, r, "Needs attention", desks ? "Biller asks for help, or a desk sends it back" : "Biller asks for help", sup("ar"), [P.att], S("ar")),
@@ -17427,18 +17425,17 @@ function wfCharts(c) {
     out.push({ key: "ar", title: WF_NAME.ar, nodes, links });
   }
   if (as.submission || as.rejection) {
-    const led = c.ledger.submission || c.ledger.fax, checker = c.checker || biller, k = sub ? "submission" : "rejection", page = sub ? P.sub : P.rej, title = [sub && WF_NAME.submission, has("rejection") && WF_NAME.rejection].filter(Boolean).join(" & ");
+    const led = c.ledger.submission || c.ledger.fax, k = sub ? "submission" : "rejection", page = sub ? P.sub : P.rej, title = [sub && WF_NAME.submission, has("rejection") && WF_NAME.rejection].filter(Boolean).join(" & ");
     const nodes = [n("ar", 0, 0, sub ? "AR claim" : "Claim is rejected", sub ? "AR sends it to submit or resubmit" : "AR sends it to Rejections", biller, [P.claims]),
       n("do", 1, 1, sub ? "Claim is worked" : "Rejection is fixed", c.tat.submission + " working hours to finish", sub ? subber : rejecter, [page]),
       n("done", 2, 0, sub ? "Submitted" : "Sent again", led ? "Date, type and mode are filled in" : "Marked Completed, with proof", sub ? subber : rejecter, [page]),
-      n("re", 3, 0, "Recheck", `${sub ? "AR claim: did" : "Did"} the payer accept it? Within ${c.tat.recheck} working hours`, as.submission === "check" ? "You" : checker, [page], { mine: as.submission === "check" }),
-      n("ok", 4, 0, "Accepted", "Back to AR, follow-up in 15 days", biller, [P.claims], END),
-      n("rej", 3, 1, "Rejected", "The rejection is fixed, then sent again", has("rejection") ? (mine("rejection") ? sup("rejection") : rejecter) : subber, [has("rejection") ? P.rej : page], S("rejection")),
+      n("ok", 3, 0, "Back to AR", "Follow-up in 15 days", biller, [P.claims]),
+      n("rej", 3, 1, "Rejected by the payer", "AR sends it back. It is fixed, then sent again", has("rejection") ? (mine("rejection") ? sup("rejection") : rejecter) : subber, [has("rejection") ? P.rej : page], S("rejection")),
       n("you", 1, 2, led ? "Late, or has a problem" : "Claim is late", led ? "Supervisor fixes it, gives it to someone or closes it" : "Supervisor gives it to someone else or puts it on hold", sup(k), [page], S(k)),
       n("help", 2, 2, "Help needed", `From AR${ev ? ", EV" : ""} or the client. The answer comes back`, ev ? "AR, EV or client" : "AR or client", [page])];
-    const links = [["ar", "do"], ["do", "done"], ["do", "help"], ["do", "you", "", "two"], ["done", "re"], ["re", "ok"], ["re", "rej"], ["rej", "do", "send again"]];
+    const links = [["ar", "do"], ["do", "done"], ["do", "help"], ["do", "you", "", "two"], ["done", "ok"], ["ok", "rej"], ["rej", "do", "send again"]];
     // 2.308.0 (owner, 29 Dec 2026: "only AR submission is available, not the fresh submission"): fresh claims are on every client's chart, ledger or
-    // not. They are not AR's: they come from the client, the supervisor gives them out, and once submitted they are added to AR. No recheck.
+    // not. They are not AR's: they come from the client, the supervisor gives them out, and once submitted they are added to AR.
     if (sub) {
       if (c.ledger.fax || c.ledger.two) { nodes.push(n("new", 0, 2, "Fresh claim: fax comes in", c.ledger.two ? "Typed on the Fresh Claim Submission sheet" : "Typed in the Fax entry ledger", "Data entry", [page])); links.push(["new", "do"]); }
       else { nodes.push(n("new", 0, 2, "Fresh claims come in", subLedClient(c) ? "The client's inventory is uploaded" : "New claims from the client, in the Submission ledger", subLedClient(c) ? sup(k) : subber, [page], subLedClient(c) ? S(k) : {}),
@@ -17523,9 +17520,8 @@ function wfStdClient(id, name, p, users, way) {
   const nm = (x) => ((users || []).find((u) => u.id === x) || {}).name || "";
   const scope = (p.scope || []).filter((k) => WF_NAME[k]);
   const people = Object.fromEntries(scope.map((k) => { const r = p.resp[k] || {}; return [k, { lead: nm(r.lead), backups: [r.backup, r.backup2].map(nm).filter(Boolean), workers: [] }]; }));
-  const sc = p.resp.subcheck || {};
-  return { id: id || "new", name: name || "New client", pay_close: (way && way.pay_close) || "", resub: (way && way.resub_name) || "", scope, mine: scope.map((key) => ({ key, as: "std" })), people, checker: sc.mode === "person" ? nm(sc.lead) : "",
-    tat: { posting: Number(p.tat.posting) || 24, submission: Number(p.tat.submission) || 24, recheck: Number(p.tat.subcheck) || 48 }, ledger: {}, pms: false };
+  return { id: id || "new", name: name || "New client", pay_close: (way && way.pay_close) || "", resub: (way && way.resub_name) || "", scope, mine: scope.map((key) => ({ key, as: "std" })), people,
+    tat: { posting: Number(p.tat.posting) || 24, submission: Number(p.tat.submission) || 24 }, ledger: {}, pms: false };
 }
 function WfStandardModal({ c, onClose }) {
   const charts = c.scope.length ? wfCharts(c) : [], [tab, setTab] = useState(""), ch = charts.find((x) => x.key === tab) || charts[0];
@@ -20188,7 +20184,7 @@ function SlaScorecard({ ctx, me, go, clientId, setClientId, openInputs }) {
           {(open.history || []).length > 1 && (() => { const hs = open.history, vals = hs.map((h) => Number(h.value)).filter((v) => isFinite(v)), mx = Math.max(...vals, 0) || 1; return (
             <div><div className="sc-lbl">Last {hs.length} {cur && cur.kind === "week" ? "weeks" : "months"}</div><div className="sc-hist">{hs.map((h, k) => <div key={k} title={h.label + ": " + (h.shown || "–")}><span className="tiny">{h.shown || "–"}</span><i style={{ height: isFinite(Number(h.value)) ? 6 + (Number(h.value) / mx) * 46 : 3, background: h.status ? KPI_COL[h.status] : "#C9D1D9", opacity: k === hs.length - 1 ? 1 : 0.55 }} /><span className={"tiny " + (k === hs.length - 1 ? "b" : "muted")}>{/^week of /i.test(String(h.label)) ? String(h.label).replace(/^week of /i, "").split(" ").slice(0, 2).join(" ") : String(h.label).slice(0, 3)}</span></div>)}</div></div>); })()}
           {(() => { const t = tatFor(open.name); if (!t || !t.due) return null; const miss = ((x && x.tat && x.tat.missed) || []).filter((m) => (/posting/i.test(open.name) ? m.dept === "posting" : m.dept === "submission"));
-            return <div><div className="sc-lbl">Worked out by Brahmastra · {cur ? cur.label : ""}</div><div className="cell small"><b>{t.pct}%</b> of the hand-offs due in the period were closed within the client's TAT ({t.tat} working hours, Monday to Friday): {t.met} of {t.due}{t.open ? ", " + t.open + " still open and not yet due" : ""}.{/submission/i.test(open.name || "") ? " Every time a claim is sent to Submission counts (a first submission or a resubmission) and Rejections too; the recheck after submitting does not." : ""}
+            return <div><div className="sc-lbl">Worked out by Brahmastra · {cur ? cur.label : ""}</div><div className="cell small"><b>{t.pct}%</b> of the hand-offs due in the period were closed within the client's TAT ({t.tat} working hours, Monday to Friday): {t.met} of {t.due}{t.open ? ", " + t.open + " still open and not yet due" : ""}.{/submission/i.test(open.name || "") ? " Every time a claim is sent to Submission counts (a first submission or a resubmission) and Rejections too." : ""}
               {miss.length ? <div style={{ marginTop: 6 }}>{plural(miss.length, "hand-off")} past the TAT (closed late or still open){miss.length > 8 ? ", first 8" : ""}: {miss.slice(0, 8).map((m) => (m.claim_no || "–") + (m.closed ? "" : " (still open)")).join(", ")}.</div> : null}
               <div className="tiny muted" style={{ marginTop: 6 }}>The month's TAT report goes to the client's SLA &amp; KPI folder in OneDrive after the month closes.</div></div></div>; })()}
           <div><div className="sc-lbl">Formula</div><div className="cell small">{open.formula || "–"}</div></div>
@@ -20279,36 +20275,6 @@ function ReportsView({ ctx, from, to, bar }) {
 /* ====================================================================
    PART 4 — the team member's queue, work form, history, and the app
    ==================================================================== */
-/* My day: claims this biller worked that were resubmitted (by Submission or Rejections) and wait on the recheck: accepted by
-   the payer, or rejected again? The biller can mark it, with the TAT left; rejected again goes back to the department. */
-function MyRechecks({ ctx, me }) {
-  const q = useRpc("handoffs.myRechecks", {}, []);
-  const [act, setAct] = useState(null);
-  const [open, setOpen] = useState(null);
-  const rows = q.data ? q.data.rows : [];
-  if (!rows.length) return null;
-  const left = (ms) => { const h = Math.round(Math.abs(ms) / 3600000); return h >= 24 ? Math.round(h / 24) + "d" : h + "h"; };
-  return (
-    <div className="card tight">
-      <div className="row between" style={{ padding: "12px 14px 0" }}>
-        <div><h3 style={{ margin: 0 }}>Resubmitted · recheck <span className="badge teal" style={{ marginLeft: 6 }}>{rows.length}</span></h3>
-          <div className="sub">Claims you worked that were resubmitted. Check the payer: mark <b>Accepted</b>, or <b>Rejected again</b> (it goes straight back to the department to fix and resubmit).</div></div>
-        {rows.some((r) => r.overdue) && <span className="badge red">{rows.filter((r) => r.overdue).length} past the TAT</span>}
-      </div>
-      <div className="table-wrap" style={{ marginTop: 8 }}><table className="t"><thead><tr><th>TAT</th><th>Claim #</th><th>Patient</th><th>Client</th><th>Payer</th><th className="r">Balance</th><th>Resubmitted</th><th></th></tr></thead>
-        <tbody>{rows.map((r) => (
-          <tr key={r.id} className={r.overdue ? "tat-missed" : ""}>
-            <td style={{ whiteSpace: "nowrap" }}>{!r.open ? <span className="badge gray" title="Opens after the client's recheck time: 48 working hours after submitting unless the client needs it sooner">opens {fmtWhen(r.available_at)}</span>
-              : r.overdue ? <span className="badge red">{r.left_wh != null ? Math.round(-r.left_wh) + " working h" : left(r.left_ms)} past TAT</span> : <span className={"badge " + (r.due_soon ? "amber" : "teal")}>{r.left_wh != null ? (r.left_wh < 1 ? Math.max(1, Math.round(r.left_wh * 60)) + " min" : Math.round(r.left_wh) + " working h") : left(r.left_ms)} left</span>}<div className="tiny muted">due {fmtWhen(r.due_at)}</div></td>
-            <td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{r.account_no}</div></td><td className="small">{r.client_name}</td><td className="small"><Ins r={r} /></td><td className="num">{fmtMoney(r.balance)}</td>
-            <td className="small"><span className={"badge " + (r.from_dept === "rejection" ? "red" : "blue")}>{r.from_label}</span><div className="tiny muted">{r.created_by_name} · {fmtWhen(r.created_at)}</div>{r.check_name && r.assigned_to !== me.id ? <div className="tiny muted">recheck with {r.check_name} too</div> : null}</td>
-            <td className="r" style={{ whiteSpace: "nowrap" }}><button className="btn sm" onClick={() => setOpen(r.claim_id)}>Open claim</button>{r.open && <> <button className="btn sm primary" onClick={() => setAct({ h: r, outcome: "complete" })}>✓ Accepted</button> <button className="btn sm danger" onClick={() => setAct({ h: r, outcome: "rejected" })}>✗ Rejected again</button></>}</td>
-          </tr>))}</tbody></table></div>
-      {act && <HandoffCloseModal act={act} onClose={() => setAct(null)} onDone={() => { setAct(null); q.reload(); }} />}
-      {open && <ClaimDrawer id={open} ctx={ctx} me={me} onClose={() => { setOpen(null); q.reload(); }} onChanged={() => q.reload()} />}
-    </div>
-  );
-}
 /* My day: every claim QA sent back for rework, with where it is now (owner, 30 Dec 2026: 14 in rework, only 6 on the user's list). On
    the list: Open and fix (an entry saved closes the rework). With a desk, closed or with someone else: Fixed it, with a note. */
 function MyRework({ ctx, me, onOpen, tick }) {
@@ -20405,7 +20371,6 @@ function QueueView({ ctx, me, go, refreshTasks }) {
       {me.role !== "supervisor" && <MyStackCard />}
       <MyTasksPanel ctx={ctx} me={me} go={go} refreshTasks={refreshTasks} />
       <MyRework ctx={ctx} me={me} onOpen={open} tick={list.data} />
-      <MyRechecks ctx={ctx} me={me} />
       {patientOf && <PatientModal id={patientOf} ctx={ctx} me={me} onClose={() => setPatientOf(null)} onOpenClaim={(r) => { if (r.mine && ["assigned", "in_progress", "completed"].includes(r.state)) { setPatientOf(null); open(r.id); } }} />}
       {bundle && <WorkPanel key={bundle.claim.id} bundle={bundle} ctx={ctx} me={me} onPatient={() => setPatientOf(bundle.claim.id)} onDone={(mode) => { if (mode === null) return refreshBundle(); setBundle(null); refreshAll(); if (mode) next(); }} />}
       <div className="card tight stack">
