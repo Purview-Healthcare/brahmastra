@@ -573,6 +573,10 @@ rules 01, 03 and 04 that say where a page sits.
 - **A team lead over AR and EV (owner, 24 Dec 2026, server 2.223.0 / page 2.254.0: "what if someone is accountable for EV & AR").** The AR bar,
   with one Heads up box and one stack for both. When both are on it, a tag beside each name says AR or EV. Live and Audit have the AR / EV
   switch. The EV supervisor or backup on a client's card gets it too, when the verifiers report to someone else.
+- **The whole team of a client's EV or Submission supervisor and backup (owner, 31 Dec 2026, server 2.314.0 / page 2.362.0: "total 16 users should be
+  visible").** On Live, Manage › Team, Heads up and Feedback they see everyone put on that client (Shastra project, its team, a share to edit),
+  whoever that person reports to, also with no work on it yet. Before, only people with work on it in the last 45 days. Someone taken off the
+  client is not shown. (Check: suite209 section 4, and the workflow test: the backup sees the client's submitters on Live.)
 - **The desk page is one page (owner, 23 Dec 2026, page 2.250.0: "why do we have this desk list & dashboard two separate?").** Desk and
   Ledger only. The old Dashboard is the **Team numbers** box over the list, for team leads: received, done, within TAT, average and back to
   AR for the dates picked, on the client picked in the list; *By day, person, client* opens the rest. Old links to it still work.
