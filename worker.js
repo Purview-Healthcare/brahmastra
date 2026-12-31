@@ -23366,7 +23366,7 @@ const OPS = {
       LEFT JOIN ledger_assign la ON la.ledger_id = r.ledger_id AND la.rid = r.rid WHERE r.ledger_id = ? ORDER BY r.gone, r.row_no LIMIT ?`, lg.id, LEDGER_ROWS_MAX + 500);
     if (cut && lg.history) throw denied("Earlier work is not shown on this client. Your count by date is on My work.");
     // a team that sees no earlier work: their own claims to work or to fix, and the ones they did today; the days before are counts on My work
-    if (cut) rs = rs.filter((r) => !r.gone && (r.as_user === user.id || (!!cutEmp && String((!r.next_step && r.emp_set) || r.emp_id || "").trim().toUpperCase() === cutEmp)) && (r.work_json || !r.next_step && r.status !== "recorded" || r.status === "problem" || r.work_day === cutDay || (r.as_user === user.id && !r.as_done)));
+    if (cut) rs = rs.filter((r) => !r.gone && (r.as_user === user.id || (!!cutEmp && String((!r.next_step && r.emp_set) || r.emp_id || "").trim().toUpperCase() === cutEmp)) && (r.work_json || !r.next_step && r.status !== "recorded" || r.status === "problem" || r.work_day === cutDay || (r.as_user === user.id && !r.as_done) || (ledgerIsTwo(lg) && ledgerCanNo(r, user, lg))));   // (2.309.0: a submitted one stays until its Claim # is on it)
     const eobBy = new Map();
     if (lg.kind === "posting") for (const e of await all(env, "SELECT rid, item_id, name, web_url, size, at FROM ledger_eobs WHERE ledger_id = ? ORDER BY at", lg.id)) {
       if (!eobBy.has(e.rid)) eobBy.set(e.rid, []);

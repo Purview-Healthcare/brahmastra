@@ -308,6 +308,11 @@ S("6f. The Claim # comes after the claim is submitted (2.309.0, owner, 31 Dec 20
   await sync(); ok("the next read changes nothing, the button is gone", (await notes(ca.id)) === n0 && (await claim(ca.id)).state === "assigned" && !(await row(a)).can_no);
   const cb = await claim((await of(b)).claim_id), nb = await notes(cb.id); b[at("fresh", NO)] = "LATER-202"; await sync(); await sync(); const cb2 = await claim(cb.id);
   ok("typed in the Excel: the same", cb2.claim_no === "LATER-202" && (await of(b)).claim_id === cb.id && (await of(b)).status === "submitted" && (await notes(cb.id)) === nb && (await nClaims()) === k0, [cb2, await of(b)]);
+  // the ledger is hidden from the team (REC): yesterday's work is not shown, but the claim that still needs its Claim # is
+  { const d0 = (await rows("SELECT files_show_json AS j, submission_lead AS l FROM clients WHERE id = ?", cl.id))[0]; await DB.prepare("UPDATE clients SET files_show_json = ?, submission_lead = ? WHERE id = ?").bind(JSON.stringify({ submission: "no" }), U.Q1.id, cl.id).run();
+    await DB.prepare("UPDATE ledger_rows SET work_day = '2026-12-20' WHERE ledger_id = ? AND rid IN (?, ?)").bind(LG.id, id(a), id(c)).run(); const see = (await U.U1.as("ledger.rows", { id: LG.id })), has = (r) => see.rows.some((x) => x.rid === id(r));
+    ok("ledger hidden: an earlier claim with no Claim # stays on its person's list, one that has it does not", see.ledger.locked && has(c) && !has(a) && see.rows.find((x) => x.rid === id(c)).can_no, [see.ledger.locked, has(c), has(a)]);
+    ok("and not on another submitter's", !(await U.U3.as("ledger.rows", { id: LG.id })).rows.some((x) => x.rid === id(c))); await DB.prepare("UPDATE clients SET files_show_json = ?, submission_lead = ? WHERE id = ?").bind(d0.j, d0.l, cl.id).run(); }
   // AR's upload gave the claim its real number meanwhile
   const cc = await claim((await of(c)).claim_id); await DB.prepare("UPDATE claims SET claim_no = 'LATER-303', alt_key = 'later303', match_key = 'claim:later-303' WHERE id = ?").bind(cc.id).run(); await sync();
   const no1 = await add(c, "LATER-999"); ok("another number than AR's is refused, and says AR's", !no1.ok && /LATER-303/.test(JSON.stringify(no1)), no1);
