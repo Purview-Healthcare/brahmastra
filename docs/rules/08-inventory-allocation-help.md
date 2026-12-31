@@ -250,6 +250,19 @@ Four new actions. The owner chose to drop no old action (Need to Resubmit, REPRO
 - At Submission by mistake counts neither Need to submit nor Need to Resubmit.
 - Add them to the SAAG workbook too, so the next `build-saag.ps1` run keeps them. (Check: suite120.)
 
+## Need to submit: by whom (owner, 31 Dec 2026, server 2.304.0 / page 2.352.0)
+
+The owner: "need to submit but by whom? By Purview team or by client". 14 glasses claims the client submits had gone to Submission.
+
+- The work form asks **Who submits this claim?** for Need to submit and Need to Resubmit. A must before saving.
+  - **Purview team:** the Submission desk, as before.
+  - **Client:** the action becomes **Need to submit by client** (Pending-Client Assistance, bucket Client). No desk; it stays with AR, 15-day follow-up.
+- The note says SUBMIT BY: Purview team or Client. An entry from a page opened before the change has no answer and goes where its action says.
+- **A warning** shows above the question when the client's Submission ledgers or Master Conso already have this claim (same claim number and same
+  insurance) as the client's to submit (Client Responsibility, Need client assistance, Office responsibility), or as submitted. The row worked last
+  says it. Already submitted is not shown for a denied, rejected or paid claim. It warns, it does not stop the save.
+- Add Need to submit by client to the SAAG workbook too, so the next `build-saag.ps1` run keeps it. (Check: suite287.)
+
 ## Unable to Get Status: Need to allow some time (owner, 17 Dec 2026, page 2.199.0)
 
 - Unable to Get Status takes a 4th action, **Need to allow some time**, on every sub-status (CLAIM INQUIRY SENT, Labour Fund,
