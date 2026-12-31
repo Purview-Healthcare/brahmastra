@@ -232,7 +232,7 @@ await part("D2: three returns to AR escalate the claim", async () => {
   const pat = (await claim(id)).patient.split(",")[0];
   ok("no bell line carries the patient's name", !(await rows("SELECT text FROM user_notices")).some((n) => n.text.includes(pat)), pat);
 });
-await part("D3: Submission, Rejections and the recheck", async () => {
+await part("D3: Submission and Rejections, no follow-up after submitting", async () => {
   setNow(IST(2026, 11, 10, 9, 0));   // Tuesday
   const ids = await give("Arun Agent", 6);
   for (const id of ids) await save(AR, id, SAAG.resub);
@@ -246,43 +246,24 @@ await part("D3: Submission, Rejections and the recheck", async () => {
   // owner, 30 Dec 2026: the batch or claim ID is optional (Submission and Rejections)
   r = await ASSIST(QU, (await openH(ids[1], "submission")).id, "complete", { proof: { date: "2026-11-10" } });
   ok("Submission Completed with no batch / claim ID is saved", r.ok, r);
-  ok("...and its recheck opens, with nothing after Submitted", ((await openH(ids[1], "subcheck")) || {}).saag_action === "Submitted", await openH(ids[1], "subcheck"));
+  ok("...and nothing more is open for it: no Submission follow-up (2.306.0)", !(await hos(ids[1])).some((h) => h.dept === "subcheck" || ["pending", "assigned", "client"].includes(h.status)), await hos(ids[1]));
   const c0 = await claim(ids[0]);
   ok("the claim is back with the biller: Payer bucket, 15-day follow-up (Nov 25), state completed", c0.state === "completed" && c0.last_bucket === "Payer" && c0.follow_up_on === "2026-11-25" && c0.last_effective === "Pending-Collectible Insurance", await brief(ids[0]));
-  const rc = await openH(ids[0], "subcheck");
-  ok("a recheck is opened for whoever submitted it (no follow-up person set on the client): Quin", rc && rc.lead_id === U("Quin Submit").id && rc.assigned_to === U("Quin Submit").id, rc);
-  ok("the recheck opens 48 working hours later: Thursday Nov 12 at the same time", rc.available_at - h0.created_at >= 0 && Math.abs(rc.available_at - (IST(2026, 11, 12, 9, 0) + (rc.created_at - IST(2026, 11, 10, 9, 0)))) < 5000, { avail: new Date(rc.available_at + 19800000).toISOString(), made: new Date(rc.created_at + 19800000).toISOString() });
-  r = await ASSIST(AR, rc.id, "complete", { proof: { date: "2026-11-10" } });
-  ok("marking the recheck before it opens is refused with the open time", !r.ok && /opens/.test(r.e), r);
-  r = await ASSIST(AR, rc.id, "rejected", { reason: "Payer has no record yet", note: "Payer says the claim was never received" });
-  ok("...rejecting it early is refused too", !r.ok && /opens/.test(r.e), r);
+  ok("no follow-up is made for Quin, who submitted it", !(await hos(ids[0])).some((h) => h.dept === "subcheck" || ["pending", "assigned", "client"].includes(h.status)), await hos(ids[0]));
   setNow(IST(2026, 11, 12, 10, 0));
-  r = await ASSIST(AR, rc.id, "complete", {});
-  ok("Accepted needs the date the payer accepted it", !r.ok && r.status === 400, r);
-  r = await ASSIST(AR, rc.id, "rejected", { reason: "", note: "Payer says the claim was never received" });
-  ok("Rejected again needs a reason", !r.ok && r.status === 400, r);
-  r = await ASSIST(AR, rc.id, "rejected", { reason: "Payer rejected", note: "no" });
-  ok("Rejected again needs a real comment", !r.ok && r.status === 400, r);
-  r = await ASSIST(BE, rc.id, "rejected", { reason: "Payer rejected", note: "Bela should not be able to do this" });
-  ok("another biller cannot mark Arun's recheck", !r.ok && r.status === 403, r);
-  const tl0 = await rows("SELECT id FROM user_notices WHERE user_id = ?", U("Tina Lead").id);
-  r = await ASSIST(AR, rc.id, "rejected", { reason: "Payer rejected", note: "Payer says the claim was never received" });
-  ok("Rejected again is saved", r.ok && r.r.went === "rejection", r);
+  // the payer rejected it: AR says so on its own follow-up, with Claim Rejected
+  await call(AR, "queue.open", { id: ids[0] });
+  r = await T(() => call(AR, "queue.complete", { id: ids[0], saag: { ...SAAG.resub, status: "Claim Rejected", sub_status: "Other rejection Reason" }, note: NOTE("Payer says the claim was never received"), desk: true, rework: true }));
+  ok("AR saves Claim Rejected", r.ok, r);
   const rj = await openH(ids[0], "rejection");
   ok("the claim went to Rex (Rejections) first", rj && rj.lead_id === U("Rex Reject").id, rj);
-  const tn = (await rows("SELECT text, kind, view FROM user_notices WHERE user_id = ? ORDER BY at DESC", U("Tina Lead").id)).filter((n) => n.kind === "rejected");
-  ok("the team lead (Tina) got a notice to email the client", tn.length === 1 && /Email/.test(tn[0].text), tn);
-  ok("...with the claim number and no patient name", tn.length && tn[0].text.includes(c0.claim_no) && !tn[0].text.includes(c0.patient.split(",")[0]), tn);
-  r = await ASSIST(AR, rc.id, "rejected", { reason: "Payer rejected", note: "A second click on the same recheck" });
-  ok("marking the same recheck again is refused", !r.ok, r);
   r = await ASSIST(RX, rj.id, "complete", { proof: { date: "2026-11-12", ref: "B-8", code: "Not a code" } });
   ok("Rejections must pick a rejection code from the list", !r.ok && r.status === 400, r);
   r = await ASSIST(RX, rj.id, "complete", { proof: { date: "2026-11-12" } });
   ok("Rejections Completed with no rejection code is refused", !r.ok && /rejection code/.test(r.e), r);
   r = await ASSIST(RX, rj.id, "complete", { proof: { date: "2026-11-12", code: "Taxonomy missing" } });
   ok("Rejections Completed with a code and no batch / claim ID is saved", r.ok, r);
-  const rc2 = await openH(ids[0], "subcheck");
-  ok("a new recheck opens after the resubmission", rc2 && rc2.id !== rc.id && rc2.available_at > Date.now(), rc2);
+  ok("no follow-up after the resubmission either", !(await hos(ids[0])).some((h) => h.dept === "subcheck" || ["pending", "assigned", "client"].includes(h.status)), await hos(ids[0]));
 });
 
 const hsOf = async (id, dept) => (await hos(id)).filter((h) => h.dept === dept).slice(-1)[0];
@@ -290,7 +271,7 @@ const ist = (ms) => new Date(ms + 19800000).toISOString().replace("T", " ").slic
 const refreshHolidays = async (list) => { HOLS.length = 0; HOLS.push(...list); const t = Date.now; Date.now = real; await A("roster.syncShastra"); Date.now = t; };
 await part("D4: TAT in working hours: weekends, end of day, holidays", async () => {
   const ids = await give("Arun Agent", 8);
-  await sql("UPDATE clients SET posting_tat_hours = NULL, submission_tat_hours = NULL, subcheck_hours = NULL WHERE id = ?", sun.id);
+  await sql("UPDATE clients SET posting_tat_hours = NULL, submission_tat_hours = NULL WHERE id = ?", sun.id);
   const sendAt = async (i, y, m, d, h, mi, saag = SAAG.resub) => { setNow(IST(y, m, d, h, mi)); await call(AR, "queue.open", { id: ids[i] }); await call(AR, "queue.complete", { id: ids[i], saag, note: NOTE("Sending at a chosen time"), desk: true }); return hsOf(ids[i], saag === SAAG.resub ? "submission" : "posting"); };
   let h = await sendAt(0, 2026, 11, 10, 23, 30);
   ok("sent Tuesday 23:30: due Wednesday 23:30 (end of day does not lose the hour)", ist(h.due_at) === "2026-11-11 23:30", ist(h.due_at));
@@ -312,38 +293,6 @@ await part("D4: TAT in working hours: weekends, end of day, holidays", async () 
   h = await sendAt(7, 2026, 11, 12, 20, 0, SAAG.post);
   ok("a client Posting TAT of 72 hours: sent Thu 20:00, due Tuesday 20:00 (three working days, weekend skipped)", ist(h.due_at) === "2026-11-17 20:00", ist(h.due_at));
   await sql("UPDATE clients SET submission_tat_hours = NULL, posting_tat_hours = NULL WHERE id = ?", sun.id);
-});
-await part("D5: the recheck time: 48, a client's lower setting, never above 48", async () => {
-  const ids = await give("Arun Agent", 6);
-  const run1 = async (i, y, m, d, h, mi) => { setNow(IST(y, m, d, h, mi)); await save(AR, ids[i], SAAG.resub); return await ASSIST(QU, (await openH(ids[i], "submission")).id, "complete", { proof: { date: nowIso(), ref: "B-" + i } }); };
-  await sql("UPDATE clients SET subcheck_hours = NULL WHERE id = ?", sun.id);
-  let r = await run1(0, 2026, 11, 12, 15, 0);
-  let rc = await openH(ids[0], "subcheck");
-  ok("no setting: the recheck opens 48 working hours later (Thu 15:00 -> Mon 15:00)", r.ok && ist(rc.available_at) === "2026-11-16 15:00", ist(rc.available_at));
-  ok("the recheck's own TAT starts then: due 24 working hours after it opens", ist(rc.due_at) === "2026-11-17 15:00", ist(rc.due_at));
-  await sql("UPDATE clients SET subcheck_hours = 24 WHERE id = ?", sun.id);
-  r = await run1(1, 2026, 11, 12, 15, 0); rc = await openH(ids[1], "subcheck");
-  ok("a client set to 24: the recheck opens Friday 15:00", ist(rc.available_at) === "2026-11-13 15:00", ist(rc.available_at));
-  await sql("UPDATE clients SET subcheck_hours = 4 WHERE id = ?", sun.id);
-  r = await run1(2, 2026, 11, 13, 20, 0); rc = await openH(ids[2], "subcheck");
-  ok("a client set to 4 hours: Friday 20:00 -> Friday 24:00 (Saturday 00:00 skipped to Monday 00:00)", ["2026-11-14 00:00", "2026-11-16 00:00"].includes(ist(rc.available_at)), ist(rc.available_at));
-  await sql("UPDATE clients SET subcheck_hours = 500 WHERE id = ?", sun.id);
-  r = await run1(3, 2026, 11, 12, 15, 0); rc = await openH(ids[3], "subcheck");
-  ok("a stored setting above 48 (500) acts as 48", ist(rc.available_at) === "2026-11-16 15:00", ist(rc.available_at));
-  await sql("UPDATE clients SET subcheck_hours = 0 WHERE id = ?", sun.id);
-  r = await run1(4, 2026, 11, 12, 15, 0); rc = await openH(ids[4], "subcheck");
-  ok("a stored setting of 0 acts as 48", ist(rc.available_at) === "2026-11-16 15:00", ist(rc.available_at));
-  // the profile form: a setting above 48 is capped
-  const prof = (await A("clients.list")).clients.find((c) => c.id === sun.id);
-  await sql("UPDATE clients SET subcheck_hours = NULL WHERE id = ?", sun.id);
-  const g = await call(AR, "claims.get", { id: ids[5] });
-  ok("the claim page says the client's recheck time (48 when nothing is set)", g.claim.recheck_hours === 48, g.claim.recheck_hours);
-  await sql("UPDATE clients SET subcheck_hours = 12 WHERE id = ?", sun.id);
-  const g2 = await call(AR, "claims.get", { id: ids[5] });
-  ok("...and 12 when the client set 12", g2.claim.recheck_hours === 12, g2.claim.recheck_hours);
-  const l = await call(QU, "handoffs.list", { dept: "submission", view: "open" });
-  ok("the desk list carries the same recheck time for its rows", l.rows.every((x) => x.recheck_hours === 12), l.rows.map((x) => x.recheck_hours));
-  await sql("UPDATE clients SET subcheck_hours = NULL WHERE id = ?", sun.id);
 });
 await part("D6: due soon and the time left across a weekend", async () => {
   const ids = await give("Arun Agent", 2);

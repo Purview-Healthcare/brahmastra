@@ -160,21 +160,17 @@ ok("Need assistance from AR: the status, Purview bucket, the reason and comment,
   && B_("Comment") === "Corrected claim needs the modifier: Please add modifier 25 and send again" && B_("Claim Type") === "Resubmission", brow);
 ok("no UID in this client's inventory row: the same key as the AR file (patient, DOS, payer, CPT)", typeof B_("UID") === "string" && B_("UID").startsWith(pool[2].patient || "") && B_("UID").length > 3, B_("UID"));
 
-S("The recheck rows go to the Submission file; Rejections to its own tab");
-const chk = await row1("SELECT id FROM handoffs WHERE claim_id = ? AND dept = 'subcheck'", pool[0].id);
-await sql("UPDATE handoffs SET available_at = ? WHERE id = ?", Date.now() - 1000, chk.id);
-r = await T(() => SA("handoffs.close", { id: chk.id, outcome: "rejected", reason: "Subscriber / member ID invalid", note: "Payer rejected it again for the member ID" }));
-ok("the recheck is marked rejected", r.ok, r);
-await sleep(500);
-const rrow = tab(sf, "Submission").rows.slice(-1)[0], R_ = (h) => rrow[SUB.indexOf(h)];
-ok("a Submission row: Rejected, Purview, with the reason and comment", R_("Inventory Status") === "Rejected" && R_("Bucket") === "Purview" && /member ID/.test(R_("Comment")), rrow);
+S("Rejections go to their own tab");
+await A("alloc.reassign", { ids: [pool[0].id], user_id: U("Arun Agent").id });
+r = await T(() => AR("queue.complete", { id: pool[0].id, ...sub, saag: { ...sub.saag, status: "Claim Rejected", sub_status: "Other rejection Reason" }, rework: true }));
+ok("AR finds it rejected", r.ok, r);
 const rj = await row1("SELECT id, dept FROM handoffs WHERE claim_id = ? AND dept = 'rejection' AND status = 'pending'", pool[0].id);
 if (rj) {
   r = await T(() => SA("handoffs.close", { id: rj.id, outcome: "complete", proof: { date: todayIso, ref: "B-2", code: "Subscriber / member ID invalid" } }));
   await sleep(500);
   const rf = fileIn("Rejections", "Rejections"), rt = tab(rf, "Rejections");
   ok("Rejections: its own tab with the desk header (not the AR template's), Sr. No 1", r.ok && rt && rt.rows[0][0] === "Sr. No" && rt.rows[0][2] === "Department" && rt.rows[1][0] === 1 && rt.rows[1].includes("B-2"), rt && rt.rows.slice(0, 2));
-} else ok("the rejected recheck went to the Rejections person", false, "no rejection hand-off");
+} else ok("the rejected claim went to the Rejections person", false, "no rejection hand-off");
 
 S("Each step writes its own status and comment (In process, Other, Pending)");
 await AR("queue.complete", { id: pool[3].id, ...sub });

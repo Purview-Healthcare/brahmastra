@@ -1,5 +1,5 @@
 /* Suite 21: client TAT (working hours) and no Submission / Rejections targets; desk In process and Other; sent back to AR is first on the biller's list;
-   the biller rechecks resubmitted claims; the supervisor reviews Needs attention with four notes and sends it on. */
+   no follow-up is made of a resubmitted claim; the supervisor reviews Needs attention with four notes and sends it on. */
 import { makeRig } from "./rig.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
@@ -34,7 +34,7 @@ const claim = async (c) => (await A("claims.get", { id: c.id })).claim;
 
 
 S("Client profile: AR target only; Posting and Submission TAT in working hours");
-const resp = { ar: { lead: U("Tina Lead").id }, posting: { lead: U("Snail Post").id }, submission: { lead: U("Mark Sub").id }, rejection: { lead: U("Rina Rej").id }, subcheck: { mode: "biller" } };
+const resp = { ar: { lead: U("Tina Lead").id }, posting: { lead: U("Snail Post").id }, submission: { lead: U("Mark Sub").id }, rejection: { lead: U("Rina Rej").id } };
 let r = await T(() => A("clients.save", { name: "TAT Clinic", locations: ["Main"], profile: { scope: ["ar", "posting", "submission", "rejection"], targets: { ar: 40 }, tat: { posting: 36, submission: 0 }, resp } }));
 ok("a TAT out of range is refused", !r.ok && /Submission TAT/.test(r.e), r);
 r = await T(() => A("clients.save", { name: "TAT Clinic", locations: ["Main"], profile: { scope: ["ar", "posting", "submission", "rejection"], targets: { ar: 40 }, tat: { posting: 36, submission: 12 }, resp } }));
@@ -75,25 +75,18 @@ const nxt = await AR("queue.next", {});
 ok("Next opens it before every other claim", nxt.claim && nxt.claim.id === c2.id, nxt.claim && nxt.claim.claim_no);
 ok("Arun has a notice", !!(await row("SELECT 1 AS x FROM user_notices WHERE user_id = ? AND text LIKE '%sent claim%back%'", U("Arun Agent").id)));
 
-S("Recheck after a resubmission: the biller sees it and marks it");
+S("After a resubmission: no follow-up at Submission; a rejection comes from AR");
 await sql("UPDATE clients SET rejection_mode = 'person', rejection_lead = ? WHERE id = ?", U("Rina Rej").id, sun.id);
 await toSub(c3); await toSub(c4);
 for (const c of [c3, c4]) { const h = await row("SELECT id FROM handoffs WHERE claim_id = ? AND dept = 'submission' AND status IN ('pending','assigned')", c.id);
   r = await T(() => MK("handoffs.close", { id: h.id, outcome: "complete", proof: { date: "2026-11-05", ref: "B-77", mode: "Electronic" } })); ok("Mark submits " + c.claim_no, r.ok, r); }
-const mine = await AR("handoffs.myRechecks", {});
-const rc3 = mine.rows.find((x) => x.claim_id === c3.id), rc4 = mine.rows.find((x) => x.claim_id === c4.id);
-ok("Arun sees both rechecks, from Submission, with the TAT", rc3 && rc4 && rc3.from_label === "Submission" && rc3.due_at > rc3.available_at && "left_ms" in rc3, mine.rows.map((x) => x.claim_no));
-ok("Bela (another biller) does not", !(await BE("handoffs.myRechecks", {})).rows.some((x) => x.claim_id === c3.id));
-r = await T(() => BE("handoffs.close", { id: rc3.id, outcome: "complete", proof: { date: "2026-11-05" } }));
-ok("and cannot mark it", !r.ok && r.status === 403, r);
-// the rechecks can be marked once they have opened (48 working hours after submitting): move their opening into the past
-await sql("UPDATE handoffs SET available_at = ? WHERE id IN (?, ?)", Date.now() - 60000, rc3.id, rc4.id);
-r = await T(() => AR("handoffs.close", { id: rc4.id, outcome: "complete", proof: { date: "2026-11-05", ref: "" } }));
-ok("Arun marks one accepted", r.ok && (await row("SELECT handoff_status FROM claims WHERE id = ?", c4.id)).handoff_status === "submission_accepted", r);
-r = await T(() => AR("handoffs.close", { id: rc3.id, outcome: "rejected", reason: "CPT or modifier invalid", note: "Payer rejected the modifier again" }));
+ok("no follow-up is made of either", !(await row("SELECT 1 AS x FROM handoffs WHERE claim_id IN (?, ?) AND dept = 'subcheck'", c3.id, c4.id)));
+ok("the list of rechecks is gone", !(await T(() => AR("handoffs.myRechecks", {}))).ok);
+ok("each is with Arun for the 15-day follow-up", (await row("SELECT COUNT(*) AS n FROM claims WHERE id IN (?, ?) AND state = 'completed' AND handoff_status = 'submitted' AND follow_up_on <> ''", c3.id, c4.id)).n === 2);
+await A("alloc.reassign", { ids: [c3.id], user_id: U("Arun Agent").id });
+r = await T(() => AR("queue.complete", { id: c3.id, saag: { status: "Claim Rejected", sub_status: "Missing/ Invalid Information", action: "Need to Resubmit", bucket: "Purview", effective: "Rejected" }, note: { source: "Portal", findings: "Payer rejected the modifier again", action: "claim corrected" }, rework: true }));
 const re = await row("SELECT * FROM handoffs WHERE claim_id = ? AND dept = 'rejection' AND status = 'pending'", c3.id);
-ok("rejected again: straight to the Rejections person, with the client's Submission TAT", r.ok && re && re.lead_id === U("Rina Rej").id && re.due_at - re.created_at >= 12 * 3600000 && re.biller_id === U("Arun Agent").id, re);
-ok("it leaves Arun's recheck list", !(await AR("handoffs.myRechecks", {})).rows.some((x) => x.claim_id === c3.id));
+ok("rejected again: straight to the Rejections person, with the client's Submission TAT", r.ok && re && re.lead_id === U("Rina Rej").id && re.due_at - re.created_at >= 12 * 3600000 && re.biller_id === U("Arun Agent").id, [r, re]);
 r = await T(() => AR("handoffs.close", { id: re.id, outcome: "complete", proof: { date: "2026-11-05", ref: "R1", code: "CPT or modifier invalid" } }));
 ok("the biller cannot close the Rejections desk's own hand-off", !r.ok && r.status === 403, r);
 

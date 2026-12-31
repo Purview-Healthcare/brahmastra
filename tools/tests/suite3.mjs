@@ -87,19 +87,18 @@ ok("...and the biller (Arun) counted", dP2.back_billers.some((x) => x.biller ===
   ok("...counted once on the badge", cnt.escalations >= 1 && !(await TI("attention.fromDesks")).rows.some((x) => x.claim_id === c3.id), cnt);
   await sql("DELETE FROM notes WHERE id = 'n-bounce-3'"); }
 
-S("Rechecks due now and rejection codes");
+S("Rejection codes");
 await toSub(c4); const h4 = await hOf(MK, c4);
 await MK("handoffs.close", { id: h4.id, outcome: "complete", proof: { date: "2026-11-02", ref: "B1" } });
-const chk = (await MK("handoffs.list", { dept: "subcheck" })).rows.find((h) => h.claim_id === c4.id);
-ok("recheck not due yet", (await MK("handoffs.list", {})).stats.recheck_now_n === 0);
-await sql("UPDATE handoffs SET available_at = ? WHERE id = ?", Date.now() - 60000, chk.id);
-ok("recheck due now counted", (await MK("handoffs.list", {})).stats.recheck_now_n === 1);
-r = await T(async () => MK("handoffs.close", { id: chk.id, outcome: "rejected", reason: "Subscriber / member ID invalid", note: "Clearinghouse 999 rejection for subscriber ID" })); ok("recheck Rejected with a code", r.ok, r);
+await A("alloc.reassign", { ids: [c4.id], user_id: U("Arun Agent").id });
+await AR("queue.complete", { id: c4.id, saag: { status: "Claim Rejected", sub_status: "Missing/ Invalid Information", action: "Need to Resubmit", bucket: "Purview", effective: "Rejected" }, note: { source: "Portal", findings: "Clearinghouse 999 rejection for subscriber ID", action: "claim corrected" }, rework: true });
+{ const h = (await RI("handoffs.list", {})).rows.find((x) => x.claim_id === c4.id);
+  r = await T(async () => RI("handoffs.close", { id: h.id, outcome: "complete", proof: { date: "2026-11-02", ref: "B1b", code: "Subscriber / member ID invalid" } })); ok("Rina resubmits the rejected claim with its code", h.dept === "rejection" && r.ok, r); }
 await toSub(c5, "Claim Rejected"); const h5 = await hOf(RI, c5);
 r = await T(async () => RI("handoffs.close", { id: h5.id, outcome: "complete", proof: { date: "2026-11-02", ref: "B2" } })); ok("resubmitting a rejection without its code refused", !r.ok, r);
 r = await T(async () => RI("handoffs.close", { id: h5.id, outcome: "complete", proof: { date: "2026-11-02", ref: "B2", code: "CPT or modifier invalid" } })); ok("resubmitted with its code", r.ok, r);
 const dS = await A("handoffs.dashboard", { dept: "submission", from_ms: 0, to_ms: Date.now() + 1e7 });
-const dM = await MK("handoffs.dashboard", { from_ms: 0, to_ms: Date.now() + 1e7 }); ok("an agent sees only his own (Mark: 1)", dM.rejections.total === 1, dM.rejections.total);
+const dM = await MK("handoffs.dashboard", { from_ms: 0, to_ms: Date.now() + 1e7 }); ok("an agent sees only his own (Mark: none of Rina's)", dM.rejections.total === 0 && (await RI("handoffs.dashboard", { from_ms: 0, to_ms: Date.now() + 1e7 })).rejections.total === 2, dM.rejections.total);
 ok("rejections by code: 2 recorded, both codes counted", dS.rejections.total === 2 && dS.rejections.by_code.some((x) => x.name === "Subscriber / member ID invalid") && dS.rejections.by_code.some((x) => x.name === "CPT or modifier invalid"), dS.rejections);
 ok("...by client and by biller", dS.rejections.by_client.some((x) => x.name === sun.name && x.n === 2) && dS.rejections.by_biller.some((x) => x.name === "Arun Agent"), [dS.rejections.by_client, dS.rejections.by_biller]);
 

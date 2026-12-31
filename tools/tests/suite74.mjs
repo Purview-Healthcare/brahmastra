@@ -152,12 +152,11 @@ await sleep(800);
 { const h = await openH(p5, "posting"); await sql("UPDATE handoffs SET due_at = ? WHERE id = ?", Date.now() - 3600000, h.id); }
 const EARLY = Date.now() - 3 * 86400000;
 { const h = await openH(p3, "posting"); await sql("UPDATE handoffs SET created_at = ? WHERE id = ?", EARLY, h.id); }
-// on hold (Can't close yet) until tomorrow; under 4 hours left; time to chase the client; a recheck open now
+// on hold (Can't close yet) until tomorrow; under 4 hours left; time to chase the client
 { const h = await openH(p3, "posting"), tomorrow = new Date(Date.now() + 330 * 60000 + 86400000).toISOString().slice(0, 10);
   await sql("INSERT INTO tat_holds (id, kind, ref_id, client_id, claim_id, since, reason, note, until, by_id, by_name, at) VALUES ('hold-74', 'handoff', ?, ?, ?, ?, 'Waiting for the payer', '', ?, ?, 'Tina Lead', ?)", h.id, sun.id, p3, Date.now(), tomorrow, U("Tina Lead").id, Date.now()); }
 { const h = await openH(s2, "submission"); await sql("UPDATE handoffs SET due_at = ? WHERE id = ?", Date.now() + 3600000, h.id); }
 { const h = await openH(p2, "posting"); await sql("UPDATE handoffs SET chase_at = ? WHERE id = ?", Date.now() - 60000, h.id); }
-{ const h = await openH(s0, "subcheck"); if (h) await sql("UPDATE handoffs SET available_at = ? WHERE id = ?", Date.now() - 60000, h.id); else console.log("no recheck for s0"); }
 const dayOf = (ms) => new Date(ms + 330 * 60000).toISOString().slice(0, 10), bounds = (iso) => app.dayBounds(iso);
 
 S("The header is each desk's saved layout, column for column, then the desk's own columns");
@@ -212,7 +211,7 @@ S("A finished hand-off's row is the row saved in OneDrive (dates written mm/dd/y
 S("The rows are the hand-offs the page lists: the same tab or card, client and sent dates");
 {
   const day = dayOf(Date.now()), [f0, t0] = bounds(day), [fe, te] = bounds(dayOf(EARLY));
-  const cases = [["Pia", PI, "Pia Poster", "posting", {}], ["Otto", OT, "Otto Poster", "posting", {}], ["Quin", QU, "Quin Submit", "submission", { dept: "submission" }], ["Quin, rechecks", QU, "Quin Submit", "submission", { dept: "subcheck" }],
+  const cases = [["Pia", PI, "Pia Poster", "posting", {}], ["Otto", OT, "Otto Poster", "posting", {}], ["Quin", QU, "Quin Submit", "submission", { dept: "submission" }],
     ["Rex", RX, "Rex Reject", "rejection", { dept: "rejection" }], ["Lex", LX, "Lex Lakepost", "posting", {}], ["admin, Payment posting", A, null, "posting", { dept: "posting" }]];
   const views = [{ view: "open" }, { view: "mine" }, { view: "client" }, { view: "done" }, { view: "assist" }, { view: "late" }, { view: "open", hide_client: true },
     { view: "open", client_id: sun.id }, { view: "done", client_id: lake.id }, { view: "open", from_ms: f0, to_ms: t0 }, { view: "open", from_ms: fe, to_ms: te }, { view: "assist", client_id: sun.id, from_ms: f0, to_ms: t0 }];
@@ -280,7 +279,7 @@ const ids = (r) => r.rows.map((c) => c.id).sort();
   ok("the tags stay, in the tag's words: In process, Payment posted, Submitted, accepted, rejected", ["with_posting", "posted", "with_submission", "submitted", "submission_accepted", "submission_rejected", "with_rejection"].every((k) => opts.some((o) => o.id === k && o.label === META[k][1])));
   const STATES = ["open", "pending", "assigned", "late", "soon", "held", "client", "chase", "done"];
   ok("each desk has every desk state, in plain words: on the desk, sent not yet given, given to a person, past TAT, under 4 hours, on hold, waiting on client, time to chase, completed",
-    ["posting", "submission", "rejection"].every((d) => STATES.every((st) => opts.some((o) => o.id === "desk:" + d + ":" + st))) && opts.some((o) => o.id === "desk:submission:recheck"), opts.map((o) => o.id));
+    ["posting", "submission", "rejection"].every((d) => STATES.every((st) => opts.some((o) => o.id === "desk:" + d + ":" + st))) && !opts.some((o) => /recheck/i.test(o.id + o.label)), opts.map((o) => o.id));
   ok("waiting on client says the tag's words too (needs assistance from client)", ["posting", "submission", "rejection"].every((d) => /waiting on client \(needs assistance from client\)$/.test(opts.find((o) => o.id === "desk:" + d + ":client").label)));
   ok("grouped by desk: every Payment posting choice, then every Submission one, then Rejections, then Any desk", (() => { const g = opts.slice(1).map((o) => /posting|Posting/.test(o.id + o.label) && !/^Any/.test(o.label) ? 0 : /^Any/.test(o.label) ? 3 : /rejection|Rejections/.test(o.id + o.label) ? 2 : 1);
     return g.every((x, i) => i === 0 || x >= g[i - 1]); })(), opts.map((o) => o.label));
@@ -319,10 +318,10 @@ const ids = (r) => r.rows.map((c) => c.id).sort();
 }
 {
   // every desk choice: its count on Claims is the desk page's tab or card for the same clients (the admin over every client, and
-  // Tina, Sunrise's team lead, on hers); the Submission group is Submission with its rechecks, so it is the Submission tab's figure
+  // Tina, Sunrise's team lead, on hers); the Submission group is the Submission tab's figure
   // without the Rejections tab's
   const opts = vm.runInContext("HANDOFF_FILTER", app).filter((o) => /^(desk|assist):/.test(o.id));
-  const TILE = { open: "open_n", late: "overdue", held: "held_n", client: "client_n", chase: "chase_n", soon: "due_soon_n", recheck: "recheck_now_n" };
+  const TILE = { open: "open_n", late: "overdue", held: "held_n", client: "client_n", chase: "chase_n", soon: "due_soon_n" };
   const DEPTS = { posting: ["posting"], submission: ["submission", "subcheck"], rejection: ["rejection"], any: ["posting", "submission", "subcheck", "rejection"] };
   const deptPl = { posting: { dept: "posting" }, submission: { dept: "submission" }, rejection: { dept: "rejection" }, any: {} };
   let bad = [], n = 0, zero = 0;
@@ -344,8 +343,8 @@ const ids = (r) => r.rows.map((c) => c.id).sort();
   ok("...and the data has claims in most of them (" + (n - zero) + " of " + n + " not empty)", n - zero >= n / 2, zero);
   const cl = await TI("claims.list", { client_id: sun.id, handoff_status: "desk:posting:client" });
   ok("Payment posting: waiting on client lists the claims whose tag says Posting needs assistance from client", cl.total === 1 && cl.rows.every((c) => c.handoff_status === "posting_client"), cl.rows.map((c) => c.handoff_status));
-  const rc = await TI("claims.list", { handoff_status: "desk:posting:recheck" }), junk = await TI("claims.list", { handoff_status: "desk:posting:nothing" });
-  ok("a choice the page does not offer (a posting recheck, an unknown state) lists nothing", rc.total === 0 && junk.total === 0, [rc.total, junk.total]);
+  const rc = await TI("claims.list", { handoff_status: "desk:submission:recheck" }), junk = await TI("claims.list", { handoff_status: "desk:posting:nothing" });
+  ok("a choice the page does not offer (the old recheck, an unknown state) lists nothing", rc.total === 0 && junk.total === 0, [rc.total, junk.total]);
   const lara = await LA("claims.list", { handoff_status: "desk:any:open", page_size: 500 });
   ok("Lara (Lakeview) on Any desk: on the desk sees Lakeview's only", lara.total >= 1 && lara.rows.every((c) => c.client_id === lake.id), lara.rows.map((c) => c.client_id));
 }

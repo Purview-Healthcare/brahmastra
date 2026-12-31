@@ -1,5 +1,5 @@
 /* Suite 245 (owner, 29 Dec 2026, 2.263.0 / page 2.307.0): Add client shares and shows the emails while creating; who does the work is a must for
-   every scope; a team member audits Submission; the Submission recheck is off the client card. Made-up people only. */
+   every scope; a team member audits Submission; there is no Submission recheck. Made-up people only. */
 import fs from "fs"; import path from "path";
 import { makeRig, REPO } from "./rig.mjs";
 const results = []; let section = "";
@@ -50,15 +50,9 @@ const desks = (await TI("raci.list")).rows.find((x) => x.client_id === row.id).d
 ok("the RACI shows them as Responsible", desks.map((d) => d.r.map((p) => p.name).join()).join("|") === "Arun Agent|Pia Poster|Bob Biller", desks.map((d) => d.r));
 ok("the page asks for them on Add client only", /if \(f\.isNew && !newTeamOf\(f, s\)\.length\)/.test(src));
 
-S("The recheck is off the card");
-ok("nothing asks for it, and the biller who sent the claim does it, 48 working hours later", row.submission_check_mode === "biller" && !row.submission_check_person && row.subcheck_hours === 48, row);
+S("No recheck");
+ok("nothing asks for it and nobody is set for it", !row.submission_check_person && !row.subcheck_hours, row);
 ok("not a gap on the profile", !(await TI("clients.list")).clients.find((c) => c.id === row.id).profile_gaps.length);
-await sql("UPDATE clients SET submission_check_mode = 'person', submission_check_person = ?, subcheck_hours = 24 WHERE id = ?", U("Olga Other"), row.id);
-const again = (lead) => TI("clients.save", { id: row.id, name: "Must Clinic", profile: profile(undefined, { tat: { posting: 24, submission: 24, subcheck: 24 }, resp: { ...profile().resp, subcheck: { mode: "person", lead } } }) });
-await again(U("Olga Other")); let k = await one("SELECT * FROM clients WHERE id = ?", row.id);
-ok("a client that had a person and hours keeps them", k.submission_check_person === U("Olga Other") && k.subcheck_hours === 24);
-await sql("UPDATE users SET active = 0 WHERE id = ?", U("Eva Evlead")); await again(U("Eva Evlead")); k = await one("SELECT * FROM clients WHERE id = ?", row.id);
-ok("when that person has left, the save goes through and the biller does it", k.submission_check_mode === "biller" && !k.submission_check_person);
 ok("the words are gone from the page's forms", !/<b>Submission recheck<\/b>/.test(src) && !/Recheck after submitting"/.test(src) && !/dept="subcheck"/.test(src) && !/who rechecks after submitting/.test(src));
 
 S("The emails, before the client exists");

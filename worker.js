@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.302.0";
+const VERSION = "2.306.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -94,7 +94,7 @@ function claimsWhere(user, payload) {
   if (payload.handoff_status) { const hs = str(payload.handoff_status, 40), aa = handoffAssistStatuses(hs), ds = /^desk:(posting|submission|rejection|any):([a-z]+)$/.exec(hs);
     const dq = ds && deskStateSql(ds[2], Date.now());
     if (aa) { where.push(`c.handoff_status IN (${aa.map(() => "?").join(",")})`); params.push(...aa); }
-    else if (ds && dq && !(ds[2] === "recheck" && ["posting", "rejection"].includes(ds[1]))) { const dd = FILTER_DESK_DEPTS[ds[1]];
+    else if (ds && dq) { const dd = FILTER_DESK_DEPTS[ds[1]];
       where.push(`EXISTS (SELECT 1 FROM handoffs h WHERE h.claim_id = c.id AND h.dept IN (${dd.map(() => "?").join(",")}) AND ${dq[0]})`); params.push(...dd, ...dq[1]); }
     else if (ds) where.push("0 = 1");
     else { where.push("c.handoff_status = ?"); params.push(hs); } }
@@ -301,6 +301,8 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_once_keys_at ON once_keys (at)`,
   // how long the server took, by day, action and time step (Data health > Speed, 2.242.0): counts only. b: the step, -1 = server errors
   `CREATE TABLE IF NOT EXISTS op_speed (day TEXT NOT NULL, op TEXT NOT NULL, b INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, op, b))`,
+  // the open Submission follow-ups taken off everyone's list when that step was removed (2.306.0): kept here, shown nowhere
+  `CREATE TABLE IF NOT EXISTS handoffs_off (id TEXT PRIMARY KEY, claim_id TEXT NOT NULL, client_id TEXT NOT NULL, at INTEGER NOT NULL, row_json TEXT NOT NULL)`,
   // production rows that could not be written to OneDrive: kept and written by the hourly job, once each
   `CREATE TABLE IF NOT EXISTS od_outbox (id TEXT PRIMARY KEY, client_id TEXT NOT NULL, scope TEXT NOT NULL, at INTEGER NOT NULL, row_json TEXT NOT NULL, claim_no TEXT NOT NULL DEFAULT '',
      tries INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', taken_at INTEGER, done_at INTEGER)`,
@@ -702,7 +704,7 @@ const EXTRA_COLUMNS = {
     ["client_sent_how", "TEXT NOT NULL DEFAULT ''"], ["client_sent_note", "TEXT NOT NULL DEFAULT ''"], ["chase_at", "INTEGER"],
     // Pending: the department's latest comment on where an open hand-off stands.
     ["pending_at", "INTEGER"], ["pending_by_name", "TEXT NOT NULL DEFAULT ''"],
-    // The biller who worked the claim (they see the recheck after a resubmission and can mark it), the department a recheck
+    // The biller who worked the claim (the one it goes back to), the desk a hand-off
     // comes from, and the desk's state while open: in_process | pending | other.
     ["biller_id", "TEXT"], ["from_dept", "TEXT NOT NULL DEFAULT ''"], ["desk_state", "TEXT NOT NULL DEFAULT ''"]],
   settings: [["updated_at", "INTEGER"]],
@@ -1583,7 +1585,7 @@ function rejectionRow(h, user, proof, action, now, tatAt = now) {
     h.created_at ? excelSerial(istISO(h.created_at)) : "", h.due_at ? (tatAt <= h.due_at ? "Yes" : "No") : ""];
 }
 /* The desk's Download CSV (handoffs.export): each desk's saved layout, the one its rows go to OneDrive in (Payment posting,
-   Submission with its rechecks, Rejections), column for column, then what the desk list shows beside it: the hand-off's
+   Submission, Rejections), column for column, then what the desk list shows beside it: the hand-off's
    status now, who sent it and when, its TAT and whether it is (or was done) within it. */
 const EXPORT_LAYOUT = {
   posting: { header: POST_HEADER, dates: ["Date", "Check / EFT date", "Posted date", "Allocation Date", "DOW"], depts: ["posting"], name: "Payment posting" },
@@ -1729,8 +1731,7 @@ const deskHeldSql = (today) => `EXISTS (SELECT 1 FROM tat_holds th WHERE th.kind
    open (the Open tab and card: on the desk, and waiting on the client once it is time to chase), pending (sent, not yet given
    to anyone), assigned (given to a person), late (Past TAT: still with the desk, waiting on the client included, not on hold),
    held (On hold), client (Waiting on client), chase (waiting on the client 3 working days: time to chase), soon (under 4 hours
-   left on the TAT), recheck (a recheck after submitting that is open now), done (Completed: completed or a recheck rejected in
-   the last 30 days), assist (Assistance from AR: sent back in the last 30 days). The Claims filter (desk:<desk>:<state>) lists the
+   left on the TAT), done (Completed: completed in the last 30 days), assist (Assistance from AR: sent back in the last 30 days). The Claims filter (desk:<desk>:<state>) lists the
    claims with such a hand-off by the same rule. hideClient: Open and Past TAT without the claims waiting on the client. */
 function deskStateSql(state, now, hideClient = false) {
   const month = now - 30 * 86400000, held = deskHeldSql(istISO(now)), onDesk = hideClient ? "'pending','assigned'" : "'pending','assigned','client'";
@@ -1746,8 +1747,7 @@ function deskStateSql(state, now, hideClient = false) {
     case "held": return [`h.status IN ('pending','assigned','client') AND ${held}`, []];
     case "client": return ["h.status = 'client'", []];
     case "chase": return ["h.status = 'client' AND h.chase_at <= ?", [now]];
-    case "soon": return [`h.status IN ('pending','assigned','client') AND h.due_at >= ? AND h.due_at <= ? AND NOT (h.dept = 'subcheck' AND COALESCE(h.available_at, 0) > ?) AND NOT ${held}`, [now, addWorkingHours(now, DUE_SOON_HOURS), now]];
-    case "recheck": return ["h.dept = 'subcheck' AND h.status IN ('pending','assigned') AND COALESCE(h.available_at, 0) <= ?", [now]];
+    case "soon": return [`h.status IN ('pending','assigned','client') AND h.due_at >= ? AND h.due_at <= ? AND NOT ${held}`, [now, addWorkingHours(now, DUE_SOON_HOURS)]];
     case "done": return ["h.status IN ('complete','rejected') AND h.done_at > ?", [month]];
     case "assist": return ["h.status IN ('assistance','back') AND h.done_at > ?", [month]];
     default: return null;
@@ -2040,7 +2040,7 @@ async function deskProduction(env, user, handoffId, outcome = "") {
   // the comment of this step: its own reason where the step has one, never an older step's
   const step = outcome || h.status;
   const comment = ["back", "client", "other", "rejected"].includes(step) ? [h.reason, h.note].filter(Boolean).join(": ") : (h.note || "");
-  // Submission (with its rechecks) in the team's Conso layout, Payment posting with the amounts, Rejections as before
+  // Submission in the team's Conso layout, Payment posting with the amounts, Rejections as before
   const row = scope === "submission" ? submissionRow(h, user, proof, action, now, comment) : scope === "posting" ? postingRow(h, user, proof, action, now, comment)
     : rejectionRow(h, user, proof, action, now);
   const cols = await colsOf(env, h.client_id, COLS_PROD[scope]), more = planExtra(h.plan, colsExtra(cols.add, proof.x, h.raw_json));
@@ -2719,7 +2719,7 @@ async function escalationReminders(env) {
   return rows.length;
 }
 /* ---- TAT board: what is pending against each TAT, per client ----
-   The desks (Payment posting, Submission with its rechecks, Rejections) against the client's TAT, and Needs attention (flagged by
+   The desks (Payment posting, Submission, Rejections) against the client's TAT, and Needs attention (flagged by
    billers, sent back by the desks, client requests to send) against 48 hours: every TAT in working hours, Monday to Friday, IST.
    `late` lists the items past TAT for the reminders: claim numbers and names of the team only, never patient details or note text. */
 const TAT_DEPTS = [["posting", "Payment posting"], ["submission", "Submission"], ["rejection", "Rejections"]];
@@ -2816,7 +2816,7 @@ async function taskForLead(env, user, id) {
   return t;
 }
 function blankTat() {
-  const d = () => ({ n: 0, bal: 0, ok: 0, soon: 0, late: 0, hold: 0, rechecks: 0, oldest_late_h: 0 });
+  const d = () => ({ n: 0, bal: 0, ok: 0, soon: 0, late: 0, hold: 0, oldest_late_h: 0 });
   return { desks: { posting: d(), submission: d(), rejection: d() }, attn: { flagged: { n: 0, late: 0 }, back: { n: 0, late: 0 }, requests: { n: 0, late: 0 }, n: 0, soon: 0, late: 0, hold: 0, oldest_late_h: 0 }, late: [], soon: [], held: [] };
 }
 /* The holds in force or past for these clients: kind + ref -> the latest one not cleared. */
@@ -2841,14 +2841,13 @@ async function tatBoard(env, clientIds, now = Date.now()) {
   // waiting on the client keeps the desk's TAT running, so it stays here (README: the clock keeps running)
   const desk = await all(env, `SELECT h.id, h.claim_id, h.client_id, h.dept, h.status, h.due_at, h.created_at, h.available_at, h.created_by_name, c.claim_no, c.balance, u.name AS with_name
     FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN users u ON u.id = COALESCE(h.assigned_to, h.lead_id)
-    WHERE h.status IN ('pending','assigned','client') AND h.client_id IN ${IN} AND NOT (h.dept = 'subcheck' AND COALESCE(h.available_at, 0) > ?) ORDER BY h.due_at LIMIT 5000`, idsArg, now);
+    WHERE h.status IN ('pending','assigned','client') AND h.client_id IN ${IN} ORDER BY h.due_at LIMIT 5000`, idsArg);
   for (const h of desk) {
-    const t = per.get(h.client_id), k = h.dept === "subcheck" ? "submission" : h.dept, b = t && t.desks[k];
+    const t = per.get(h.client_id), k = h.dept, b = t && t.desks[k];
     if (!b) continue;
-    b.n++; b.bal += Number(h.balance) || 0; if (h.dept === "subcheck") b.rechecks++;
-    // a recheck waits from when it opened (48 working hours after the submission), not from the submission
-    const st0 = h.dept === "subcheck" && h.available_at ? h.available_at : h.created_at, hd = holdOf("handoff", h.id), waited = workingHoursBetween(st0, now);
-    const item = { group: "desks", dept: k, recheck: h.dept === "subcheck", ref_kind: "handoff", ref_id: h.id, claim_id: h.claim_id, claim_no: h.claim_no || "", at: st0, due: h.due_at,
+    b.n++; b.bal += Number(h.balance) || 0;
+    const st0 = h.created_at, hd = holdOf("handoff", h.id), waited = workingHoursBetween(st0, now);
+    const item = { group: "desks", dept: k, ref_kind: "handoff", ref_id: h.id, claim_id: h.claim_id, claim_no: h.claim_no || "", at: st0, due: h.due_at,
       by: h.created_by_name || "", with: h.with_name || "", waited_h: Math.floor(waited), hold_past: hd.past, waiting_client: h.status === "client",
       tat: Math.round(workingHoursBetween(st0, h.due_at)) };
     if (hd.on) { b.hold++; t.held.push({ ...item, hold: hd.on }); }
@@ -2900,7 +2899,7 @@ const BOUNCE_WAITING_SQL = (c, now = Date.now()) => `(${BOUNCE_FLAG_SQL(c)} AND 
 function sumTat(boards) {
   const o = blankTat(); delete o.late; delete o.soon; delete o.held;
   for (const t of boards) {
-    for (const [k] of TAT_DEPTS) for (const f of ["n", "bal", "ok", "soon", "late", "hold", "rechecks"]) o.desks[k][f] += t.desks[k][f];
+    for (const [k] of TAT_DEPTS) for (const f of ["n", "bal", "ok", "soon", "late", "hold"]) o.desks[k][f] += t.desks[k][f];
     for (const [k] of TAT_DEPTS) o.desks[k].oldest_late_h = Math.max(o.desks[k].oldest_late_h, t.desks[k].oldest_late_h);
     for (const [p] of ATTN_PARTS) { o.attn[p].n += t.attn[p].n; o.attn[p].late += t.attn[p].late; }
     for (const f of ["n", "soon", "late", "hold"]) o.attn[f] += t.attn[f];
@@ -3145,7 +3144,7 @@ function tatMailFor(u, kind, clients, board, now, appUrl = "", tasks = [], qa = 
   const subject = `${n} ${n === 1 ? "task" : "tasks"} past TAT ${clients.length === 1 ? "· " + clients[0].name : "on your clients"} · ${TAT_MAIL[kind].title} · ${dt}`;
   const fmtAt = (ms) => { const d = new Date(ms + IST_MIN * 60000); return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) + ", " + String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0"); };
   const passed = (x) => (x.hold_past ? " · expected " + x.hold_past.until + " (" + x.hold_past.reason.toLowerCase() + "): the date has passed" : "");
-  const who = (x) => (kind === "desks" ? (x.recheck ? "Recheck · " : "") + (x.by ? "Sent by " + x.by + " · " : "") + fmtAt(x.at) : (x.part === "flagged" ? "Flagged by " : x.part === "back" ? "Sent back by " : "Asked by ") + (x.by || "the team") + " · " + fmtAt(x.at)) + passed(x);
+  const who = (x) => (kind === "desks" ? (x.by ? "Sent by " + x.by + " · " : "") + fmtAt(x.at) : (x.part === "flagged" ? "Flagged by " : x.part === "back" ? "Sent back by " : "Asked by ") + (x.by || "the team") + " · " + fmtAt(x.at)) + passed(x);
   const th = "text-align:left;font-size:11px;letter-spacing:.05em;color:#627079;padding:6px;border-bottom:1px solid #dfe4ea;text-transform:uppercase";
   const td = "padding:7px 6px;border-bottom:1px solid #f0f2f5;font-size:13px;vertical-align:top";
   const link = appUrl ? String(appUrl).replace(/\/+$/, "") + "/#/dashboard?tab=inventory" : "";
@@ -3892,7 +3891,7 @@ const BUCKETS4 = ["Payer", "Client", "Closed", "Purview"];
 const CLOSED_EFFECTIVE = /^(processing-closed|payment-cash in bank|ar closed-pending posting|posting closed)$/i;
 /* Purview's workflow for the actions that go to a desk. Sending a claim for posting closes it for AR (AR's part is done;
    Posting closes it when the payment is posted, then only QA is left). Sending it for submission does not close it: it is
-   pending with Submission, then comes back to AR for its follow-up (15 days or a month), the 48-hour recheck and rejections.
+   pending with Submission, then comes back to AR for its follow-up (15 days or a month).
    The page uses the same rule (ROUTED_EFFECTIVE in app.jsx). */
 const ROUTED_EFFECTIVE = (action) => /^Need to Post\/Posting Correction$/i.test(action || "") ? "AR Closed-Pending Posting"
   : /^(Need to submit|Need to Resubmit)$/i.test(action || "") ? "Pending-Submission" : /^(Client to refile|Need to Submit Paper Claim)$/i.test(action || "") ? "Pending-Client Assistance" : "";
@@ -5598,8 +5597,7 @@ async function removeLeftovers(env) {
 /* Where the claims open at the end of the period before went during this one (Client 360's inventory page), each claim once,
    by its latest step. Purview's workflow: AR's part is done when AR closes a claim (paid, adjusted, written off, closed in a
    file) or sends it for posting; Posting completing it closes it (then only QA is left). A claim sent to Submission is never
-   closed: it is pending with the desk, then comes back to AR for its follow-up (15 days or a month), the 48-hour recheck and
-   rejections. Excluded: taken off the inventory. Back on a biller's list counts as nothing. */
+   closed: it is pending with the desk, then comes back to AR for its follow-up (15 days or a month). Excluded: taken off the inventory. Back on a biller's list counts as nothing. */
 const CR_MOVES = [["ar_close", "AR close"], ["pending_posting", "AR close · sent to Posting"], ["posting_close", "Posting close"], ["pending_submission", "Pending Submission"],
   ["submission_close", "Submission close · AR follow-up"], ["excluded", "Excluded"]];
 async function crMovement(env, clientId, loc, t0, t1) {
@@ -6434,14 +6432,13 @@ async function nameSignInOk(env, u) { if (u.email_missing) return; const block =
 
 const andList = (xs) => (xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1]);
 const namesOf = async (env, ids) => { const u = [...new Set(ids.filter(Boolean))]; return new Map(u.length ? (await all(env, `SELECT id, name FROM users WHERE id IN ${IN_LIST}`, listArg(u))).map((r) => [r.id, r.name]) : []); };
-/* Open hand-offs follow a new posting / submission / rejections person or follow-up checker: the ones waiting on the client too
+/* Open hand-offs follow a new posting / submission / rejections person: the ones waiting on the client too
    (they are still open: the new person sees them under Waiting on client and resumes them when the client answers). */
 async function followHandoffs(env, clientId, dept, lead, backup) {
-  if (dept === "subcheck") { if (lead) await run(env, "UPDATE handoffs SET lead_id = ?, assigned_to = ? WHERE client_id = ? AND dept = 'subcheck' AND status IN ('pending','assigned','client')", lead, lead, clientId); return; }
   if (lead && dept !== "ar") await run(env, "UPDATE handoffs SET lead_id = ?, backup_id = ? WHERE client_id = ? AND dept = ? AND status IN ('pending','assigned','client')", lead, backup || null, clientId, dept);
 }
-/* A client profile from the setup form: scope of work, a daily target and a responsible person for each, who
-   rechecks submissions. Everything is required; the message lists what is missing. */
+/* A client profile from the setup form: scope of work, a daily target and a responsible person for
+   each. Everything is required; the message lists what is missing. */
 // Payment posting, Submission and Rejections have no daily target: they work what is sent to them, within the TAT.
 const NO_TARGET = new Set(["posting", "submission", "rejection"]);
 async function checkProfile(env, p, { isNew, locations }) {
@@ -6472,16 +6469,6 @@ async function checkProfile(env, p, { isNew, locations }) {
     const v = p.tat && p.tat[k] != null && p.tat[k] !== "" ? Math.round(num(p.tat[k], 0)) : HANDOFF_TAT_HOURS;
     if (v < 1 || v > 240) miss.push(`the ${SERVICE_NAME[k]} TAT in working hours (1 to 240)`); else cols[k + "_tat_hours"] = v;
   }
-  if (scope.includes("submission")) {
-    // off the client card since 2.263.0 (owner, 29 Dec 2026: "remove this submission recheck option"): the recheck stays a step after
-    // submitting. What a client had stays; with nothing set (or the person left) the biller who sent the claim does it.
-    // when the recheck opens: 48 working hours after submitting unless the client needs it sooner (never later than 48)
-    const sh = p.tat && p.tat.subcheck != null && p.tat.subcheck !== "" ? Math.round(num(p.tat.subcheck, 0)) : SUBCHECK_HOURS;
-    if (sh < 1) miss.push("when the recheck opens, in working hours (1 to 48)"); else cols.subcheck_hours = Math.min(SUBCHECK_HOURS, sh);
-    const sc = resp.subcheck || {};
-    const by = sc.mode === "person" && sc.lead ? await one(env, "SELECT id FROM users WHERE id = ? AND active = 1", str(sc.lead, 60)) : null;
-    cols.submission_check_mode = by ? "person" : "biller"; cols.submission_check_person = by ? by.id : null;
-  } else { cols.submission_check_mode = ""; cols.submission_check_person = null; cols.subcheck_hours = null; }
   const want = ids.filter(Boolean);
   if (want.length) { const ok = new Set((await all(env, `SELECT id FROM users WHERE active = 1 AND id IN (${want.map(() => "?").join(",")})`, ...want)).map((r) => r.id)); if (want.some((i) => !ok.has(i))) miss.push("only people who are active"); }
   if (miss.length) throw bad(`To ${isNew ? "create" : "save"} this client, add ${andList(miss)}.`);
@@ -6526,8 +6513,6 @@ async function describeProfile(env, c) {
     const tat = tatOf && scope.includes(s) ? ", TAT " + tatHours(c, tatOf) + " working hours" : "";
     out.push(`${label}: ${scope.includes(s) ? "in scope" + (targets[s] ? ", target " + targets[s] + " a day" : "") + ", " : scope.length ? "not in scope, " : ""}${who}${tat}`);
   }
-  out.push("Submission follow-up: " + (c.submission_check_mode === "person" ? names.get(c.submission_check_person) || "someone" : c.submission_check_mode === "biller" ? "the biller who sent it" : "not set")
-    + (scope.includes("submission") ? ", recheck " + subcheckHours(c) + " working hours after submitting" : ""));
   out.push("Payment received: " + (c.pay_close === "pms" ? "the account is closed in the PMS, no payment posting" : "standard"));
   out.push("Resubmissions go to: " + (c.resub_person ? names.get(c.resub_person) || "someone" : "the people who work Submission"));
   return out;
@@ -6539,7 +6524,7 @@ const plainName = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase
    weeks, and an email when one is set up. Someone taken off it (its billers, or a responsibility moved to someone else) who no
    longer works it gives its claims on their list back to the pool, as when a share is taken back (R4-C). */
 const RESP_LABEL = { ar_lead: "AR follow-up person (accountable)", ar_backup: "AR follow-up backup", posting_lead: "Payment posting person", posting_backup: "Payment posting backup",
-  submission_lead: "Submission person", submission_backup: "Submission backup", submission_check_person: "Submission follow-up person (the recheck after submitting)", rejection_lead: "Rejections person", rejection_backup: "Rejections backup",
+  submission_lead: "Submission person", submission_backup: "Submission backup", rejection_lead: "Rejections person", rejection_backup: "Rejections backup",
   ar_backup2: "AR follow-up backup 2", posting_backup2: "Payment posting backup 2", submission_backup2: "Submission backup 2", rejection_backup2: "Rejections backup 2",
   ev_lead: "Eligibility Verification supervisor (accountable)", ev_backup: "Eligibility Verification supervisor 2", ev_backup2: "Eligibility Verification supervisor 3" };
 async function noticeResponsibility(env, actor, client, before, after) {
@@ -6584,7 +6569,7 @@ async function noticeResponsibility(env, actor, client, before, after) {
    clients shared with them person-to-person. user.scope is null (everything) or the list of client ids.
    pre: scopePre's one read of the clients and of every share, for many people at once (two queries, not two a person). */
 const SCOPE_CLIENTS_SQL = `SELECT id, roster_names_json, team_json, team_off_json, ar_mode, ar_lead, ar_backup, posting_mode, posting_lead, posting_backup, submission_mode, submission_lead, submission_backup,
-    submission_check_mode, submission_check_person, rejection_mode, rejection_lead, rejection_backup, ar_backup2, posting_backup2, submission_backup2, rejection_backup2, ev_mode, ev_lead, ev_backup, ev_backup2, qa_people_json, qa_auditors_json, name, code, files_show_json, resub_person FROM clients`;
+    rejection_mode, rejection_lead, rejection_backup, ar_backup2, posting_backup2, submission_backup2, rejection_backup2, ev_mode, ev_lead, ev_backup, ev_backup2, qa_people_json, qa_auditors_json, name, code, files_show_json, resub_person FROM clients`;
 /* The auditor of each scope (owner, 24 Dec 2026: "quality auditor for each scope"): AR's are the client's QA people. */
 const AUDIT_SCOPES = ["ar", "posting", "submission", "rejection", "ev"];
 const auditPicksOf = (cls, userId) => { const out = {}; for (const c of cls) { const m = jsonObj(c.qa_auditors_json); for (const k of AUDIT_SCOPES.slice(1)) if (Array.isArray(m[k]) && m[k].includes(userId)) (out[k] = out[k] || new Set()).add(c.id); } return out; };
@@ -6647,7 +6632,7 @@ async function billerPre(env, ids, rows = null) {
   return { ...(await scopePre(env)), users: new Map(got.filter((r) => r.active).map((r) => [r.id, r])) };
 }
 /* Who a hand-off may be given to (the same idea as billerFor, for the desks): the active people of its desk (Payment posting for a
-   posting hand-off; Submission for a submission, a rejection or a recheck) who can work the claim's client: it is in their
+   posting hand-off; Submission for a submission or a rejection) who can work the claim's client: it is in their
    projects, they are set on it, or it is shared with them to edit (a view-only share is not enough). deskTeam reads everyone on
    a desk once; onDeskFor answers for one hand-off. The Posting & submission tab offers exactly this list. */
 async function deskTeam(env) {
@@ -8867,7 +8852,7 @@ const placeholderEmail = (row) => (row.emp_id || row.name).toLowerCase().replace
    (set on the client profile): Need to Post / Posting Correction -> Payment Posting; resubmission,
    paper claim and correction actions -> Submission. TAT: 24 working hours, Saturday and Sunday skipped (IST). */
 const HANDOFF_TAT_HOURS = 24;
-/* The client's TAT for a department, in working hours: Payment posting, or Submission (also for Rejections and the recheck). */
+/* The client's TAT for a department, in working hours: Payment posting, or Submission (also for Rejections). */
 const tatHours = (cl, dept) => { const v = Number(cl && cl[(dept === "posting" ? "posting" : "submission") + "_tat_hours"]); return v > 0 ? v : HANDOFF_TAT_HOURS; };
 /* Payment posting with a balance left (the owner, Dec 2026): a reason from the list and a next action are needed; "No action needed"
    only for "Claim already posted"; Other (reason or action) needs a comment; a payment over the balance needs the credit box (then it
@@ -8902,8 +8887,8 @@ function postingBalanceRule(c, proof, p) {
 const DEPT_LABEL = { posting: "Payment Posting", submission: "Submission", subcheck: "Submission follow-up", rejection: "Rejections", ev: "EV" };
 /* Who gets a new hand-off for a department of a client: the lead set on the profile, or the backup when the lead is not active.
    null when the department is not done by a person, or nobody set is active. */
-/* Everyone set on a client for a desk: its person, backup 1 and backup 2 (the recheck has its one person). */
-const deskSetOn = (cl, dept) => !cl ? [] : dept === "subcheck" ? [cl.submission_check_person].filter(Boolean)
+/* Everyone set on a client for a desk: its person, backup 1 and backup 2 */
+const deskSetOn = (cl, dept) => !cl ? []
   : cl[dept + "_mode"] === "person" ? [cl[dept + "_lead"], cl[dept + "_backup"], cl[dept + "_backup2"]].filter(Boolean) : [];
 /* Who has the desk lead's powers on a client's hand-offs of one desk: that desk's person and backups. Rejections is part of the
    Submission team (the Submission tab lists it): the client's Submission person and backups act on its Rejections claims too
@@ -8912,7 +8897,7 @@ const deskActOn = (cl, dept) => (dept === "rejection" ? [...new Set([...deskSetO
 /* 2.274.0 (owner, 30 Dec 2026: the only Responsible person on NAEC's Submission saw 13 claims, the supervisor 70): who works a client's
    Submission (Responsible on its card) sees and works its open claims that are not given to anyone yet, not only the ones given to them.
    Returns "client|dept"; only the clients that have such a claim are read. Submission and Rejections; Payment posting stays as it was. */
-const DESK_FREE = "status IN ('pending','assigned','client') AND assigned_to IS NULL AND dept IN ('submission','rejection','subcheck')";
+const DESK_FREE = "status IN ('pending','assigned','client') AND assigned_to IS NULL AND dept IN ('submission','rejection')";
 async function deskFreeSet(env, user) {
   const out = new Set();
   if (!user || user.is_admin || user.role === "supervisor" || !["submission", "both"].includes(deskOf(user))) return out;
@@ -8920,19 +8905,19 @@ async function deskFreeSet(env, user) {
   if (!ids.length) return out;
   const cls = await all(env, `SELECT * FROM clients WHERE id IN ${IN_LIST}`, listArg(ids)), users = await all(env, "SELECT * FROM users WHERE active = 1");
   for (const cl of cls) {
-    if (deskResponsible(cl, "submission", users).ids.includes(user.id)) for (const d of ["submission", "rejection", "subcheck"]) out.add(cl.id + "|" + d);
+    if (deskResponsible(cl, "submission", users).ids.includes(user.id)) for (const d of ["submission", "rejection"]) out.add(cl.id + "|" + d);
     else if (deskResponsible(cl, "rejection", users).ids.includes(user.id)) out.add(cl.id + "|rejection");
   }
   return out;
 }
 /* 2.274.0 (owner, 30 Dec 2026: "Send the submission and posting claims of AR to responsible person. If has two person assign them equal divide them"):
-   every minute the open claims AR sent to Payment posting or Submission (Rejections and rechecks with it) that nobody has go to the people who
+   every minute the open claims AR sent to Payment posting or Submission (Rejections with it) that nobody has go to the people who
    work that desk on the client card (Responsible). Two or more: the next claim goes to who was given the fewest today, so each gets the same
    number; a tie goes to who has fewer open. Only the ones in today share, all of them when nobody is in. Nobody Responsible: it waits for the
    team lead as before. New claims from an inventory (no AR biller) are left to the upload and the ledger, which pick their person. */
 const DESK_SHARE_MAX = 100;
 async function deskShareRun(env, now = Date.now()) {
-  const list = await all(env, `SELECT id, claim_id, client_id, dept FROM handoffs WHERE status IN ('pending','assigned','client') AND assigned_to IS NULL AND dept IN ('posting','submission','rejection','subcheck')
+  const list = await all(env, `SELECT id, claim_id, client_id, dept FROM handoffs WHERE status IN ('pending','assigned','client') AND assigned_to IS NULL AND dept IN ('posting','submission','rejection')
       AND NOT (biller_id IS NULL AND saag_action = 'Need to submit') AND claim_id IN (SELECT id FROM claims) ORDER BY due_at, id LIMIT 5000`);
   if (!list.length) return { given: 0 };
   const cls = new Map((await all(env, `SELECT * FROM clients WHERE active = 1 AND id IN ${IN_LIST}`, listArg([...new Set(list.map((h) => h.client_id))]))).map((c) => [c.id, c]));
@@ -8940,7 +8925,7 @@ async function deskShareRun(env, now = Date.now()) {
   for (const h of list) {
     const cl = cls.get(h.client_id); if (!cl) continue;
     // one person gets every resubmission of this client (2.297.0), in today or not
-    let ids = cl.resub_person && ["submission", "rejection"].includes(h.dept) && byId.has(cl.resub_person) ? [cl.resub_person] : deskResponsible(cl, h.dept === "subcheck" ? "submission" : h.dept, users).ids;
+    let ids = cl.resub_person && ["submission", "rejection"].includes(h.dept) && byId.has(cl.resub_person) ? [cl.resub_person] : deskResponsible(cl, h.dept, users).ids;
     if (!ids.length && h.dept === "rejection") ids = deskResponsible(cl, "submission", users).ids;
     if (!ids.length) continue;
     const kind = h.dept === "posting" ? "posting" : "submission", k = h.client_id + "|" + kind + "|" + ids.slice().sort().join();
@@ -8954,7 +8939,7 @@ async function deskShareRun(env, now = Date.now()) {
   const who = { id: AUTO_ALLOC_BY, name: "Brahmastra" }, plan = [];
   for (const g of groups.values()) {
     const here = g.ids.filter(isIn), people = here.length ? here : g.ids;
-    const depts = g.kind === "posting" ? "'posting'" : "'submission','rejection','subcheck'";
+    const depts = g.kind === "posting" ? "'posting'" : "'submission','rejection'";
     const had = new Map((await all(env, `SELECT assigned_to, SUM(CASE WHEN assigned_at >= ? THEN 1 ELSE 0 END) AS today, SUM(CASE WHEN status IN ('pending','assigned','client') THEN 1 ELSE 0 END) AS open_n
       FROM handoffs WHERE assigned_to IN ${IN_LIST} AND client_id = ? AND dept IN (${depts}) GROUP BY assigned_to`, istDayStart(istISO(now)), listArg(people), g.cid)).map((r) => [r.assigned_to, r]));
     const n = new Map(people.map((id) => [id, { id, today: (had.get(id) || {}).today || 0, open: (had.get(id) || {}).open_n || 0, name: byId.get(id).name || "" }]));
@@ -8982,9 +8967,9 @@ async function deskSetFor(env, user) {
   const out = new Set();
   if (!user) return out;
   const u = user.id, rows = await all(env, `SELECT id, posting_mode, posting_lead, posting_backup, posting_backup2, submission_mode, submission_lead, submission_backup,
-      submission_backup2, rejection_mode, rejection_lead, rejection_backup, rejection_backup2, submission_check_person, ev_mode, ev_lead, ev_backup, ev_backup2 FROM clients
-    WHERE ? IN (posting_lead, posting_backup, posting_backup2, submission_lead, submission_backup, submission_backup2, rejection_lead, rejection_backup, rejection_backup2, submission_check_person, ev_lead, ev_backup, ev_backup2)`, u);
-  for (const cl of rows) for (const d of ["posting", "submission", "rejection", "subcheck", "ev"]) if (deskActOn(cl, d).includes(u)) out.add(cl.id + "|" + d);
+      submission_backup2, rejection_mode, rejection_lead, rejection_backup, rejection_backup2, ev_mode, ev_lead, ev_backup, ev_backup2 FROM clients
+    WHERE ? IN (posting_lead, posting_backup, posting_backup2, submission_lead, submission_backup, submission_backup2, rejection_lead, rejection_backup, rejection_backup2, ev_lead, ev_backup, ev_backup2)`, u);
+  for (const cl of rows) for (const d of ["posting", "submission", "rejection", "ev"]) if (deskActOn(cl, d).includes(u)) out.add(cl.id + "|" + d);
   return out;
 }
 /* The one person a client's resubmissions go to (client card, Workflow), while active. */
@@ -9055,9 +9040,6 @@ async function saveWay(env, user, c, p) {
   }
   // the one before: their open resubmissions go to the people who work Submission, at the next minute
   if (!rid && c.resub_person) { const dp = await deskPeople(env, after, "submission"); if (dp) await run(env, `UPDATE handoffs SET status = CASE WHEN status = 'assigned' THEN 'pending' ELSE status END, assigned_to = NULL, assigned_at = NULL WHERE ${REDO} AND assigned_to = ?`, c.id, c.resub_person); }
-  // and the rechecks they still have go on too, so none waits with someone who may no longer open the client
-  if (c.resub_person && c.resub_person !== rid) { const to = who ? who.id : ((await deskPeople(env, after, "submission")) || {}).lead;
-    if (to && to !== c.resub_person) await run(env, "UPDATE handoffs SET assigned_to = ?, lead_id = CASE WHEN lead_id = ? THEN ? ELSE lead_id END WHERE client_id = ? AND dept = 'subcheck' AND status IN ('pending','assigned','client') AND assigned_to = ?", to, c.resub_person, to, c.id, c.resub_person); }
   const diff = diffLines(await describeProfile(env, c), await describeProfile(env, after));
   if (diff.length) await audit(env, user.id ? user : null, "client.save", c.id, diff.join("; ") + (moved ? `; ${plural5(moved, "open resubmission", "open resubmissions")} moved` : "") + (back.length ? `; ${plural5(back.length, "claim", "claims")} came back from Payment posting` : ""));
   await noticeResponsibility(env, user.id ? user : DAY_SYS, c, c, after);
@@ -9125,8 +9107,8 @@ async function sendToDesk(env, user, clientId, saag, targets, now, billerId, led
    to the others who work it, in equal shares (deskShareRun), else to that person. Still on the card for the desk in another place: they keep them. */
 const LEFT_DESKS = ["ar", "posting", "submission", "rejection", "ev"];
 const onCardFor = (cl, desk, uid, users) => !!cl && ((desk === "rejection" ? deskActOn(cl, desk) : deskSetOn(cl, desk)).includes(uid) || deskResponsible(cl, desk, users).ids.includes(uid));
-// the hand-off departments a desk's removal covers for this person: Submission with its rechecks, and its Rejections when they are not on those
-const leftDepts = (cl, desk, uid, users) => (onCardFor(cl, desk, uid, users) ? [] : desk === "submission" ? ["submission", "subcheck", ...(onCardFor(cl, "rejection", uid, users) ? [] : ["rejection"])] : desk === "ar" ? [] : [desk]);
+// the hand-off departments a desk's removal covers for this person: Submission, and its Rejections when they are not on those
+const leftDepts = (cl, desk, uid, users) => (onCardFor(cl, desk, uid, users) ? [] : desk === "submission" ? ["submission", ...(onCardFor(cl, "rejection", uid, users) ? [] : ["rejection"])] : desk === "ar" ? [] : [desk]);
 /* what a save took away, from the client's row before and after it: [{ user_id, desk, role }] */
 function rolesLost(before, after, users) {
   const out = [], put = (user_id, desk, role) => { if (!onCardFor(after, desk, user_id, users) && !out.some((x) => x.user_id === user_id && x.desk === desk)) out.push({ user_id, desk, role }); };
@@ -9175,10 +9157,6 @@ async function moveLeftClaims(env, cl, r, users, byId, name) {
     got.forEach((x) => moved.add(x.id));
   } else {
     const depts = leftDepts(cl, r.desk, P, users);
-    if (r.desk === "submission" && cl.submission_check_mode === "person" && cl.submission_check_person === P) {
-      await run(env, "UPDATE clients SET submission_check_person = ? WHERE id = ? AND submission_check_person = ?", to.id, cl.id, P);
-      await audit(env, who, "client.responsibility", cl.id, `Submission follow-up: ${to.name}  (was: ${name}, who was taken off Submission)`);
-    }
     const share = r.role === "resp" && deskResponsible(cl, r.desk, users).ids.some((x) => x !== P);
     const hs = await all(env, `SELECT * FROM handoffs WHERE client_id = ? AND +status IN ('pending','assigned','client') AND (lead_id = ? OR backup_id = ? OR assigned_to = ?) AND dept IN ${IN_LIST}`, cl.id, P, P, P, listArg(depts));
     for (const h of hs) {
@@ -9213,7 +9191,7 @@ async function moveLeftClaims(env, cl, r, users, byId, name) {
 /* Once: the people taken off before this version, from the bell lines of the last two weeks (noticeResponsibility writes one each time). */
 async function roleLeftBefore(env) {
   if (await getSetting(env, "role_left_filled", 0)) return;
-  const byLabel = Object.entries(RESP_LABEL).filter(([k]) => k !== "submission_check_person").map(([k, v]) => [` (${v}).`, k.split("_")[0]]);
+  const byLabel = Object.entries(RESP_LABEL).map(([k, v]) => [` (${v}).`, k.split("_")[0]]);
   const users = await all(env, "SELECT * FROM users WHERE active = 1"), cls = new Map((await all(env, "SELECT * FROM clients")).map((c) => [c.id, c])), put = [];
   for (const x of await all(env, "SELECT user_id, client_id, at, text FROM user_notices WHERE text LIKE '% took you off %' ORDER BY at")) {
     const hit = byLabel.find(([l]) => String(x.text).endsWith(l)), cl = cls.get(x.client_id);
@@ -9245,29 +9223,36 @@ async function rerouteHandoffs(env, userId, clientId = null) {
   for (const h of open) {
     if (!cls.has(h.client_id)) cls.set(h.client_id, await one(env, "SELECT * FROM clients WHERE id = ?", h.client_id));
     const cl = cls.get(h.client_id);
-    const desk = h.dept === "subcheck" ? null : await deskPeople(env, cl, h.dept);
+    const desk = await deskPeople(env, cl, h.dept);
     const backupOk = h.backup_id && h.backup_id !== userId ? await one(env, "SELECT id FROM users WHERE id = ? AND active = 1", h.backup_id) : null;
     let lead = h.lead_id, backup = h.backup_id === userId ? null : h.backup_id;
     if (h.lead_id === userId) {
       lead = backupOk ? h.backup_id : desk && desk.lead !== userId ? desk.lead : null;
       backup = desk && desk.backup && desk.backup !== lead ? desk.backup : null;
     }
-    if (h.dept === "subcheck" && h.lead_id === userId && !lead) {
-      // The recheck: the client's follow-up person when active, otherwise the AR biller of the claim.
-      const p = cl && cl.submission_check_mode === "person" && cl.submission_check_person && cl.submission_check_person !== userId ? await one(env, "SELECT id FROM users WHERE id = ? AND active = 1", cl.submission_check_person) : null;
-      lead = p ? p.id : null;
-    }
     if (!lead) continue; // nobody active to take it: it stays for the team lead to see on the desk dashboard
-    const assigned = h.assigned_to === userId ? (h.dept === "subcheck" ? lead : null) : h.assigned_to;
+    const assigned = h.assigned_to === userId ? null : h.assigned_to;
     stmts.push(env.DB.prepare("UPDATE handoffs SET lead_id = ?, backup_id = ?, assigned_to = ?, status = CASE WHEN status = 'assigned' AND ? IS NULL THEN 'pending' ELSE status END WHERE id = ?").bind(lead, backup, assigned, assigned, h.id));
   }
   if (stmts.length) await batchAll(env, stmts, 40);
   return stmts.length;
 }
-// After a claim is submitted, the follow-up check (accepted or rejected?) opens this many working hours later: 48, or sooner
-// when the client needs it (a supervisor sets it on the client profile). Never later than 48: anything more is 48.
-const SUBCHECK_HOURS = 48;
-const subcheckHours = (cl) => { const v = Math.round(Number(cl && cl.subcheck_hours)); return v >= 1 && v <= SUBCHECK_HOURS ? v : SUBCHECK_HOURS; };
+/* No Submission follow-up (owner, 31 Dec 2026, 2.306.0: "we'll be removing submission follow up workflow", "remove those claims from their
+   allocation"). A submitted claim is done for Submission: AR follows up in 15 days, and a rejection comes in as AR's Claim Rejected
+   entry. The ones still open leave everyone's list (kept in handoffs_off, so nothing is lost); a claim one of them had put on "waiting on
+   the client" is Submitted again. Runs every minute; one indexed read when there is nothing to do. Those finished before stay in the history. */
+async function subcheckOff(env) {
+  const rows = await all(env, "SELECT * FROM handoffs WHERE dept = 'subcheck' AND status IN ('pending','assigned','client') LIMIT 400"), now = Date.now();
+  for (const part of chunks(rows, 40)) {
+    const ids = listArg(part.map((h) => h.id)), waiting = listArg(part.map((h) => h.claim_id));
+    await env.DB.batch([...part.map((h) => env.DB.prepare("INSERT OR IGNORE INTO handoffs_off (id, claim_id, client_id, at, row_json) VALUES (?,?,?,?,?)").bind(h.id, h.claim_id, h.client_id, now, JSON.stringify(h))),
+      env.DB.prepare(`UPDATE tat_holds SET cleared_at = ? WHERE kind = 'handoff' AND cleared_at IS NULL AND ref_id IN ${IN_LIST}`).bind(now, ids),
+      env.DB.prepare(`DELETE FROM handoffs WHERE id IN ${IN_LIST}`).bind(ids),
+      env.DB.prepare(`UPDATE claims SET handoff_status = 'submitted', last_bucket = CASE WHEN last_bucket = 'Client' THEN 'Payer' ELSE last_bucket END, state_reason = '', updated_at = ? WHERE id IN ${IN_LIST} AND handoff_status IN ('submission_client','with_submission')
+        AND state NOT IN ('closed','excluded') AND NOT EXISTS (SELECT 1 FROM handoffs h WHERE h.claim_id = claims.id AND h.status IN ('pending','assigned','client'))`).bind(now, waiting)]);
+  }
+  return rows.length;
+}
 // A claim waiting on the client comes back to the open list as "Chase the client" after 3 working days.
 const CHASE_HOURS = 72;
 // Hand-offs with this many hours or less left are flagged at the top and to the team lead.
@@ -9280,19 +9265,18 @@ const REJECT_CODES = ["Subscriber / member ID invalid", "Patient name or DOB mis
 const CLIENT_SENT_HOW = ["Email", "Client portal", "Call", "Fax", "Other"];
 // While a claim is with Payment Posting, Submission or Rejections it is "In process" for AR (not on a biller's list).
 const IN_PROCESS = "in_process";
-// The claim status prefix for each department's outcomes (the follow-up check reports as Submission).
+// The claim status prefix for each department's outcomes (an old follow-up check reports as Submission).
 const HO_PREFIX = { posting: "posting", submission: "submission", subcheck: "submission", rejection: "rejection", ev: "ev" };
 const BACK_REASONS = ["Wrong department", "Not ready to post / submit", "Missing or wrong information from AR", "Duplicate request", "Other"];
 const CLIENT_REASONS = { posting: ["Need EOB / ERA from the client", "Need payment / deposit details", "Need patient or account details", "Other"],
   submission: ["Need corrected demographics / insurance", "Need signature or documents", "Need authorization / referral", "Need coding clarification", "Other"] };
 // owner, 14 Dec 2026 (2.143.0): only Need to Resubmit goes to Submission; a paper claim is the client's (bucket Client, no desk)
 const HANDOFF_ROUTES = [[/^Need to Post\/Posting Correction$/i, "posting"], [/^(Need to submit|Need to Resubmit)$/i, "submission"]];
-/* The scope of work on a client profile, and the responsibility columns behind each. Submission follow-up (the 48-hour
-   recheck) belongs to Submission. */
+/* The scope of work on a client profile, and the responsibility columns behind each. */
 const SERVICES = [["ar", "AR follow-up"], ["posting", "Payment posting"], ["submission", "Submission"], ["rejection", "Rejections"], ["ev", "Eligibility Verification"]];
 const SERVICE_NAME = Object.fromEntries([...SERVICES, ["subcheck", "Submission follow-up"]]);
 const RESP_PEOPLE = [["ar_mode", "ar_lead"], ["ar_mode", "ar_backup"], ["posting_mode", "posting_lead"], ["posting_mode", "posting_backup"], ["submission_mode", "submission_lead"], ["submission_mode", "submission_backup"],
-  ["submission_check_mode", "submission_check_person"], ["rejection_mode", "rejection_lead"], ["rejection_mode", "rejection_backup"], ["ev_mode", "ev_lead"], ["ev_mode", "ev_backup"],
+  ["rejection_mode", "rejection_lead"], ["rejection_mode", "rejection_backup"], ["ev_mode", "ev_lead"], ["ev_mode", "ev_backup"],
   ["ar_mode", "ar_backup2"], ["posting_mode", "posting_backup2"], ["submission_mode", "submission_backup2"], ["rejection_mode", "rejection_backup2"], ["ev_mode", "ev_backup2"]];
 /* ---- Who works each desk (Responsible) and who answers for it (Accountable) (owner, 14 Dec 2026, 2.136.0) ----
    Accountable: the desk's person on the client profile (the team lead; for AR the person who made the client, by default),
@@ -9321,7 +9305,7 @@ function deskResponsible(cl, dept, users) {
   }
   return { ids: out, auto: true };
 }
-/* Everyone a hand-off of this desk can be given to on this client: the Responsible team (Submission and its rechecks with
+/* Everyone a hand-off of this desk can be given to on this client: the Responsible team (Submission with
    Rejections' team too), then the desk's team lead and backups. */
 function deskTeamIds(cl, hdept, users) {
   if (!cl) return [];
@@ -9359,8 +9343,8 @@ function raciMailPeople(ctx, c, depts) {
   return to.length ? { to, cc } : { to: cc, cc: [] };
 }
 /* The Workflow tab (owner, 22 Dec 2026: "a separate tab like workflow client wise, whatever is assign to them they will see it"):
-   the clients and the parts of their scope this person is set on, on the client card (the person, backup 1 or 2, or the one who
-   rechecks submitted claims), with the people and settings the chart shows. A manager also sees the clients of their own projects,
+   the clients and the parts of their scope this person is set on, on the client card (the person, backup 1 or 2),
+   with the people and settings the chart shows. A manager also sees the clients of their own projects,
    the admin and the VP every client. Names of the team and numbers only: no claims and no patients. */
 async function workflowMine(env, user) {
   const all_ = !!(user.is_admin || user.access_all), manager = !all_ && user.roster_kind === "manager" && user.role === "supervisor";
@@ -9373,14 +9357,12 @@ async function workflowMine(env, user) {
     const named = (k) => c[k + "_mode"] === "person" && !!c[k + "_lead"];
     let scope = jsonList(c.scope_json).filter((k) => SERVICE_NAME[k]);
     if (!scope.length) scope = SERVICES.map(([k]) => k).filter(named);   // an old client with no scope of work saved yet
-    const checker = c.submission_check_mode === "person" ? c.submission_check_person : null;
     const team = manager && inScope(user, c.id) && canEditClient(user, c.id);
     const as = (k) => {
       if (c[k + "_mode"] === "person") {
         if (c[k + "_lead"] === user.id) return "lead";
         if ([c[k + "_backup"], c[k + "_backup2"]].includes(user.id)) return "backup";
       }
-      if (k === "submission" && checker === user.id) return "check";
       if (all_ || (k === "ev" && evIds.has(c.id))) return "team";
       return team && (evo ? k === "ev" : !desk || desk.includes(k)) ? "team" : null;
     };
@@ -9389,7 +9371,7 @@ async function workflowMine(env, user) {
     const people = {};
     for (const k of scope) people[k] = { lead: (named(k) && nm.get(c[k + "_lead"])) || "",
       backups: c[k + "_mode"] === "person" ? [c[k + "_backup"], c[k + "_backup2"]].map((id) => nm.get(id)).filter(Boolean) : [], workers: deskResponsible(c, k, users).ids.map((id) => nm.get(id)).filter(Boolean) };
-    out.push({ id: c.id, name: c.name, scope, mine, people, pay_close: c.pay_close || "", resub: (c.resub_person && nm.get(c.resub_person)) || "", checker: (checker && nm.get(checker)) || "", tat: { posting: tatHours(c, "posting"), submission: tatHours(c, "submission"), recheck: subcheckHours(c) },
+    out.push({ id: c.id, name: c.name, scope, mine, people, pay_close: c.pay_close || "", resub: (c.resub_person && nm.get(c.resub_person)) || "", tat: { posting: tatHours(c, "posting"), submission: tatHours(c, "submission") },
       ledger: { posting: ledgers.has(c.id + "|posting"), submission: ledgers.has(c.id + "|submission"), fax: ledgers.has(c.id + "|fax"), two: ledgers.has(c.id + "|two") }, pms: pms.has(c.id) });
   }
   return { clients: out };
@@ -9409,17 +9391,17 @@ function profileGaps(c, locCount, activeIds) {
   if (!scope.length) for (const s of ["posting", "submission", "rejection"]) { const [m, l] = RESP_COLS[s]; if (c[m] === "person" && c[l] && !activeIds.has(c[l])) g.push(SERVICE_NAME[s] + " responsible person (the one set is no longer active)"); }
   return g;
 }
-const RESP_COLS = { ar: ["ar_mode", "ar_lead", "ar_backup"], posting: ["posting_mode", "posting_lead", "posting_backup"], submission: ["submission_mode", "submission_lead", "submission_backup"], subcheck: ["submission_check_mode", "submission_check_person", null],
+const RESP_COLS = { ar: ["ar_mode", "ar_lead", "ar_backup"], posting: ["posting_mode", "posting_lead", "posting_backup"], submission: ["submission_mode", "submission_lead", "submission_backup"],
   rejection: ["rejection_mode", "rejection_lead", "rejection_backup"], ev: ["ev_mode", "ev_lead", "ev_backup"] };
 const BACKUP2 = { ar: "ar_backup2", posting: "posting_backup2", submission: "submission_backup2", rejection: "rejection_backup2", ev: "ev_backup2" };
 /* A short stamp of what the client profile form holds (name, code, follow-up, Active, scope, targets, TATs, the people). The page
    sends back the stamp it opened the form with; a save made from an older copy (someone saved the client since) is refused,
    so it never silently undoes their change. */
-const CLIENT_STAMP_COLS = ["name", "code", "follow_up_days", "active", "scope_json", "targets_json", ...Object.values(RESP_COLS).flat().filter(Boolean), ...Object.values(BACKUP2), "posting_tat_hours", "submission_tat_hours", "subcheck_hours"];
+const CLIENT_STAMP_COLS = ["name", "code", "follow_up_days", "active", "scope_json", "targets_json", ...Object.values(RESP_COLS).flat().filter(Boolean), ...Object.values(BACKUP2), "posting_tat_hours", "submission_tat_hours"];
 const clientStamp = (c) => { let h = 2166136261; for (const ch of JSON.stringify(CLIENT_STAMP_COLS.map((k) => (c[k] == null ? null : c[k])))) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h.toString(36); };
 const handoffDeptOf =(action) => { for (const [re, d] of HANDOFF_ROUTES) if (re.test(String(action || "").trim())) return d; return ""; };
 const REJECT_REASONS = REJECT_CODES;
-const ASSIST_REASONS = { subcheck: ["Payer has no record yet", "Cannot reach the payer / portal", "Other"], posting: ["No EOB / ERA", "Amount mismatch", "Patient / account not found", "Payer not set up", "Duplicate payment", "Other"],
+const ASSIST_REASONS = { posting: ["No EOB / ERA", "Amount mismatch", "Patient / account not found", "Payer not set up", "Duplicate payment", "Other"],
   submission: ["Missing claim data", "Clearinghouse rejection", "No payer ID / address", "Authorization missing", "Duplicate claim", "Other"] };
 ASSIST_REASONS.rejection = ASSIST_REASONS.submission;
 /* Every TAT counts working hours only: Monday to Friday, IST. Saturday, Sunday and the company holidays from Purview Shastra
@@ -9492,8 +9474,6 @@ const reviewShape = (r) => ({ ...r, posted: r.state === "closed" && r.handoff_st
 async function reviewPeople(env, user) {
   return (await visibleUsers(env, user)).filter((u) => u.active && u.role === "user" && !userDesk(u)).map((u) => ({ id: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name));
 }
-/* The biller of a recheck: the one who sent the claim for (re)submission, or whose list it is on, or who last worked it. */
-const isRecheckBiller = (user, h, c) => !!user && (h.biller_id === user.id || (!!c && (c.assigned_to === user.id || c.last_worked_by === user.id)));
 /* Who may see and act on a claim through a hand-off: the department lead, the backup, and the person it is assigned to. */
 async function handoffRole(env, user, claimId) {
   const rows = await all(env, "SELECT lead_id, backup_id, assigned_to, client_id, dept, status FROM handoffs WHERE claim_id = ?", claimId);
@@ -9548,10 +9528,10 @@ const postedClosed = (c) => !!c && c.state === "closed" && c.handoff_status === 
 // posted by a ledger and waiting for the AR biller to review and close (2.133.0): a second posted row does not post it again
 const postedWaiting = (c) => !!c && c.state !== "closed" && c.handoff_status === "posted" && /^Posted: AR to review and close/.test(c.state_reason || "");
 /* A claim waiting for assistance from AR after a desk sent it back: the claim's tag "Posting needs assistance from AR" (and the
-   same for Submission, with its rechecks, and Rejections) is its handoff_status <desk>_back, or the older <desk>_assist. The
+   same for Submission and Rejections) is its handoff_status <desk>_back, or the older <desk>_assist. The
    Claims filter "assist:<desk>" or "assist:any" lists exactly those. */
 const AR_ASSIST_STATUS = { posting: ["posting_back", "posting_assist"], submission: ["submission_back", "submission_assist"], rejection: ["rejection_back", "rejection_assist"] };
-// the desks of the Claims filter: Payment posting, Submission with its rechecks (as its tag), Rejections, or any desk
+// the desks of the Claims filter: Payment posting, Submission, Rejections, or any desk
 const FILTER_DESK_DEPTS = { posting: ["posting"], submission: ["submission", "subcheck"], rejection: ["rejection"], any: ["posting", "submission", "subcheck", "rejection"] };
 const handoffAssistStatuses = (v) => { const m = /^assist:(posting|submission|rejection|any)$/.exec(String(v || "")); if (!m) return null;
   return m[1] === "any" ? Object.values(AR_ASSIST_STATUS).flat() : AR_ASSIST_STATUS[m[1]]; };
@@ -11486,7 +11466,7 @@ async function pteamShare(env, user, payload) {
   if (!user.is_admin && !(await pstackSpan(env, user)).has(id)) throw denied("That person is not in your team.");
   return deskShare(env, user, payload, who, "posting");
 }
-/* the plan or the move for one desk: posting, or submission (its rechecks and rejections go along) */
+/* the plan or the move for one desk: posting, or submission (its rejections go along) */
 async function deskShare(env, user, payload, who, desk) {
   const id = who.id, onDesk = desk === "posting" ? pstackOn : (u) => tgDeskOf(u) === "submission", inD = `h.dept IN (${DESK_DEPTS[desk].map((x) => "'" + x + "'").join(",")})`;
   const now = Date.now(), today = istISO(now);
@@ -13779,7 +13759,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
       x.status = "submitted"; x.result = `Submitted: AR follow up on ${mdy(fu)}`;
     } else {
       // a claim open with this desk: its hand-off ends here (the ledger row is the desk's answer), so desk.toAR can take it
-      if (c) stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, note = ? WHERE claim_id = ? AND dept IN (${lg.kind === "posting" ? "'posting'" : "'submission','rejection','subcheck'"}) AND status IN ('pending','assigned','client')`)
+      if (c) stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, note = ? WHERE claim_id = ? AND dept IN (${lg.kind === "posting" ? "'posting'" : "'submission','rejection'"}) AND status IN ('pending','assigned','client')`)
         .bind(now, who.id, who.name, "Answered in the ledger: sent to AR", c.id));
       if (c && act.left != null && act.left > 0.005) stmts.push(env.DB.prepare("UPDATE claims SET balance = ?, updated_at = ? WHERE id = ? AND state <> 'closed'").bind(act.left, now, c.id));
       const nx = x.f.next || "";
@@ -14685,6 +14665,10 @@ const WFT_CLOSE = ["The poster posts, the submitter sends it again", async (X, e
   const ar = await X.claims(), ca = (ar.a || [])[0] || {}, cb = (ar.b || [])[0] || {};
   X.cell("a", "post", ca.state === "closed" ? "Posted, closed" : `Posted, but the claim is ${ca.state}`, ca.state === "closed", "The claim is closed"); X.cell("b", "sub", cb.handoff_status === "submitted" ? "Sent again" : cb.handoff_status || "nothing", cb.handoff_status === "submitted", "Submitted again, AR follows up");
   X.check("Nothing is left with the poster", !(await wftDesk(X, "po", "posting")).length);
+  // owner, 31 Dec 2026: no Submission follow-up. Not with the submitter, the team lead or the biller, and not on the claim
+  const left = (await all(env, "SELECT h.dept, h.status FROM handoffs h WHERE h.claim_id = ? AND (h.dept = 'subcheck' OR h.status IN ('pending','assigned','client'))", cb.id || "")).map((h) => h.dept + " " + h.status);
+  const seen = []; for (const [p, n] of [[who, "submitter"], ["sl", "team lead"]]) if ((await wftDesk(X, p, "submission")).some((h) => h.claim_id === cb.id)) seen.push(n);
+  X.check("Once sent, no follow-up is left with the submitter or the team lead", !!cb.id && !left.length && !seen.length, [...left, ...seen].join(", "));
 }];
 // AR's old inventory: what comes to allocation, and what must not
 const wftOldRows = (today) => [["j", -20, "", "Need Follow Up"], ["k", -21, "", "Need Follow Up"], ["l", -1, addDays(today, 14), "Need Follow Up"]].map(([k, d, fu, act]) => ({ match_key: "claim:wft-old-" + k, claim_no: "WFT-20" + k.toUpperCase(), account_no: "TO-" + k.toUpperCase(), patient: WFT_OLD[k][0],
@@ -15595,15 +15579,15 @@ const OPS = {
   /* Payment posting / submission responsibility on the client profile. */
   "clients.saveResponsibility": async ({ env, user, payload }) => {
     const dept = ownKey(RESP_COLS, payload.dept) ? payload.dept : "";
-    if (!dept) throw bad("Pick AR, payment posting, submission, submission follow-up or rejections.");
+    if (!dept) throw bad("Pick AR, payment posting, submission or rejections.");
     const [mcol, lcol, bcol] = RESP_COLS[dept];
     const c = await one(env, "SELECT * FROM clients WHERE id = ?", payload.client_id);
     if (!c) throw bad("Unknown client.");
     editableOr(user, c.id);
     const mode = ["person", "client", "biller", ""].includes(payload.mode) ? payload.mode : "";
-    // a part of the scope of work always has a responsible person (the 48-hour recheck may also be the biller who sent it)
-    const scope = jsonList(c.scope_json), needed = dept === "subcheck" ? scope.includes("submission") : scope.includes(dept);
-    if (needed && !(mode === "person" || (dept === "subcheck" && mode === "biller")))
+    // a part of the scope of work always has a responsible person
+    const scope = jsonList(c.scope_json), needed = scope.includes(dept);
+    if (needed && mode !== "person")
       throw bad(`${SERVICE_NAME[dept]} is in this client's scope of work, so it needs a responsible person. To stop it, take it out of the scope on the client profile.`);
     const lead = mode === "person" ? str(payload.lead, 60) || null : null;
     const backup = mode === "person" && bcol ? (str(payload.backup, 60) || null) : null, b2col = BACKUP2[dept] || null;
@@ -15615,7 +15599,7 @@ const OPS = {
     const set = { [mcol]: mode, [lcol]: lead, ...(bcol ? { [bcol]: backup } : {}), ...(b2col ? { [b2col]: backup2 } : {}) };
     await run(env, `UPDATE clients SET ${Object.keys(set).map((k) => k + " = ?").join(", ")} WHERE id = ?`, ...Object.values(set), c.id);
     // Open hand-offs follow the new lead / backup.
-    if (mode === "person") { const dp = await deskPeople(env, { ...c, ...set }, dept === "subcheck" ? "submission" : dept); await followHandoffs(env, c.id, dept, lead, dept === "subcheck" ? null : dp ? dp.backup : backup); }
+    if (mode === "person") { const dp = await deskPeople(env, { ...c, ...set }, dept); await followHandoffs(env, c.id, dept, lead, dp ? dp.backup : backup); }
     const before = await describeProfile(env, c);
     const after = await describeProfile(env, { ...c, ...set });
     await audit(env, user, "client.responsibility", c.id, diffLines(before, after).join("; ") || SERVICE_NAME[dept] + ": unchanged");
@@ -17912,7 +17896,7 @@ const OPS = {
     const now = Date.now();
     const cls = (await all(env, "SELECT id, name, posting_tat_hours, submission_tat_hours FROM clients WHERE active = 1 ORDER BY name")).filter((c) => leadFor(user, c.id) && (!payload.client_id || c.id === payload.client_id));
     const board = await tatBoard(env, cls.map((c) => c.id), now);
-    const label = (x) => x.group === "desks" ? (TAT_DEPTS.find(([k]) => k === x.dept) || [, x.dept])[1] + (x.recheck ? " · recheck" : "") : "Needs attention · " + (ATTN_PARTS.find(([k]) => k === x.part) || [, x.part])[1];
+    const label = (x) => x.group === "desks" ? (TAT_DEPTS.find(([k]) => k === x.dept) || [, x.dept])[1] : "Needs attention · " + (ATTN_PARTS.find(([k]) => k === x.part) || [, x.part])[1];
     const shape = (c, x) => ({ ...x, client_id: c.id, client_name: c.name, type: label(x), tat: x.group === "desks" ? (x.tat != null ? x.tat : tatHours(c, x.dept)) : ATTN_TAT_HOURS, can_hold: canEditClient(user, c.id) });
     const late = [], soon = [], held = [];
     // desk people: their own desk's tasks only (never AR's Needs attention, nor another desk's)
@@ -18448,7 +18432,7 @@ const OPS = {
     // closed this month: by when it was closed (a note added later does not count it again)
     const closed = await all(env, `SELECT client_id, COUNT(*) AS n, COALESCE(SUM(balance), 0) AS bal FROM claims WHERE client_id IN ${inIds} AND state = 'closed' AND COALESCE(closed_at, updated_at) >= ? GROUP BY 1`, idsArg, monthStart);
     // the desk tasks the scorecard's TAT counts (Payment posting, Submission, Rejections), past the client's TAT and not on hold;
-    // waiting on the client too (the clock keeps running). The recheck after submitting is not one: it has its own reminders.
+    // waiting on the client too (the clock keeps running). 
     const deskLate = await all(env, `SELECT h.client_id, h.dept, COUNT(*) AS n FROM handoffs h WHERE h.client_id IN ${inIds} AND h.dept IN ('posting','submission','rejection') AND h.status IN ('pending','assigned','client') AND h.due_at < ? AND NOT ${heldSql("h")} GROUP BY 1, 2`, idsArg, now, today);
     const escOpen = await all(env, `SELECT client_id, SUM(CASE WHEN kind = 'internal' THEN 0 ELSE 1 END) AS n, SUM(CASE WHEN kind = 'internal' THEN 1 ELSE 0 END) AS ni FROM escalations WHERE client_id IN ${inIds} AND status <> 'resolved' GROUP BY 1`, idsArg);
     // working days left in the month, today included (Monday to Friday)
@@ -19133,7 +19117,6 @@ const OPS = {
       ]);
       if (p) {
         for (const d of ["posting", "submission", "rejection", "ev"]) { const [, l, b] = RESP_COLS[d]; if (p.cols[l]) await followHandoffs(env, ex.id, d, p.cols[l], p.cols[b]); }
-        if (p.cols.submission_check_person) await followHandoffs(env, ex.id, "subcheck", p.cols.submission_check_person);
         const after = await describeProfile(env, { ...ex, ...p.cols, scope_json: JSON.stringify(p.scope), targets_json: JSON.stringify(p.targets) });
         changes.push(...diffLines(before, after));
         await noticeResponsibility(env, user, { id: ex.id, name }, ex, { ...ex, ...p.cols });
@@ -19216,7 +19199,7 @@ const OPS = {
       env.DB.prepare("DELETE FROM attachment_parts WHERE attachment_id IN (SELECT a.id FROM attachments a JOIN claims c ON c.id = a.claim_id WHERE c.client_id = ?)").bind(ex.id),
       env.DB.prepare("DELETE FROM attachments WHERE claim_id IN (SELECT id FROM claims WHERE client_id = ?)").bind(ex.id),
       env.DB.prepare("DELETE FROM claim_events WHERE claim_id IN (SELECT id FROM claims WHERE client_id = ?)").bind(ex.id),
-      env.DB.prepare("DELETE FROM handoffs WHERE client_id = ? OR claim_id IN (SELECT id FROM claims WHERE client_id = ?)").bind(ex.id, ex.id),
+      env.DB.prepare("DELETE FROM handoffs WHERE client_id = ? OR claim_id IN (SELECT id FROM claims WHERE client_id = ?)").bind(ex.id, ex.id), env.DB.prepare("DELETE FROM handoffs_off WHERE client_id = ?").bind(ex.id),
       // Its team tasks with their people, updates and files (the file data too).
       env.DB.prepare("DELETE FROM attachment_parts WHERE attachment_id IN (SELECT f.id FROM team_task_files f JOIN team_tasks t ON t.id = f.task_id WHERE t.client_id = ?)").bind(ex.id),
       ...["team_task_files", "team_task_updates", "team_task_people"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE task_id IN (SELECT id FROM team_tasks WHERE client_id = ?)`).bind(ex.id)),
@@ -19258,7 +19241,7 @@ const OPS = {
       // the history is kept, off the screens (2.273.0, owner 30 Dec 2026, security check point 12)
       env.DB.prepare("INSERT OR IGNORE INTO claim_events_kept (id, claim_id, client_id, claim_no, at, user_id, user_name, kind, text, data_json, kept_at) SELECT e.id, e.claim_id, c.client_id, COALESCE(c.claim_no, ''), e.at, e.user_id, e.user_name, e.kind, e.text, e.data_json, ? FROM claim_events e JOIN claims c ON c.id = e.claim_id WHERE c.client_id = ?").bind(Date.now(), ex.id),
       env.DB.prepare(`DELETE FROM claim_events WHERE ${inClient}`).bind(ex.id),
-      env.DB.prepare(`DELETE FROM handoffs WHERE client_id = ? OR ${inClient}`).bind(ex.id, ex.id),
+      env.DB.prepare(`DELETE FROM handoffs WHERE client_id = ? OR ${inClient}`).bind(ex.id, ex.id), env.DB.prepare("DELETE FROM handoffs_off WHERE client_id = ?").bind(ex.id),
       env.DB.prepare(`DELETE FROM tat_holds WHERE client_id = ? OR ${inClient}`).bind(ex.id, ex.id),
       ...["escalations", "detail_uploads", "inv_snapshots", "client_snapshots", "user_notices"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE client_id = ?`).bind(ex.id)),
       env.DB.prepare("DELETE FROM claims WHERE client_id = ?").bind(ex.id),
@@ -19980,7 +19963,7 @@ const OPS = {
     const [notes, files, events] = await Promise.all([
       all(env, "SELECT * FROM notes WHERE claim_id = ? ORDER BY created_at DESC LIMIT 300", c.id),
       all(env, "SELECT id, user_name, name, type, size, created_at FROM attachments WHERE claim_id = ? ORDER BY created_at DESC LIMIT 200", c.id),
-      all(env, "SELECT * FROM claim_events WHERE claim_id = ? ORDER BY at DESC LIMIT 500", c.id),
+      all(env, "SELECT * FROM claim_events WHERE claim_id = ? AND kind <> 'handoff_check' ORDER BY at DESC LIMIT 500", c.id),
     ]);
     const out = [], lockAt = await postedLockAt(env, c), raw0 = jsonObj(c.raw_json);
     // who last edited each entry (a team lead may edit a biller's entry), and the entries by id for the edit lines below
@@ -20120,7 +20103,7 @@ const OPS = {
     let changed = 0;
     // A claim a desk still has (Payment posting, Submission or Rejections; waiting on the client too) keeps its state until the
     // desk finishes it or sends it back to AR: the desk never works a claim AR closed, and its next step never opens one again.
-    // (The recheck after a submission is not a desk holding the claim: such a claim can be closed.)
+    // (An old follow-up after a submission is not a desk holding the claim: such a claim can be closed.)
     const atDesk = new Map();
     for (const part of chunks(ids, 80)) for (const r of await all(env, `SELECT h.claim_id, h.dept FROM handoffs h JOIN claims c ON c.id = h.claim_id
         WHERE h.claim_id IN (${part.map(() => "?").join(",")}) AND h.dept <> 'subcheck' AND h.status IN ('pending','assigned','client')${editScopeSql(user, "c.client_id")}`, ...part, ...editScopeArgs(user))) atDesk.set(r.claim_id, r.dept);
@@ -21122,7 +21105,7 @@ const OPS = {
     const size = Math.max(10, Math.min(500, Math.round(num(payload.page_size, 500))));
     const page = Math.max(1, Math.min(1000000, Math.round(num(payload.page, 1))));
     const totalH = ((await one(env, `SELECT COUNT(*) AS n FROM handoffs h JOIN claims c ON c.id = h.claim_id WHERE ${base}${vw}`, ...bargs, ...vwArgs)) || {}).n || 0, total = totalH + keptRows.length;
-    const rows = await all(env, `SELECT h.*, c.claim_no, c.patient, c.payer, c.plan, c.carrier, c.dos, c.balance, c.billed, c.cpt, c.last_note, c.last_status_code, c.last_sub_status, cl.name AS client_name, lo.name AS location_name, cl.posting_tat_hours AS cl_posting_tat, cl.submission_tat_hours AS cl_submission_tat, cl.subcheck_hours AS cl_subcheck_hours,
+    const rows = await all(env, `SELECT h.*, c.claim_no, c.patient, c.payer, c.plan, c.carrier, c.dos, c.balance, c.billed, c.cpt, c.last_note, c.last_status_code, c.last_sub_status, cl.name AS client_name, lo.name AS location_name, cl.posting_tat_hours AS cl_posting_tat, cl.submission_tat_hours AS cl_submission_tat,
         (SELECT COUNT(*) FROM handoffs r WHERE r.claim_id = h.claim_id AND r.status IN ('back','assistance')) AS returns,
         a.name AS assigned_name, l.name AS lead_name, b.name AS backup_name
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations lo ON lo.id = c.location_id
@@ -21130,7 +21113,7 @@ const OPS = {
       WHERE ${base}${vw} ORDER BY CASE WHEN h.dept = 'rejection' AND h.status IN ('pending','assigned') THEN 0 WHEN h.status IN ('pending','assigned','client') THEN 1 ELSE 2 END, CASE WHEN h.status IN ('pending','assigned') THEN h.due_at WHEN h.status = 'client' THEN h.paused_at ELSE -h.done_at END, h.rowid LIMIT ? OFFSET ?`, ...bargs, ...vwArgs, size, (page - 1) * size);
     // due soon and the time left are in working hours, as the TAT is (a task due Monday 02:00 is due soon on Friday 23:00)
     const soonCut = addWorkingHours(now, DUE_SOON_HOURS);
-    const whLeft = (h) => { const st0 = h.dept === "subcheck" && h.available_at ? h.available_at : h.created_at;
+    const whLeft = (h) => { const st0 = h.created_at;
       return { left_wh: Math.round((now <= h.due_at ? workingHoursBetween(now, h.due_at) : -workingHoursBetween(h.due_at, now)) * 10) / 10,
         used_pct: Math.max(0, Math.min(100, Math.round(100 * workingHoursBetween(st0, now) / Math.max(0.1, workingHoursBetween(st0, h.due_at))))) }; };
     // "Can't close yet": a task on hold (until its expected close date) is off Past TAT and the reminders; a team lead with edit
@@ -21146,11 +21129,11 @@ const OPS = {
       ...(open ? whLeft(h) : {}),
       hold: ho ? { id: ho.id, reason: ho.reason, note: ho.note || "", until: ho.until, by: ho.by_name || "", active: held } : null,
       can_hold: user.role === "supervisor" && canEditClient(user, h.client_id),
-      due_soon: open && !held && now <= h.due_at && h.due_at <= soonCut && !(h.dept === "subcheck" && h.available_at && now < h.available_at),
+      due_soon: open && !held && now <= h.due_at && h.due_at <= soonCut,
       chase: h.status === "client" && !!h.chase_at && now >= h.chase_at,
       can_assign: user.is_admin || deskLead(h), can_close: user.is_admin || deskLead(h) || h.assigned_to === user.id || isFree(user, h),
-      tat_hours: tatHours({ posting_tat_hours: h.cl_posting_tat, submission_tat_hours: h.cl_submission_tat }, h.dept), recheck_hours: subcheckHours({ subcheck_hours: h.cl_subcheck_hours }),
-      cl_posting_tat: undefined, cl_submission_tat: undefined, cl_subcheck_hours: undefined }; });
+      tat_hours: tatHours({ posting_tat_hours: h.cl_posting_tat, submission_tat_hours: h.cl_submission_tat }, h.dept),
+      cl_posting_tat: undefined, cl_submission_tat: undefined }; });
     if (keptRows.length) { const start = Math.max(0, (page - 1) * size - totalH);
       for (const k of keptRows.slice(start, start + size - out.length)) out.push({ ...k, row: undefined, claim_id: "", proof: {}, assigned_to: k.done_by, assigned_name: k.done_by_name, created_by_name: "", saag_action: "", can_assign: false, can_close: false, can_hold: false }); }
     // The TAT shown on top: the clients' own (one number when they all agree), else each row carries its own.
@@ -21161,8 +21144,7 @@ const OPS = {
         SUM(CASE WHEN h.status IN ('pending','assigned','client') AND ${heldSql} THEN 1 ELSE 0 END) AS held_n,
         SUM(CASE WHEN h.status IN (${onDesk}) THEN 1 ELSE 0 END) AS openall_n, SUM(CASE WHEN h.status IN (${onDesk}) AND h.assigned_to IS NULL THEN 1 ELSE 0 END) AS free_n,
         SUM(CASE WHEN h.status = 'client' THEN 1 ELSE 0 END) AS client_n, SUM(CASE WHEN h.dept = 'rejection' AND h.status IN ('pending','assigned') THEN 1 ELSE 0 END) AS rejection_n,
-        SUM(CASE WHEN h.status IN ('pending','assigned','client') AND h.due_at >= ${now} AND h.due_at <= ${addWorkingHours(now, DUE_SOON_HOURS)} AND NOT (h.dept = 'subcheck' AND COALESCE(h.available_at, 0) > ${now}) AND NOT ${heldSql} THEN 1 ELSE 0 END) AS due_soon_n,
-        SUM(CASE WHEN h.dept = 'subcheck' AND h.status IN ('pending','assigned') AND COALESCE(h.available_at, 0) <= ${now} THEN 1 ELSE 0 END) AS recheck_now_n,
+        SUM(CASE WHEN h.status IN ('pending','assigned','client') AND h.due_at >= ${now} AND h.due_at <= ${addWorkingHours(now, DUE_SOON_HOURS)} AND NOT ${heldSql} THEN 1 ELSE 0 END) AS due_soon_n,
         SUM(CASE WHEN h.status = 'client' AND h.chase_at <= ${now} THEN 1 ELSE 0 END) AS chase_n,
         SUM(CASE WHEN h.status IN ('complete','assistance','rejected','back') AND h.done_at > ? THEN 1 ELSE 0 END) AS done_n, SUM(CASE WHEN h.status IN ('complete','assistance','rejected','back') AND h.done_at > ? AND h.done_at <= h.due_at THEN 1 ELSE 0 END) AS met,
         SUM(CASE WHEN h.status IN ('assistance','back') AND h.done_at > ? THEN 1 ELSE 0 END) AS assist_n FROM handoffs h WHERE ${base}`, now, month, month, month, ...bargs);
@@ -21189,7 +21171,7 @@ const OPS = {
   },
   /* Download CSV on the desk page: the hand-offs the list shows (the same tab or card, client and sent dates, and only those this
      person may see: handoffFilter, the list's own rule), every page of them, in the layout that desk's rows are saved in OneDrive
-     (scope: posting, submission with its rechecks, rejection), then the status, who sent it and when, and the TAT. */
+     (scope: posting, submission, rejection), then the status, who sent it and when, and the TAT. */
   "handoffs.export": async ({ env, user, payload }) => {
     const scope = ownKey(EXPORT_LAYOUT, payload.scope) ? payload.scope : "posting", L = EXPORT_LAYOUT[scope];
     user.desk_set = await deskSetFor(env, user); user.count_ids = deskCutKeys(user); user.free_set = await deskFreeSet(env, user); user.left_set = await deskLeftSet(env, user);
@@ -21240,7 +21222,7 @@ const OPS = {
     const W = w.join(" AND ");
     // What the desk received and finished is its own work: Payment posting, Submission and Rejections tasks. The recheck after a
     // submission is the same claim again (did the payer accept it?), not a second claim received and submitted, as in the month's
-    // Submission TAT %. It still counts under Open now, Needs you now and the rejections by code.
+    // Submission TAT %. (2.306.0: no new ones; the old ones count in the rejections by code.)
     const work = "h.dept <> 'subcheck'";
     // Open now and past the TAT, by one rule in the card, By client, By person and Needs you now (the desk list's rule): still with
     // the desk, waiting on the client included (the clock keeps running); past the TAT only when not on hold (Can't close yet).
@@ -21262,7 +21244,6 @@ const OPS = {
         SUM(CASE WHEN ${openNow} THEN 1 ELSE 0 END) AS open_now, SUM(CASE WHEN ${openNow} AND h.due_at < ? AND NOT ${held} THEN 1 ELSE 0 END) AS overdue_now
       FROM handoffs h LEFT JOIN clients cl ON cl.id = h.client_id WHERE ${W} GROUP BY h.client_id ORDER BY overdue_now DESC, open_now DESC, cl.name`, from, to, from, to, from, to, now, ...a);
     // By person: one row a person (their id: who did it, else whom it is with), never one row for two people with the same name (R4-G)
-    // Open now counts the rechecks too, as the card and By client do; done, completed and the average leave them out (QA3-01)
     const pKey = "CASE WHEN COALESCE(h.done_by_name, '') <> '' THEN COALESCE(h.done_by, 'n:' || h.done_by_name) ELSE COALESCE(h.assigned_to, h.lead_id, '') END";
     const byPerson = await all(env, `SELECT ${pKey} AS id, MAX(COALESCE(NULLIF(h.done_by_name, ''), u.name, 'Not assigned')) AS name, SUM(CASE WHEN ${done} AND h.done_at BETWEEN ? AND ? THEN 1 ELSE 0 END) AS done,
         SUM(CASE WHEN ${work} AND h.status = 'complete' AND h.done_at BETWEEN ${from} AND ${to} THEN 1 ELSE 0 END) AS completed,
@@ -21300,8 +21281,8 @@ const OPS = {
     const soonCut = addWorkingHours(now, DUE_SOON_HOURS);
     // Picked in the query itself, every one counted (R4-H: not the first 300 open ones looked at); the first 60 by due time are listed.
     const returnsSql = "(SELECT COUNT(*) FROM handoffs r WHERE r.claim_id = h.claim_id AND r.status IN ('back','assistance'))";
-    const needSql = `${W} AND h.status IN ('pending','assigned','client') AND NOT (h.dept = 'subcheck' AND COALESCE(h.available_at, 0) > ?)
-        AND ((h.due_at <= ? AND NOT ${held}) OR (h.status = 'client' AND h.chase_at IS NOT NULL AND h.chase_at <= ?) OR ${returnsSql} >= ?)`, needArgs = [...a, now, soonCut, now, BOUNCE_LIMIT];
+    const needSql = `${W} AND h.status IN ('pending','assigned','client')
+        AND ((h.due_at <= ? AND NOT ${held}) OR (h.status = 'client' AND h.chase_at IS NOT NULL AND h.chase_at <= ?) OR ${returnsSql} >= ?)`, needArgs = [...a, soonCut, now, BOUNCE_LIMIT];
     const attention = (await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.due_at, h.chase_at, h.available_at, c.claim_no, c.patient, cl.name AS client_name, ${held} AS held,
         COALESCE(a.name, l.name) AS who, ${returnsSql} AS returns
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN users a ON a.id = h.assigned_to LEFT JOIN users l ON l.id = h.lead_id
@@ -21333,40 +21314,40 @@ const OPS = {
     // a task on hold (Can't close yet, until its expected close date) is neither past TAT nor due soon here
     const held = `EXISTS (SELECT 1 FROM tat_holds th WHERE th.kind = 'handoff' AND th.ref_id = handoffs.id AND th.cleared_at IS NULL AND th.until >= '${istISO(nowc)}')`;
     // +status: the person's own hand-offs are found by their indexes (lead, backup, given to), not by reading every open one (QA9-08)
-    const r = await one(env, `SELECT COUNT(*) AS n, SUM(CASE WHEN due_at < ? AND NOT ${held} THEN 1 ELSE 0 END) AS overdue, SUM(CASE WHEN due_at >= ? AND due_at <= ? AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?) AND NOT ${held} THEN 1 ELSE 0 END) AS due_soon
-      FROM handoffs WHERE +status IN ('pending','assigned','client') AND (lead_id = ? OR backup_id = ? OR assigned_to = ?) AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?)
-        AND dept <> 'ev' AND claim_id IN (SELECT id FROM claims)`, nowc, nowc, addWorkingHours(nowc, DUE_SOON_HOURS), nowc, user.id, user.id, user.id, nowc);
+    const r = await one(env, `SELECT COUNT(*) AS n, SUM(CASE WHEN due_at < ? AND NOT ${held} THEN 1 ELSE 0 END) AS overdue, SUM(CASE WHEN due_at >= ? AND due_at <= ? AND NOT ${held} THEN 1 ELSE 0 END) AS due_soon
+      FROM handoffs WHERE +status IN ('pending','assigned','client') AND (lead_id = ? OR backup_id = ? OR assigned_to = ?)
+        AND dept <> 'ev' AND claim_id IN (SELECT id FROM claims)`, nowc, nowc, addWorkingHours(nowc, DUE_SOON_HOURS), user.id, user.id, user.id);
     // a desk's backup 2 (or anyone set on it the hand-off does not name) counts the desk's hand-offs of that client too, as its
     // lead does (2.157.0): a second question only for them, so everyone else's stays on their own indexes (QA9-08)
     const dset = await deskSetFor(env, user);
     if (dset.size) {
-      const x = await one(env, `SELECT COUNT(*) AS n, SUM(CASE WHEN due_at < ? AND NOT ${held} THEN 1 ELSE 0 END) AS overdue, SUM(CASE WHEN due_at >= ? AND due_at <= ? AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?) AND NOT ${held} THEN 1 ELSE 0 END) AS due_soon
+      const x = await one(env, `SELECT COUNT(*) AS n, SUM(CASE WHEN due_at < ? AND NOT ${held} THEN 1 ELSE 0 END) AS overdue, SUM(CASE WHEN due_at >= ? AND due_at <= ? AND NOT ${held} THEN 1 ELSE 0 END) AS due_soon
         FROM handoffs WHERE +status IN ('pending','assigned','client') AND (client_id || '|' || dept) IN (SELECT value FROM json_each(?)) AND NOT (lead_id IS ? OR backup_id IS ? OR assigned_to IS ?)
-          AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?) AND dept <> 'ev' AND claim_id IN (SELECT id FROM claims)`, nowc, nowc, addWorkingHours(nowc, DUE_SOON_HOURS), nowc, JSON.stringify([...dset]), user.id, user.id, user.id, nowc);
+          AND dept <> 'ev' AND claim_id IN (SELECT id FROM claims)`, nowc, nowc, addWorkingHours(nowc, DUE_SOON_HOURS), JSON.stringify([...dset]), user.id, user.id, user.id);
       if (r && x) { r.n = (r.n || 0) + (x.n || 0); r.overdue = (r.overdue || 0) + (x.overdue || 0); r.due_soon = (r.due_soon || 0) + (x.due_soon || 0); }
     }
     // and who works a client's Submission counts its claims given to nobody yet, as their list shows them (2.274.0)
     const fset = await deskFreeSet(env, user);
     if (fset.size) {
-      const x = await one(env, `SELECT COUNT(*) AS n, SUM(CASE WHEN due_at < ? AND NOT ${held} THEN 1 ELSE 0 END) AS overdue, SUM(CASE WHEN due_at >= ? AND due_at <= ? AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?) AND NOT ${held} THEN 1 ELSE 0 END) AS due_soon
+      const x = await one(env, `SELECT COUNT(*) AS n, SUM(CASE WHEN due_at < ? AND NOT ${held} THEN 1 ELSE 0 END) AS overdue, SUM(CASE WHEN due_at >= ? AND due_at <= ? AND NOT ${held} THEN 1 ELSE 0 END) AS due_soon
         FROM handoffs WHERE ${DESK_FREE} AND (client_id || '|' || dept) IN (SELECT value FROM json_each(?)) AND (client_id || '|' || dept) NOT IN (SELECT value FROM json_each(?)) AND NOT (lead_id IS ? OR backup_id IS ?)
-          AND NOT (dept = 'subcheck' AND COALESCE(available_at, 0) > ?) AND claim_id IN (SELECT id FROM claims)`, nowc, nowc, addWorkingHours(nowc, DUE_SOON_HOURS), nowc, JSON.stringify([...fset]), JSON.stringify([...dset]), user.id, user.id, nowc);
+          AND claim_id IN (SELECT id FROM claims)`, nowc, nowc, addWorkingHours(nowc, DUE_SOON_HOURS), JSON.stringify([...fset]), JSON.stringify([...dset]), user.id, user.id);
       if (r && x) { r.n = (r.n || 0) + (x.n || 0); r.overdue = (r.overdue || 0) + (x.overdue || 0); r.due_soon = (r.due_soon || 0) + (x.due_soon || 0); }
     }
-    const any = await one(env, "SELECT 1 AS x FROM handoffs WHERE (lead_id = ? OR backup_id = ? OR assigned_to = ?) AND dept <> 'ev' LIMIT 1", user.id, user.id, user.id);
+    const any = await one(env, "SELECT 1 AS x FROM handoffs WHERE (lead_id = ? OR backup_id = ? OR assigned_to = ?) AND dept NOT IN ('ev','subcheck') LIMIT 1", user.id, user.id, user.id);
     // EV's claim checks (2.189.0) are counted apart (ev_n, on the EV screen), never on the Posting & submission tab
     // (asked only of EV people and anyone set on a client's EV: the open EV steps by their status index, few at any time)
     const evn = !(isEvUser(user) || [...dset].some((k) => k.endsWith("|ev"))) ? null : await one(env, `SELECT COUNT(*) AS n FROM handoffs WHERE dept = 'ev' AND status IN ('pending','assigned') AND (lead_id = ? OR backup_id = ? OR assigned_to = ?
         OR (client_id || '|ev') IN (SELECT value FROM json_each(?))) AND claim_id IN (SELECT id FROM claims)`, user.id, user.id, user.id, JSON.stringify([...dset]));
     // Which hand-offs this person handles: set on a client (Clients & locations), their department, or given to them
     const set = await one(env, `SELECT SUM(CASE WHEN ? IN (posting_lead, posting_backup, posting_backup2) THEN 1 ELSE 0 END) AS posting,
-        SUM(CASE WHEN ? IN (submission_lead, submission_backup, submission_backup2) THEN 1 ELSE 0 END) AS submission, SUM(CASE WHEN submission_check_person = ? THEN 1 ELSE 0 END) AS subcheck,
+        SUM(CASE WHEN ? IN (submission_lead, submission_backup, submission_backup2) THEN 1 ELSE 0 END) AS submission,
         SUM(CASE WHEN ? IN (rejection_lead, rejection_backup, rejection_backup2) THEN 1 ELSE 0 END) AS rejection FROM clients WHERE active = 1`,
-      user.id, user.id, user.id, user.id);
-    const got = await all(env, "SELECT DISTINCT dept FROM handoffs WHERE (lead_id = ? OR backup_id = ? OR assigned_to = ?) AND dept <> 'ev'", user.id, user.id, user.id);
+      user.id, user.id, user.id);
+    const got = await all(env, "SELECT DISTINCT dept FROM handoffs WHERE (lead_id = ? OR backup_id = ? OR assigned_to = ?) AND dept NOT IN ('ev','subcheck')", user.id, user.id, user.id);
     const depts = new Set(got.map((x) => x.dept));
-    for (const k of ["posting", "submission", "subcheck", "rejection"]) if (set && set[k]) depts.add(k);
-    if (userDesk(user)) DESK_DEPTS[userDesk(user)].forEach((d) => depts.add(d));
+    for (const k of ["posting", "submission", "rejection"]) if (set && set[k]) depts.add(k);
+    if (userDesk(user)) DESK_DEPTS[userDesk(user)].filter((d) => d !== "subcheck").forEach((d) => depts.add(d));
     return { n: (r && r.n) || 0, overdue: (r && r.overdue) || 0, due_soon: (r && r.due_soon) || 0, involved: !!(any || depts.size), depts: [...depts], desk: user.is_admin ? null : userDesk(user), ev_n: (evn && evn.n) || 0,
       ev_sup: (await evMine(env, user)).length > 0 };   // EV supervisor, backup or Consulted on an EV client: the Eligibility Verification page is on their menu (2.211.0)
   },
@@ -21422,26 +21403,13 @@ const OPS = {
         await ledgerEmpFollow(env, h, user.id);
         return r;
       } }
-    // After a resubmission the recheck (accepted or rejected again?) can also be marked by the biller who worked the claim,
-    // the Submission and Rejections people of the client, and the client's AR team leads.
-    if (!mine) {
-      const recheck = h.dept === "subcheck" && ["complete", "rejected"].includes(payload.outcome);
-      const cl0 = recheck ? await one(env, "SELECT submission_lead, submission_backup, submission_backup2, rejection_lead, rejection_backup, rejection_backup2 FROM clients WHERE id = ?", h.client_id) : null;
-      const ok = recheck && (isRecheckBiller(user, h, c) || (cl0 && [cl0.submission_lead, cl0.submission_backup, cl0.submission_backup2, cl0.rejection_lead, cl0.rejection_backup, cl0.rejection_backup2].includes(user.id)) || leadFor(user, h.client_id));
-      if (!ok) throw denied("This hand-off is not yours.");
-    }
+    if (!mine) throw denied("This hand-off is not yours.");
     writableOr(user, h.client_id);
     // The page says where the hand-off stood when the person chose (seen). If someone else has since moved it between the desk and
     // waiting on the client, the choice was made on an old screen: it is refused, so the first of two different choices wins.
     const seen = str(payload.seen, 20), side = (st) => (st === "client" ? "client" : "desk");
     if (["pending", "assigned", "client"].includes(seen) && side(seen) !== side(h.status))
       throw new ApiError(409, "This hand-off has changed since you opened it: " + (h.status === "client" ? "it is waiting on the client now" : "the client has answered and it is back on the desk") + ". See where it stands, then choose again.");
-    // The recheck after a submission opens after the client's recheck time (48 working hours unless set lower): the point is to
-    // check once the payer has had that time, so nothing is marked on it before then.
-    if (h.dept === "subcheck" && h.available_at && Date.now() < h.available_at) {
-      const o = istDate(h.available_at), p2 = (x) => String(x).padStart(2, "0");
-      throw bad(`This recheck opens ${MONTHS_LONG[o.getUTCMonth()]} ${o.getUTCDate()}, ${p2(o.getUTCHours())}:${p2(o.getUTCMinutes())} IST, when the payer has had time to show the claim. Mark it then.`);
-    }
     const pfx = HO_PREFIX[h.dept] || h.dept;
     // The four choices: completed, pending (still working, with a comment), need assistance from AR, need assistance from client.
     // ("assistance" is the older name for assistance from AR.)
@@ -21459,7 +21427,7 @@ const OPS = {
     // The status change runs first, and only while the hand-off still stands as this request found it (on the desk, or waiting
     // on the client), so two choices at once cannot both go through: the first one wins, whatever the two choices are.
     const STILL = h.status === "client" ? "status = 'client'" : "status IN ('pending','assigned')";
-    // went: where a rejected recheck went (rejection, submission, biller, or kept: the claim was already closed and stays so)
+    // went: where EV sent a claim it answered
     // pool: the claim came back to AR but its biller no longer works the client, so it went to the pool (backToPool, QA3-02)
     let guard = null, listed = false, went = "", pool = null, post = null;
     // EV's claim checks (owner, 18 Dec 2026, 2.189.0): a desk asks EV with "Need assistance from EV" (the claim waits "With EV" on the
@@ -21599,10 +21567,9 @@ const OPS = {
       { const x = colsClean((await colsOf(env, h.client_id, COLS_PROD[DEPT_SCOPE[h.dept]] || "")).add, p.x); if (x.length) proof.x = x; }
       // Rejections: what was wrong, for the rejection reports.
       if (h.dept === "rejection") { proof.code = str(p.code, 80).trim(); if (!REJECT_CODES.includes(proof.code)) throw bad("Pick what was wrong with the claim (the rejection code)."); }
-      if (h.dept === "subcheck" && !proof.date) throw bad("Enter the date the payer accepted it.");
       // 2.271.0 (owner, 30 Dec 2026): the batch or claim ID is optional on Submission and Rejections; Posting still needs the check / EFT number
       if (h.dept === "posting" && (!proof.date || !proof.ref)) throw bad("Enter the posted date and the check / EFT number.");
-      if (h.dept !== "posting" && h.dept !== "subcheck" && !proof.date) throw bad("Enter the submitted date.");
+      if (h.dept !== "posting" && !proof.date) throw bad("Enter the submitted date.");
       guard = env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, proof_json = ?, note = ? WHERE id = ? AND ${STILL}`).bind(now, user.id, user.name, JSON.stringify(proof), note, h.id);
       if (h.dept === "posting") {
         if (post && post.route) {
@@ -21625,8 +21592,7 @@ const OPS = {
             state_reason = CASE WHEN state IN ('closed','excluded') THEN state_reason ELSE 'Payment posted' END, completed_at = COALESCE(completed_at, ?), started_at = NULL, skipped_at = NULL, first_up = 0, urgent_to = NULL,
             follow_up_on = CASE WHEN state IN ('closed','excluded') THEN follow_up_on ELSE '' END, state = CASE WHEN state = 'excluded' THEN state ELSE 'closed' END, updated_at = ? WHERE id = ?`).bind(now, now, c.id));
       } else if (h.dept === "submission" || h.dept === "rejection") {
-        // Submitted: back to the biller with a 15-day follow-up, and always a check after 48 working hours (accepted, or rejected?):
-        // the follow-up person set on the client, the biller when the client says so, otherwise whoever submitted it.
+        // Submitted: back to the biller with a 15-day follow-up. Nothing more for Submission (subcheckOff).
         const fu = workingDayOnOrAfter(addDays(today, 15));
         // A team lead's review gave the claim to a biller while this desk had it ("comes to your list when they finish"):
         // it goes on that biller's list now instead of waiting for the 15-day follow-up.
@@ -21639,64 +21605,8 @@ const OPS = {
         stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = 'submitted', last_effective = CASE WHEN state = 'closed' THEN last_effective ELSE 'Pending-Collectible Insurance' END, last_bucket = CASE WHEN state = 'closed' THEN last_bucket ELSE 'Payer' END, follow_up_on = ?, state = CASE WHEN state IN ('completed','assigned','in_process') THEN ? ELSE state END${off}, state_reason = '', first_up = CASE WHEN ? = 1 THEN 1 ELSE first_up END, updated_at = ? WHERE id = ? AND NOT (state = 'closed' AND handoff_status = 'posted')`)
           .bind(listed ? today : fu, listed ? (pool ? "open" : "assigned") : "completed", listed ? 1 : 0, now, c.id));
         if (pool) { stmts.push(...pool.stmts); listed = false; }
-        const cl = await one(env, "SELECT submission_check_mode, submission_check_person, submission_tat_hours, subcheck_hours FROM clients WHERE id = ?", h.client_id);
-        // "The biller" is the AR biller of the claim (biller_id): on a Rejections hand-off created_by is whoever rejected the last recheck.
-        const checker = cl && cl.submission_check_mode === "person" && cl.submission_check_person ? await one(env, "SELECT id FROM users WHERE id = ? AND active = 1", cl.submission_check_person) : null;
-        const who = (checker && checker.id) || (cl && cl.submission_check_mode === "biller" && (h.biller_id || h.created_by || c.assigned_to || c.last_worked_by)) || user.id;
-        if (who) {
-          const avail = addWorkingHours(now, subcheckHours(cl)), due = addWorkingHours(avail, tatHours(cl, "submission"));
-          stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, available_at, lead_id, assigned_to, assigned_at, biller_id, from_dept) VALUES (?,?,?,'subcheck','assigned',?,?,?,?,?,?,?,?,?,?,?)`)
-            .bind(uuid(), c.id, h.client_id, now, user.id, user.name, ("Submitted " + (proof.ref || "")).trim(), due, avail, who, who, now, h.biller_id || h.created_by || c.assigned_to || c.last_worked_by || null, h.dept));
-          const wn = await one(env, "SELECT name FROM users WHERE id = ?", who);
-          stmts.push(claimEvent(env, c.id, user, "handoff_check", wn ? wn.name : "", { dept: "subcheck", available_at: avail, due_at: due }));
-        }
-      } else {
-        // Submission follow-up: accepted by the payer, the final check is done.
-        stmts.push(env.DB.prepare("UPDATE claims SET handoff_status = 'submission_accepted', updated_at = ? WHERE id = ?").bind(now, c.id));
       }
       stmts.push(claimEvent(env, c.id, user, "handoff_done", DEPT_LABEL[h.dept], { dept: h.dept, proof, note, within_tat: now <= h.due_at, ...(listed ? { listed: true } : {}) }));
-    } else if (outcome === "rejected" && h.dept === "subcheck") {
-      // Rejected: straight back to the Submission team to resubmit, with the reason.
-      const reason = str(payload.reason, 80).trim();
-      if (!reason) throw bad("Pick the rejection reason.");
-      if (!commentOk(note)) throw bad("Write what was rejected and why, a few words at least.");
-      guard = env.DB.prepare(`UPDATE handoffs SET status = 'rejected', done_at = ?, done_by = ?, done_by_name = ?, reason = ?, note = ? WHERE id = ? AND ${STILL}`).bind(now, user.id, user.name, reason, note, h.id);
-      const cl = await one(env, "SELECT submission_mode, submission_lead, submission_backup, rejection_mode, rejection_lead, rejection_backup, submission_tat_hours, resub_person FROM clients WHERE id = ?", h.client_id);
-      // The Rejections person first (their top priority), otherwise the Submission team.
-      const rej = await deskPeople(env, cl, "rejection"), sub = await deskPeople(env, cl, "submission");
-      const toRej = !!rej, toSub = !!sub;
-      if (toRej || toSub) {
-        const due = addWorkingHours(now, tatHours(cl, "submission")), nd = toRej ? "rejection" : "submission", to = rej || sub;
-        stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, note, biller_id, from_dept) VALUES (?,?,?,?,'pending',?,?,?,?,?,?,?,?,?,'subcheck')`)
-          .bind(uuid(), c.id, h.client_id, nd, now, user.id, user.name, "Rejected: " + reason, due, to.lead, to.backup, note, h.biller_id || c.assigned_to || c.last_worked_by || null));
-        // the owner's rule: the client's team lead(s) are told as well, to email the client about the repeat rejection (the claim
-        // number only); the line opens the client's claims
-        const clr = await one(env, "SELECT name FROM clients WHERE id = ?", h.client_id);
-        const tlText = `${c.claim_no ? "Claim " + c.claim_no : "A claim"} was rejected again at its recheck (${reason}) and went to ${toRej ? "Rejections" : "Submission"} to correct and resubmit. Email ${(clr && clr.name) || "the client"} about it.`;
-        for (const u of await escalationPeople(env, h.client_id))
-          stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id, kind) VALUES (?,?,?,?,?,?,?)").bind(uuid(), u.id, now, tlText.slice(0, 300), "claims", h.client_id, "rejected"));
-        // A claim already closed (Posting, AR or the team lead closed it) or excluded stays as it is: the Rejections hand-off is there,
-        // the claim is not opened again.
-        stmts.push(env.DB.prepare("UPDATE claims SET handoff_status = ?, state = ?, state_reason = ?, follow_up_on = '', updated_at = ? WHERE id = ?" + KEEP).bind("with_" + nd, IN_PROCESS, "With " + DEPT_LABEL[nd], now, c.id));
-        went = nd;
-      } else {
-        // Nobody set to resubmit: back to the biller today; a claim already closed or excluded stays as it is (the rejection is on
-        // the recheck and in the claim history).
-        // (to the pool instead when the biller no longer works the client, QA3-02)
-        pool = !kept && ["completed", "assigned", "in_progress"].includes(c.state) ? await backToPool(env, c, user, "was rejected at its recheck and came back to AR") : null;
-        stmts.push(pool ? env.DB.prepare(`UPDATE claims SET handoff_status = 'submission_rejected', follow_up_on = ?, ${POOL_SET}, skipped_at = NULL, updated_at = ? WHERE id = ? AND state IN ('completed','assigned','in_progress')`).bind(today, now, c.id)
-          : env.DB.prepare(`UPDATE claims SET handoff_status = 'submission_rejected', follow_up_on = ?, state = CASE WHEN assigned_to IS NOT NULL AND state IN ('completed','assigned') THEN 'assigned' ELSE state END, updated_at = ? WHERE id = ?${KEEP}`).bind(today, now, c.id));
-        if (pool) stmts.push(...pool.stmts);
-        went = kept ? "kept" : pool ? "pool" : "biller";
-        // the client's team lead(s) hear it in the bell: the claim number only, and that nobody active is set on the profile; the
-        // line opens the client's profile (kind "profile") so they can set someone
-        const cl2 = await one(env, "SELECT name FROM clients WHERE id = ?", h.client_id);
-        const told = `${c.claim_no ? "Claim " + c.claim_no : "A claim"} was marked Rejected at its recheck, but nobody active is set for Rejections or Submission on ${(cl2 && cl2.name) || "the client"}'s profile to correct and resubmit it. Set someone on the profile.`;
-        for (const u of await escalationPeople(env, h.client_id))
-          stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id, kind) VALUES (?,?,?,?,?,?,?)").bind(uuid(), u.id, now, told.slice(0, 300), "clients", h.client_id, "profile"));
-      }
-      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, user.id, user.name, `Submission rejected (${reason}): ${note}`, now));
-      stmts.push(claimEvent(env, c.id, user, "handoff_rejected", "Submission", { dept: "subcheck", reason, note, resent: !!(toRej || toSub), to: toRej ? "Rejections" : toSub ? "Submission" : "", ...(kept ? { kept: c.state } : {}) }));
     } else if (outcome === "back") {
       // Need assistance from AR: back on the biller's list today with the reason (the 3rd return also goes to the team lead).
       const reason = str(payload.reason, 80).trim();
@@ -21753,17 +21663,17 @@ const OPS = {
       if (h.status !== "client") throw bad("Only a claim waiting on the client can be resumed.");
       const due = h.due_at;
       guard = env.DB.prepare("UPDATE handoffs SET status = CASE WHEN assigned_to IS NOT NULL THEN 'assigned' ELSE 'pending' END, chase_at = NULL, client_answered_at = ?, note = ? WHERE id = ? AND status = 'client'").bind(now, note || h.note || "", h.id);
-      stmts.push(env.DB.prepare("UPDATE claims SET handoff_status = ?, state_reason = ?, updated_at = ? WHERE id = ?" + KEEP).bind("with_" + (h.dept === "subcheck" ? "submission" : h.dept), "With " + DEPT_LABEL[h.dept], now, c.id));
+      stmts.push(env.DB.prepare("UPDATE claims SET handoff_status = ?, state_reason = ?, updated_at = ? WHERE id = ?" + KEEP).bind("with_" + h.dept, "With " + DEPT_LABEL[h.dept], now, c.id));
       if (note) stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, user.id, user.name, `${DEPT_LABEL[h.dept]}: client answered. ${note}`, now));
       stmts.push(claimEvent(env, c.id, user, "handoff_resume", DEPT_LABEL[h.dept], { dept: h.dept, note, due_at: due }));
     } else throw bad("Pick what happened: completed, in process, pending, need assistance from AR, need assistance from client or other.");
     // The biller who sent it hears at once (bell + My work): completed, sent back, or waiting on the client.
-    // The AR biller of the hand-off (biller_id), not whoever created it (a team lead's review, or a rejected recheck).
+    // The AR biller of the hand-off (biller_id), not whoever created it (a team lead's review).
     const sentBy = h.biller_id || h.created_by;
     const billerId = sentBy && sentBy !== user.id ? sentBy : null;
-    const tellBiller = { complete: h.dept === "posting" ? "posted" : h.dept === "subcheck" ? "confirmed the payer accepted" : "submitted", back: "sent back to you", client: "is waiting on the client for" }[outcome];
+    const tellBiller = { complete: h.dept === "posting" ? "posted" : "submitted", back: "sent back to you", client: "is waiting on the client for" }[outcome];
     // a claim that stays closed is not sent back to anyone's list, so nobody is told it is
-    if (billerId && tellBiller && h.dept !== "subcheck" && h.dept !== "ev" && !(outcome === "back" && kept)) {
+    if (billerId && tellBiller && h.dept !== "ev" && !(outcome === "back" && kept)) {
       const cno = c.claim_no || c.account_no || "a claim";
       const text = outcome === "complete" ? `${user.name} ${tellBiller} claim ${cno} (${DEPT_LABEL[h.dept]} complete)` + (listed ? ". It is first on your list now." : "")
         : outcome === "back" ? `${DEPT_LABEL[h.dept]}: ${user.name} sent claim ${cno} back to ${pool ? "AR" : "you"} (${str(payload.reason, 80).trim()})` + (pool ? `. ${pool.why}, so it went to the pool.` : "")
@@ -24669,7 +24579,7 @@ const OPS = {
       const atDesk = c.state === IN_PROCESS ? await one(env, "SELECT dept FROM handoffs WHERE claim_id = ? AND dept <> 'subcheck' AND status IN ('pending','assigned','client') ORDER BY created_at DESC LIMIT 1", c.id) : null;
       if (atDesk) {
         stmts.push(env.DB.prepare(`UPDATE claims SET ${URGENT_MOVE}, assigned_to = ?, assigned_at = CASE WHEN assigned_to = ? THEN assigned_at ELSE ? END, skipped_at = NULL WHERE id = ?`).bind(...urgentMoveArgs(b.id, now), b.id, b.id, now, c.id));
-        // the open hand-offs follow this biller: the desk's notices and the recheck after a submission go to them, and when
+        // the open hand-offs follow this biller: the desk's notices go to them, and when
         // Submission or Rejections finish the claim goes on their list (handoffs.close looks for this review)
         stmts.push(env.DB.prepare("UPDATE handoffs SET biller_id = ? WHERE claim_id = ? AND status IN ('pending','assigned','client')").bind(b.id, c.id));
         const then = atDesk.dept === "posting" ? "It is with Payment Posting now, which closes it once the payment is posted (if they send it back, it is first on your list)."
@@ -24822,18 +24732,6 @@ const OPS = {
     const out = [], pre = { ...(await scopePre(env)), users: new Map((await all(env, "SELECT * FROM users WHERE active = 1")).map((r) => [r.id, r])) };
     for (const p of await reviewPeople(env, user)) if (await billerFor(env, p.id, c.client_id, pre)) out.push(p);
     return { people: out };
-  },
-  /* Resubmitted claims waiting on the recheck (accepted or rejected again?), for the biller who worked them, with the TAT. */
-  "handoffs.myRechecks": async ({ env, user }) => {
-    const rows = await all(env, `SELECT h.id, h.claim_id, h.client_id, h.dept, h.status, h.created_at, h.created_by_name, h.saag_action, h.due_at, h.available_at, h.from_dept, h.assigned_to, a.name AS check_name,
-        c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, cl.name AS client_name
-      FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN users a ON a.id = h.assigned_to
-      WHERE h.dept = 'subcheck' AND h.status IN ('pending','assigned','client') AND (h.biller_id = ? OR (h.biller_id IS NULL AND (c.assigned_to = ? OR c.last_worked_by = ?)))
-      ORDER BY h.due_at ASC LIMIT 200`, user.id, user.id, user.id);
-    const now = Date.now();
-    return { rows: rows.map((r) => ({ ...r, from_label: DEPT_LABEL[r.from_dept] || "Submission", open: !r.available_at || now >= r.available_at, overdue: now > r.due_at,
-      due_soon: now <= r.due_at && r.due_at <= addWorkingHours(now, DUE_SOON_HOURS), left_ms: r.due_at - now,
-      left_wh: Math.round((now <= r.due_at ? workingHoursBetween(now, r.due_at) : -workingHoursBetween(r.due_at, now)) * 10) / 10 })), reject_codes: REJECT_CODES };
   },
   /* Answer an escalation: the reply goes into the claim history and the flag comes off. Optionally the claim goes back on the biller's list today. */
   "attention.answer": async ({ env, user, payload }) => {
@@ -25455,10 +25353,10 @@ async function claimBundle(env, user, c, opts = {}) {
   const attachments = files.map((a) => ({ ...a, deletable: !locked && a.created_at > lockAt && !opts.viewOnly && (leadFor(user, c.client_id) || (a.user_id === user.id && now - a.created_at <= EDIT_WINDOW_MS)) }));
   // whether this client has an active Posting / Submission / Rejections person (the same rule as queue.complete): a claim sent
   // there leaves AR with no follow-up date until the desk is done
-  const dc = await one(env, `SELECT ${["posting", "submission", "rejection"].map((d) => `${d}_mode, ${d}_lead, ${d}_backup`).join(", ")}, subcheck_hours, pay_close, resub_person FROM clients WHERE id = ?`, c.client_id), rs = await resubTo(env, dc);
+  const dc = await one(env, `SELECT ${["posting", "submission", "rejection"].map((d) => `${d}_mode, ${d}_lead, ${d}_backup`).join(", ")}, pay_close, resub_person FROM clients WHERE id = ?`, c.client_id), rs = await resubTo(env, dc);
   const [dp, ds, dr] = await Promise.all(["posting", "submission", "rejection"].map((d) => deskPeople(env, dc, d)));
-  return { claim: { ...rest, lines, raw: wholeRaw(raw, c.file_comments), earlier_work: earlier, mine: c.assigned_to === user.id, payer_limits: limits || null, desk_posting: !!dp, desk_submission: !!ds, desk_rejection: !!dr, pay_close: (dc && dc.pay_close) || "", resub_to: rs ? rs.name : "", recheck_hours: subcheckHours(dc), locked, view_only: !!opts.viewOnly, view_share: !!opts.viewShare, returned, returns_count, qa_rework }, notes: shaped, attachments, siblings,
-    handoffs: handoffs.map((h) => ({ ...h, proof: jsonObj(h.proof_json), proof_json: undefined, overdue: ["pending", "assigned"].includes(h.status) && Date.now() > h.due_at, recheck_hours: subcheckHours(dc) })), handoff_role: role, payer_limits: limits || null,
+  return { claim: { ...rest, lines, raw: wholeRaw(raw, c.file_comments), earlier_work: earlier, mine: c.assigned_to === user.id, payer_limits: limits || null, desk_posting: !!dp, desk_submission: !!ds, desk_rejection: !!dr, pay_close: (dc && dc.pay_close) || "", resub_to: rs ? rs.name : "", locked, view_only: !!opts.viewOnly, view_share: !!opts.viewShare, returned, returns_count, qa_rework }, notes: shaped, attachments, siblings,
+    handoffs: handoffs.map((h) => ({ ...h, proof: jsonObj(h.proof_json), proof_json: undefined, overdue: ["pending", "assigned"].includes(h.status) && Date.now() > h.due_at })), handoff_role: role, payer_limits: limits || null,
     // 2.133.0: the ledger review (posting never closes a claim: the biller checks every CPT and closes)
     ledger: (await one(env, "SELECT 1 AS x FROM ledger_rows WHERE claim_id = ? LIMIT 1", c.id)) ? await ledgerReviewOf(env, c) : null };
 }
@@ -25472,6 +25370,8 @@ const WORKER = {
     if (!env.DB) return;
     // every minute: the ledgers due a sync, and from 22:00 US Eastern on a weekday the day summary emails (nothing else)
     if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => {
+      // 2.306.0: no Submission follow-up any more; the open ones leave everyone's list
+      try { await ensureReady(env); const n = await subcheckOff(env); if (n) console.log(`Submission follow-ups taken off: ${n}`); } catch (e) { console.log("Submission follow-ups: " + errText(e)); }
       // 2.274.0: AR's claims nobody has go to the client card's Responsible people, before the ledgers take their Emp IDs
       // 2.279.0: the claims of someone taken off a client card first (one still to move, and once those from before)
       try { await ensureReady(env); await closedBackOnce(env); } catch (e) { console.log("Closed claims that came back: " + errText(e)); }

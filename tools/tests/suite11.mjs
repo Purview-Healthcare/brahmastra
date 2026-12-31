@@ -67,9 +67,12 @@ ok("the backup, a posting team lead, gets it too and can edit", pc && pc.can_edi
 r = await T(async () => PA("clients.saveResponsibility", { client_id: sun.id, dept: "submission", mode: "person", lead: U("Mark Sub").id }));
 ok("so a supervisor set on it can change it", r.ok, r);
 ok("the submission person sees it at once", (await has(MK, sun)) && (await has(MK, sun)).responsible_me);
-await TI("clients.saveResponsibility", { client_id: sun.id, dept: "subcheck", mode: "person", lead: U("Cara Agent").id });
-ok("so does the follow-up checker", !!(await has(CA, sun)));
-await TI("clients.saveResponsibility", { client_id: sun.id, dept: "subcheck", mode: "biller" });
+// no Submission follow-up any more (2.306.0): someone taken off Submission loses the client and is told
+r = await T(async () => TI("clients.saveResponsibility", { client_id: sun.id, dept: "subcheck", mode: "person", lead: U("Cara Agent").id }));
+ok("nobody can be set to follow up submitted claims", !r.ok, r);
+await TI("clients.saveResponsibility", { client_id: sun.id, dept: "submission", mode: "person", lead: U("Mark Sub").id, backup: U("Cara Agent").id });
+ok("a Submission backup sees it", !!(await has(CA, sun)));
+await TI("clients.saveResponsibility", { client_id: sun.id, dept: "submission", mode: "person", lead: U("Mark Sub").id, backup: "" });
 ok("and loses it when taken off", !(await has(CA, sun)));
 ok("and is told it was taken off", (await CA("notify.list", {})).items.some((i) => /took you off Sunrise Eye Care/.test(i.text)));
 const BE = await firstIn("Bela Agent", "bela@purview-healthcare.com");
@@ -110,11 +113,11 @@ ok("only active people", !r.ok && /only people who are active/.test(r.e), r.e);
 r = await T(async () => AR("clients.save", { name: "Dr. Montella Eye Care", locations: ["Main"], profile: { scope: ["ar"], targets: { ar: 40 }, resp: { ar: { lead: U("Tina Lead").id } } } }));
 ok("billers do not add clients (team leads and above do)", !r.ok, r);
 const full = { scope: ["ar", "posting", "submission", "rejection"], targets: { ar: 45, posting: 60, submission: 50, rejection: 20 },
-  resp: { ar: { lead: U("Tina Lead").id }, posting: { lead: U("Snail Post").id, backup: U("Paula PostLead").id }, submission: { lead: U("Mark Sub").id }, rejection: { lead: U("Mark Sub").id }, subcheck: { mode: "person", lead: U("Mark Sub").id } } };
+  resp: { ar: { lead: U("Tina Lead").id }, posting: { lead: U("Snail Post").id, backup: U("Paula PostLead").id }, submission: { lead: U("Mark Sub").id }, rejection: { lead: U("Mark Sub").id } } };
 r = await T(async () => A("clients.save", { name: "Dr. Montella Eye Care", code: "MON", follow_up_days: 30, locations: ["Main", "Westgate"], workbook_link: "", profile: full }));
 ok("with everything, it is created", r.ok, r);
 const mon = (await A("clients.list")).clients.find((x) => x.name === "Dr. Montella Eye Care");
-ok("with its locations, scope, the AR target only (Posting, Submission and Rejections work to a TAT, 24 working hours when not given) and people", mon && mon.locations.length === 2 && mon.scope_of_work.join() === "ar,posting,submission,rejection" && !mon.targets.posting && !mon.targets.submission && !mon.targets.rejection && mon.targets.ar === 45 && mon.posting_tat_hours === 24 && mon.submission_tat_hours === 24 && mon.posting_lead === U("Snail Post").id && mon.submission_check_person === U("Mark Sub").id, mon);
+ok("with its locations, scope, the AR target only (Posting, Submission and Rejections work to a TAT, 24 working hours when not given) and people", mon && mon.locations.length === 2 && mon.scope_of_work.join() === "ar,posting,submission,rejection" && !mon.targets.posting && !mon.targets.submission && !mon.targets.rejection && mon.targets.ar === 45 && mon.posting_tat_hours === 24 && mon.submission_tat_hours === 24 && mon.posting_lead === U("Snail Post").id && !mon.submission_check_person, mon);
 ok("and nothing missing", mon && !mon.profile_gaps.length, mon && mon.profile_gaps);
 ok("Snail and Mark see it in their login straight away", (await has(SN, mon)) && (await has(MK, mon)) && (await has(TI, mon)));
 ok("its history starts with how it was set up", /created with locations Main, Westgate/.test((await hist(A, mon)).slice(-1)[0].detail), (await hist(A, mon)).slice(-1)[0]);

@@ -260,11 +260,11 @@ await world("N-09", async () => {
   await noChange("Vik uploads the client's inventory", () => VK("inventory.upload", { client_id: sun.id, file_name: "x.xlsx", rows: [] }), VIEW_ONLY);
 
   S("N-09: a view-only person who once worked a claim cannot write on it now");
-  // Bo worked c4 before (it is on his list, his entry and file are minutes old) and is the biller of its recheck; now he has only the view share
+  // Bo worked c4 before (it is on his list, his entry and file are minutes old) and a hand-off of it is in his name; now he has only the view share
   await sql("UPDATE claims SET assigned_to = ?, assigned_at = ?, state = 'assigned', last_worked_by = ? WHERE id = ?", id["Bo Viewer"], NOW - 3600000, id["Bo Viewer"], c4.id);
   await sql("INSERT INTO notes (id, claim_id, user_id, user_name, kind, status, sub_status, action, bucket, comment, created_at) VALUES ('n46-bo', ?, ?, 'Bo Viewer', 'work', 'Claim Denied', 'COB Issue', 'INFORM', 'Payer', 'made-up entry', ?)", c4.id, id["Bo Viewer"], NOW - 1800000);
   await sql("INSERT INTO attachments (id, claim_id, user_id, user_name, name, type, size, created_at) VALUES ('a46-bo', ?, ?, 'Bo Viewer', 'proof.pdf', 'application/pdf', 20, ?)", c4.id, id["Bo Viewer"], NOW - 1800000);
-  await sql(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, due_at, saag_action, biller_id, available_at) VALUES ('h46-bo', ?, ?, 'subcheck', 'pending', ?, ?, 'Bo Viewer', ?, 'Recheck', ?, ?)`,
+  await sql(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, due_at, saag_action, biller_id, available_at) VALUES ('h46-bo', ?, ?, 'submission', 'pending', ?, ?, 'Bo Viewer', ?, 'Need to Resubmit', ?, ?)`,
     c4.id, sun.id, NOW - 86400000 * 3, id["Bo Viewer"], NOW + 86400000, id["Bo Viewer"], NOW - 3600000);
   r = await T(() => BO("claims.get", { id: c4.id }));
   ok("N-09: on his old claim Bo is read only too (no form, nothing editable)", r.ok && r.r.claim.view_only === true && r.r.notes.every((n) => !n.editable) && r.r.attachments.every((a) => !a.deletable), r.ok ? r.r.claim.view_only : r);
@@ -274,8 +274,8 @@ await world("N-09", async () => {
   await noChange("Bo edits his own entry", () => BO("notes.update", { id: "n46-bo", ...wf }), VIEW_ONLY);
   await noChange("Bo attaches a file", () => BO("attachments.add", { claim_id: c4.id, name: "x.pdf", type: "application/pdf", data: pdf }), VIEW_ONLY);
   await noChange("Bo removes his own file", () => BO("attachments.delete", { id: "a46-bo" }), VIEW_ONLY);
-  await noChange("Bo marks his recheck accepted", () => BO("handoffs.close", { id: "h46-bo", outcome: "complete", proof: { ref: "ACK1", date: TODAY } }), VIEW_ONLY);
   await sql("UPDATE handoffs SET lead_id = ? WHERE id = 'h46-bo'", id["Bo Viewer"]);   // as if he had been its lead
+  await noChange("Bo marks the hand-off submitted", () => BO("handoffs.close", { id: "h46-bo", outcome: "complete", proof: { ref: "ACK1", date: TODAY } }), VIEW_ONLY);
   await noChange("Bo assigns the hand-off he leads", () => BO("handoffs.assign", { id: "h46-bo", user_id: id["Bo Viewer"] }), VIEW_ONLY);
   const nx = await T(() => BO("queue.next", { today: TODAY }));
   ok("N-09: Next claim does not open it for him", nx.ok && !nx.r.claim && (await row("SELECT state FROM claims WHERE id = ?", c4.id)).state === "assigned", nx);
