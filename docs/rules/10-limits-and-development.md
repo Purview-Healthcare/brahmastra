@@ -54,6 +54,8 @@ page and missed what breaks between two roles.
 - **A step can be cut off** (2.299.0): the server may stop in the middle of a step. The step is then done again at the next minute, with the answers
   it already got (`X.as` keeps them), and a note says so. Suite272 4c cuts off every step once: a new step must pass that too, so write to the
   database only through `X.as`, or in a way that can be done twice.
+- **Its made-up people stay out of real lists** (2.302.0): a new list of people that a real person picks from, or that goes into a real Excel,
+  goes through `noTest(rows, id)` (id = the client's or the reader's). Suite272 4d checks it.
 - **What it does:** three test clients (REC way: two sheets; NAEC way: upload and assign; all others: one sheet), made-up people and
   made-up patients called "Testpatient". Real Excel files in OneDrive, the real 5 minute read, and each step done as that person: submitter,
   Submission team lead, AR, Posting, audit. After each step: is the claim with the right person, does everyone see the same count, does a

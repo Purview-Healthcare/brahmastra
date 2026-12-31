@@ -6808,8 +6808,10 @@ async function mayActAs(env, user, targetId) {
    mode "span": their own span only: everyone below them and everyone on their own projects. Only these are theirs as people
      (sign-in codes, password resets, edits, switching off, coaching notes). Holding a share of a client, or putting someone on a
      client's team, never makes a person theirs. */
+/* the workflow test's made-up people are on the site while a test runs: only its own people and clients may see them, never a real list or Excel */
+const testId = (id) => String(id || "").startsWith("wft-"), noTest = (rows, id) => (testId(id) ? rows : rows.filter((u) => !testId(u.id)));
 async function visibleUsers(env, user, mode) {
-  const users = await all(env, "SELECT * FROM users ORDER BY role DESC, name, email");
+  const users = noTest(await all(env, "SELECT * FROM users ORDER BY role DESC, name, email"), user.id);
   if (!user.scope) return users;
   const names = new Set(user.scope_projects.map(projKey));
   const below = new Set([user.id]);
@@ -12302,7 +12304,7 @@ async function ledgerLists(env, tok, lg) {
     const full = await subledFullNames(env, lg.client_id, []), mine = (await all(env, "SELECT carrier AS n FROM subled_names WHERE client_id = ?1 UNION SELECT payer AS n FROM subled_master WHERE client_id = ?1 AND payer <> ''", lg.client_id)).map((r) => full(r.n));
     payers = [...new Set([...mine, ...payers.map((p) => full(p))])].slice(0, 599).sort();
   }
-  const people = (await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> '' ORDER BY emp_id")).map(publicUser);
+  const people = noTest(await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> '' ORDER BY emp_id"), lg.client_id).map(publicUser);
   const pre = await scopePre(env), team = [];
   for (const u of people) {
     const d = userDesk(u);
@@ -14082,7 +14084,7 @@ async function ledgerMorning(env, now = Date.now()) {
 async function ledgerTeam(env, lg) {
   const dept = lg.kind === "posting" ? "posting" : "submission";
   const rows = await all(env, `SELECT id, name, emp_id FROM users WHERE active = 1 AND (lower(department) LIKE ? OR lower(departments_also) LIKE ? OR role = 'supervisor') ORDER BY name LIMIT 400`, "%" + dept + "%", "%" + dept + "%");
-  return rows.map((u) => ({ id: u.id, name: u.name, emp_id: u.emp_id || "" }));
+  return noTest(rows, lg.client_id).map((u) => ({ id: u.id, name: u.name, emp_id: u.emp_id || "" }));
 }
 /* ---- Posting audit, check-wise (owner, 16 Dec 2026) ----
    The posting team audits a whole check / EFT at once: the auditor types the true check amount (from the EOB or the bank), Brahmastra
@@ -14872,6 +14874,8 @@ async function wftCron(env0) {
   const cnt = countingDb(env0.DB), env = { ...env0, DB: cnt.db };   // a run of the job may ask the database only so much
   if (!env.MS_CLIENT_SECRET || env.WORKFLOW_TEST === "off") return null;
   let r = await getSetting(env, "wft_run", null); const last = await getSetting(env, "wft_last", null);
+  // 2.302.0, once: the tests of 30 and 31 Dec 2026 left their Emp IDs in the Lists tab of real ledgers; each is written again at its next read
+  if (!r && !(last && last.version === VERSION) && !(await getSetting(env, "wft_lists", 0))) { await run(env, "UPDATE ledgers SET lists_at = NULL WHERE lists_at >= 1798657200000"); await setSetting(env, "wft_lists", 1); }
   if (!r) { if (last && last.version === VERSION) return null; r = wftNew("release"); const left = await wftWipe(env); if (left.length) return { wait: left }; await setSetting(env, "wft_run", r); }
   // one at a time: two runs of the job can overlap
   const now = Date.now(); if (!changesOf(await run(env, "INSERT INTO settings (key, value_json) VALUES ('wft_lock', ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json WHERE CAST(settings.value_json AS INTEGER) < ?", String(now), now - 3 * 60000))) return null;
@@ -16083,7 +16087,7 @@ const OPS = {
     return { ok: true, team: after.ids, auto: after.auto, moved };
   },
   /* Every active person, name and designation only: for pickers that must reach outside the caller's own span (shares, RACI). */
-  "users.directory": async ({ env }) => ({ people: (await all(env, "SELECT id, name, designation, department, role FROM users WHERE active = 1 ORDER BY name")).map((u) => ({
+  "users.directory": async ({ env, user }) => ({ people: noTest(await all(env, "SELECT id, name, designation, department, role FROM users WHERE active = 1 ORDER BY name"), user.id).map((u) => ({
     id: u.id, name: u.name, designation: u.designation || (u.role === "user" ? "Biller" : "Supervisor"), department: u.department || "", lead: u.role !== "user" })) }),
 
   /* ---- crossover access: share one client with a person outside its span ---- */
@@ -24137,7 +24141,7 @@ const OPS = {
       sla = { month: monthLabel(month), target: ESC_SLA_TARGET, n, met: n <= ESC_SLA_TARGET, by_dept: ex.map((x) => ({ dept: x.dept, n: x.n })),
         internal: inn.reduce((t, x) => t + x.n, 0), by_dept_internal: inn.map((x) => ({ dept: x.dept, n: x.n })) };
     }
-    const people = (await all(env, "SELECT id, name, designation, source FROM users WHERE active = 1 AND role IN ('supervisor','admin') ORDER BY name"))
+    const people = noTest(await all(env, "SELECT id, name, designation, source FROM users WHERE active = 1 AND role IN ('supervisor','admin') ORDER BY name"), "")
       .map((u) => ({ id: u.id, name: u.name, tag: isSME(u) ? "SME" : /manager|vice|director|head/i.test(u.designation || "") ? (u.designation || "") : "TL" }));
     return { rows: shown, stats, file, sla_file: slaFile, sla, onedrive: !env.DEMO && !!env.MS_CLIENT_SECRET, people, depts: ESC_DEPTS, kinds: ESC_KINDS, channels: ESC_CHANNELS, can_reason: isTL };
   },

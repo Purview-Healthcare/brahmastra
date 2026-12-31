@@ -148,6 +148,22 @@ for (const way of ["rec", "naec", "one"]) {
   DB.prepare = prep; ok(`${way}: every step cut off once and done again: passed`, kills.length >= 12 && g.last.state === "passed" && g.last.clean, [kills, show(g.last)]);
 }
 
+S("4d. While it runs, its made-up people are in no real list and no real Excel (31 Dec 2026, on the live site)");
+{
+  await A("wft.start", {}); await cron(); NOW += 60000; const n = (await rows("SELECT id FROM users WHERE id LIKE 'wft-%' AND active = 1")).length;
+  const c = (await rows("SELECT id FROM clients WHERE active = 1 AND id NOT LIKE 'wft-%' ORDER BY name LIMIT 1"))[0], emps = (id) => { const b = OD.books.get(id); return (b.sheets.Lists || []).map((r) => String(r[5] || "")).filter(Boolean); };
+  await DB.prepare("UPDATE clients SET scope_json = '[\"ar\",\"submission\"]' WHERE id = ?").bind(c.id).run(); await DB.prepare("INSERT INTO client_columns (client_id, file, at) VALUES (?, 'submission', 1) ON CONFLICT DO NOTHING").bind(c.id).run();
+  await DB.prepare("UPDATE users SET emp_id = 'REAL1', department = 'Submission' WHERE id = (SELECT id FROM users WHERE role = 'user' AND active = 1 AND id NOT LIKE 'wft-%' ORDER BY id LIMIT 1)").run();
+  const made = await A("ledger.create", { client_id: c.id, kind: "submission" }), lg = (await rows("SELECT * FROM ledgers WHERE id = ?", made.id || made.ledgers[0].id))[0], t = (await rows("SELECT item_id FROM ledgers WHERE client_id = 'wft-one' AND kind = 'submission' LIMIT 1"))[0];
+  ok("a real client's Emp ID drop down has no test person, the test client's has them", n > 5 && emps(lg.item_id).includes("REAL1") && !emps(lg.item_id).some((e) => /^WFT/.test(e)) && emps(t.item_id).includes("WFTS1"), [n, emps(lg.item_id), emps(t.item_id)]);
+  const us = [...(await A("users.list")).users, ...(await A("users.directory")).people, ...(await A("ledger.rows", { id: lg.id })).team]; ok("nor any list of people to pick from", us.length > 5 && !us.some((u) => /^wft-/.test(u.id)), us.filter((u) => /^wft-/.test(u.id)).map((u) => u.name));
+  await walk();
+  // the files that took them in before: written again at the next read, once
+  await DB.prepare("DELETE FROM settings WHERE key IN ('wft_lists', 'wft_last')").run(); await DB.prepare("UPDATE ledgers SET lists_at = 1798700000000 WHERE id = ?").bind(lg.id).run();
+  OD.books.get(lg.item_id).sheets.Lists[1][5] = "WFTS1"; const had = emps(lg.item_id).includes("WFTS1"); await cron(); const at = (await rows("SELECT lists_at FROM ledgers WHERE id = ?", lg.id))[0].lists_at; ok("a file that has them is up for a new list", had && (at === null || (at > 1798700000000 && !emps(lg.item_id).some((e) => /^WFT/.test(e)))), at);
+  await A("ledger.sync", { id: lg.id }); ok("and they are gone after the next read", !emps(lg.item_id).some((e) => /^WFT/.test(e)), emps(lg.item_id).slice(0, 5)); await walk();
+}
+
 S("5. The real clients, only read");
 {
   const b0 = await sum(), r = await A("wft.real", {}), b1 = await sum(); ok("counts for each client, no patient", r.clients.length > 0 && r.clients.every((c) => typeof c.open === "number" && !("patient" in c)), r); ok("nothing is written", tables.every((t) => b0[t] === b1[t]));
