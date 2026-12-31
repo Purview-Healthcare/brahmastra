@@ -1593,11 +1593,13 @@ const EXPORT_LAYOUT = {
   rejection: { header: DESK_HEADER, dates: ["Date", "DOS", "Proof date", "Sent at"], depts: ["rejection"], name: "Rejections" },
 };
 // (the Rejections layout already has the status, who sent it and Within TAT: only the time it was sent and the TAT are added)
-// AR SAAG and AR note: the AR entry that sent the claim to the desk (its last SAAG entry up to the hand-off), so the desk's download
-// shows what AR found; "Old status" / "Old Comment" are only the client's inventory file, and "Comment" is the desk's own note.
-const EXPORT_EXTRA = ["Desk status", "Sent by (AR)", "Sent at (IST)", "TAT (working hours)", "TAT due (IST)", "Within TAT", "AR SAAG", "AR note"];
+// AR SAAG, AR note and AR note date: AR's latest SAAG entry, the one the claim shows in Brahmastra (owner, 31 Dec 2026: "In Brahmastra, note
+// is different, and this note is different"; before, only the entry that sent the claim, so a claim AR worked again showed its old note).
+// AR note when sent: the entry that sent it to the desk (the last one up to the hand-off), only when AR has written a newer one since. "Old status" / "Old Comment" are only the client's inventory file, and "Comment" is the desk's own note.
+const EXPORT_EXTRA = ["Desk status", "Sent by (AR)", "Sent at (IST)", "TAT (working hours)", "TAT due (IST)", "Within TAT", "AR SAAG", "AR note", "AR note date (IST)", "AR note when sent"];
 // the AR entry behind a hand-off: the claim's last SAAG entry saved up to two minutes after the hand-off was made (the same save)
 const AR_ENTRY_SQL = (col) => `(SELECT ${col} FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' AND n.created_at <= h.created_at + 120000 ORDER BY n.created_at DESC LIMIT 1)`;
+const AR_LAST_SQL = (col) => `(SELECT ${col} FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' ORDER BY n.created_at DESC LIMIT 1)`;
 /* 2.277.0 (owner, 30 Dec 2026: "still getting insurance name, better to have carrier name & plan name both separately"): in a download the insurance is two
    columns, Carrier and Plan, side by side. The OneDrive files keep their Payer / Insurance title (the team's lookups) and get Plan after the last column. */
 const PLAN_COL = "Plan", CARRIER_COL = "Carrier";
@@ -1637,7 +1639,8 @@ function exportRow(scope, h, n, now) {
   const within = !h.due_at ? "" : (done ? h.done_at : now) <= h.due_at ? "Yes" : "No";
   const extra = { "Desk status": action, "Sent by (AR)": h.created_by_name || "", "Sent at (IST)": istMDYTime(h.created_at),
     "TAT (working hours)": tatHours({ posting_tat_hours: h.cl_posting_tat, submission_tat_hours: h.cl_submission_tat }, h.dept), "TAT due (IST)": istMDYTime(h.due_at), "Within TAT": within,
-    "AR SAAG": [h.ar_status, h.ar_sub_status, h.ar_action].filter(Boolean).join(" > "), "AR note": h.ar_note || "" };
+    "AR SAAG": [h.ar_status, h.ar_sub_status, h.ar_action].filter(Boolean).join(" > "), "AR note": h.ar_note || "",
+    "AR note date (IST)": istMDYTime(h.ar_note_at), "AR note when sent": h.ar_sent_at && h.ar_sent_at !== h.ar_note_at && h.ar_sent_note !== h.ar_note ? h.ar_sent_note : "" };
   return [...out, ...exportExtra(scope).map((k) => extra[k])];
 }
 /* The desk list's filter (handoffs.list), and the desk's Download CSV (handoffs.export) by the same rule: who may see each hand-off,
@@ -14872,7 +14875,13 @@ const WFT_WAY = ["The client's own way: paid closes in the PMS, resubmissions go
   X.cell("c", "ar", c2.state === "closed" ? "Paid, closed in the PMS" : `Paid, but the claim is ${c2.state}`, c2.state === "closed" && c2.last_bucket === "Closed", "The claim is closed"); X.cell("c", "post", posts ? "Went to Posting" : "Never goes there", !posts, "Nothing goes to Payment posting"); X.check("The poster has nothing to post", !po.ok || !po.r.rows.length, po.ok ? po.r.rows.length : "");
   const mine = (await wftDesk(X, "no", "submission")).filter((h) => h.claim_id === d.id && h.assigned_to === wftUid("no")), s1 = (await wftDesk(X, "s1", "submission")).filter((h) => h.claim_id === d.id && h.assigned_to === wftUid("s1")), sl = await wftDesk(X, "sl", "submission");
   X.cell("d", "sub", mine.length ? "With the one person" : "Not with the one person", mine.length === 1 && !s1.length, "With the person every resubmission goes to"); X.check("The Submission team lead sees it too, with that person's name", sl.some((h) => h.claim_id === d.id && h.assigned_to === wftUid("no")), sl.length);
-  if (mine.length) { await X.as("no", "handoffs.close", { id: mine[0].id, outcome: "complete", note: "Test: sent again", proof: { date: X.today, mode: "Electronic" } }); const d2 = ((await X.claims()).d || [])[0] || {}; X.check("That person sends it again, AR follows up", d2.handoff_status === "submitted" && !!d2.follow_up_on, d2.handoff_status); }
+  if (mine.length) { await X.as("no", "handoffs.close", { id: mine[0].id, outcome: "complete", note: "Test: sent again", proof: { date: X.today, mode: "Electronic" } }); const d2 = ((await X.claims()).d || [])[0] || {}; X.check("That person sends it again, AR follows up", d2.handoff_status === "submitted" && !!d2.follow_up_on, d2.handoff_status);
+    // owner, 31 Dec 2026: the desk's Excel had the note of the day AR sent the claim, Brahmastra AR's newer one. The entry is put back two days, as in real life
+    for (const [tb, w] of [["notes", "claim_id"], ["handoffs", "claim_id"]]) await run(env, `UPDATE ${tb} SET created_at = created_at - 172800000 WHERE ${w} = ?`, d.id);
+    await run(env, "UPDATE claims SET follow_up_on = ? WHERE id = ? AND client_id = ?", X.today, d.id, X.cid); await X.as("al", "alloc.apply", { client_id: X.cid, assignments: [{ id: d.id, user_id: wftUid("bi") }] });
+    await X.as("bi", "queue.open", { id: d.id }); await X.as("bi", "queue.complete", { id: d.id, saag: WFT_SAAG.wait, note: { source: "Portal", findings: "Test: received, the claim is in process" } });
+    const ex = await X.as("sl", "handoffs.export", { client_id: X.cid, scope: "submission", view: "all" }), at = (h) => ex.header.indexOf(h), row = ex.rows.find((r) => String(r[at("AR note when sent")]).includes("Test: corrected, send it again")), note = String((await X.as("al", "claims.get", { id: d.id })).claim.last_note || "");
+    X.check("The Submission Excel has the same AR note as Brahmastra, and the one it was sent with beside it", !!row && !!note && row[at("AR note")] === note && note.includes("Test: received"), row ? row[at("AR note")] : "the row or its two notes are not there"); }
 }];
 // one row per CPT (owner, 31 Dec 2026, Hagion): one claim number, one DOS, two insurances with two CPTs each = two claims, as the page sends them
 const wftCptRows = (today) => { const dos = addDays(today, -30), pays = ["Test Medicaid", "Test Molina"], same_no = pays.map((p) => normText(p) + "|" + dos);
@@ -21307,8 +21316,9 @@ const OPS = {
     const kept = keptInView(keptShown(user, await keptForList(env, user, payload, F), F), F.view).filter((k) => k.scope === scope), total = totalH + kept.length;
     const hs = await all(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.billed, c.cpt, c.file_status, c.file_comments, c.file_bucket, c.raw_json,
         cl.name AS client_name, cl.code AS client_code, lo.name AS location_name, cl.posting_tat_hours AS cl_posting_tat, cl.submission_tat_hours AS cl_submission_tat,
-        d.name AS done_name, d.emp_id AS done_emp, u.name AS assigned_name, ${AR_ENTRY_SQL("n.status")} AS ar_status, ${AR_ENTRY_SQL("n.sub_status")} AS ar_sub_status,
-        ${AR_ENTRY_SQL("n.action")} AS ar_action, ${AR_ENTRY_SQL("n.comment")} AS ar_note
+        d.name AS done_name, d.emp_id AS done_emp, u.name AS assigned_name, ${AR_LAST_SQL("n.status")} AS ar_status, ${AR_LAST_SQL("n.sub_status")} AS ar_sub_status,
+        ${AR_LAST_SQL("n.action")} AS ar_action, ${AR_LAST_SQL("n.comment")} AS ar_note, ${AR_LAST_SQL("n.created_at")} AS ar_note_at,
+        ${AR_ENTRY_SQL("n.comment")} AS ar_sent_note, ${AR_ENTRY_SQL("n.created_at")} AS ar_sent_at
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations lo ON lo.id = c.location_id
       LEFT JOIN users d ON d.id = h.done_by LEFT JOIN users u ON u.id = h.assigned_to
       WHERE ${W} ORDER BY CASE WHEN h.dept = 'rejection' AND h.status IN ('pending','assigned') THEN 0 WHEN h.status IN ('pending','assigned','client') THEN 1 ELSE 2 END, CASE WHEN h.status IN ('pending','assigned') THEN h.due_at WHEN h.status = 'client' THEN h.paused_at ELSE -h.done_at END, h.rowid LIMIT ? OFFSET ?`,
