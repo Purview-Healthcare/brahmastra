@@ -141,6 +141,12 @@ await part("5: once, by itself, for the client the owner named", async () => {
   await sql("UPDATE clients SET pay_close = '' WHERE id = ?", lake.id); await cron(); ok("only once: a later change stays", (await cl(lake.id)).pay_close === "");
   await sql("DELETE FROM settings WHERE key IN ('hagion_way','hagion_way_result')"); await sql("UPDATE clients SET resub_person = NULL WHERE id = ?", lake.id); await sql("UPDATE users SET name = 'Madhukar Two' WHERE id = ?", U("Eli Agent").id); await cron();
   const d = await cl(lake.id); ok("two people with the name: nobody is picked, the admins are told", d.pay_close === "pms" && !d.resub_person && (await rows("SELECT 1 FROM user_notices WHERE text LIKE 'Hagion workflow: which Madhukar (2 people)%'")).length > 0, d.resub_person);
+  const again = async (ex = "") => { await sql("DELETE FROM settings WHERE key = 'hagion_person'"); await sql("UPDATE clients SET pay_close = '', resub_person = ? WHERE id = ?", ex || null, lake.id); await cron(); return cl(lake.id); };
+  let e = await again(); ok("once more, two people with the name: still nobody", !e.resub_person, e.resub_person);
+  await sql("UPDATE users SET name = 'Testname Madhukar' WHERE id = ?", U("Dev Agent").id); await sql("UPDATE users SET name = 'Eli Agent' WHERE id = ?", U("Eli Agent").id);
+  e = await again(U("Bela Agent").id); ok("a person picked by hand stays", e.resub_person === U("Bela Agent").id, e.resub_person);
+  e = await again(); ok("the surname first: the person is found, nothing else changes", e.resub_person === U("Dev Agent").id && e.pay_close === "", [e.resub_person, e.pay_close]);
+  await sql("UPDATE clients SET resub_person = NULL WHERE id = ?", lake.id); await cron(); ok("only once: taken off by hand stays off", !(await cl(lake.id)).resub_person);
 });
 await part("6: Payment posting ticked in the scope again: the usual way", async () => {
   const c = (await A("clients.list")).clients.find((z) => z.id === sun.id), resp = Object.fromEntries(["ar", "submission", "rejection"].map((k) => [k, { mode: "person", lead: c[k + "_lead"] || U("Tina Lead").id }]));
