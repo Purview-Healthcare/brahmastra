@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.296.0";
+const VERSION = "2.300.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -668,7 +668,10 @@ const EXTRA_COLUMNS = {
     // The client's emails switched off on the client card (owner, 18 Dec 2026): a list of MAIL_KINDS keys; empty = every email goes
     ["mails_off_json", "TEXT NOT NULL DEFAULT '[]'"],
     // 2.278.0 (owner, 30 Dec 2026): show the ledger and production files to the team, a "yes" or "no" for each scope (showOf)
-    ["files_show_json", "TEXT NOT NULL DEFAULT ''"]],
+    ["files_show_json", "TEXT NOT NULL DEFAULT ''"],
+    // the client's own way, set on its card (owner, 30 Dec 2026, 2.297.0): a paid claim closes in the PMS with no payment posting ('pms'),
+    // and the one person who gets every claim AR sends to be resubmitted
+    ["pay_close", "TEXT NOT NULL DEFAULT ''"], ["resub_person", "TEXT"]],
   // 2.286.0 (owner, 30 Dec 2026): the client's own drop down choices, by list (colsLists): { id: { off: [], add: [] } }
   client_columns: [["lists_json", "TEXT NOT NULL DEFAULT '{}'"]],
   batches: [["source", "TEXT NOT NULL DEFAULT 'file'"], ["web_url", "TEXT NOT NULL DEFAULT ''"],
@@ -3935,7 +3938,7 @@ function composeNote(fields, saag, followUp) {
     `DOS: ${fields.dos || "-"}`, `CLM#: ${fields.clm || "-"}`, `DENIAL: ${fields.denial || "-"}`,
     `SOURCE: ${fields.source || "-"}${fields.ref ? ", REF: " + fields.ref : (fields.source === "Call" ? ", REF: none" : "")}`,
     `PRE CALL CHECK: ${[...(fields.precheck || []), fields.precheck_text].filter(Boolean).join("; ") || "-"}`,
-    `RCA/FINDINGS: ${fields.findings || "-"}`, ...limitLine(fields), ...(fields.remit && fields.remit.mode ? [remitText(fields.remit)] : []),
+    `RCA/FINDINGS: ${fields.findings || "-"}`, ...limitLine(fields), ...(fields.remit && fields.remit.mode ? [remitText(fields.remit)] : []), ...(fields.pms_closed ? ["PMS: account closed, payment received"] : []),
     ...(saag ? [`SAAG: ${saag.status} > ${saag.sub_status} > ${saag.action}`, `BUCKET: ${saag.bucket}`, `EFFECTIVE: ${saag.effective || "-"}`] : []),
   ];
   if (followUp) parts.push(`FOLLOW-UP: ${mmdd(followUp)}`);
@@ -4259,6 +4262,8 @@ function rawText(v, empty = "{}") {
   for (let max = 8000; t.length > RAW_MAX && max >= 20; max = Math.floor(max / 2)) t = JSON.stringify(v, (k, x) => (typeof x === "string" && x.length > max ? x.slice(0, max) + "…" : x));
   return t.length > RAW_MAX ? empty : t;
 }
+/* A note is kept whole (owner, 30 Dec 2026: "Brahmastra is displaying only partial notes"): the most one Excel cell holds. */
+const NOTE_WHOLE = 32767;
 const str = (v, max = 4000) => (v == null ? "" : String(v)).slice(0, max);
 /* The boxes people type in, and how much each op keeps of them (op: { field: [most characters, the box's name] }). Longer
    text is refused before the op runs, with a message naming the box and its limit (the page counts the characters near
@@ -5575,6 +5580,7 @@ async function removeLeftovers(env) {
     AND NOT EXISTS (SELECT 1 FROM allocations l WHERE l.by_user = u.id)
     AND NOT EXISTS (SELECT 1 FROM stack_typed t WHERE t.subject_id = u.id) AND NOT EXISTS (SELECT 1 FROM extra_lines x WHERE x.user_id = u.id OR x.auto_id = u.id)
     AND NOT EXISTS (SELECT 1 FROM clients cl WHERE ${RESP_PEOPLE.map(([, col]) => "cl." + col + " = u.id").join(" OR ")})
+    AND NOT EXISTS (SELECT 1 FROM clients rs WHERE rs.resub_person = u.id)
     AND NOT EXISTS (SELECT 1 FROM client_access g WHERE g.user_id = u.id)
     AND NOT EXISTS (SELECT 1 FROM raci r WHERE instr(r.r_json || r.a_json || r.c_json || r.i_json, u.id) > 0)`)).filter((u) => !leaver(u));
   if (!gone.length) return 0;
@@ -6473,6 +6479,8 @@ async function checkProfile(env, p, { isNew, locations }) {
   const want = ids.filter(Boolean);
   if (want.length) { const ok = new Set((await all(env, `SELECT id FROM users WHERE active = 1 AND id IN (${want.map(() => "?").join(",")})`, ...want)).map((r) => r.id)); if (want.some((i) => !ok.has(i))) miss.push("only people who are active"); }
   if (miss.length) throw bad(`To ${isNew ? "create" : "save"} this client, add ${andList(miss)}.`);
+  // Payment posting is our work again: a paid claim goes to Posting (2.297.0)
+  if (scope.includes("posting")) cols.pay_close = "";
   return { scope, targets, cols };
 }
 /* Who does the work of each scope on a new client (owner, 29 Dec 2026: "responsible person addition is must for all the scopes, without that card
@@ -6501,7 +6509,7 @@ function checkShow(sent, scope, isNew, had = {}) {
 }
 /* "Payment posting: Snail Post (backup Paula PostLead)" for the change history. */
 async function describeProfile(env, c) {
-  const names = await namesOf(env, RESP_PEOPLE.map(([, l]) => c[l]));
+  const names = await namesOf(env, [...RESP_PEOPLE.map(([, l]) => c[l]), c.resub_person]);
   const scope = jsonList(c.scope_json), targets = jsonObj(c.targets_json), out = [];
   for (const [s, label] of SERVICES) {
     const [m, l, b] = RESP_COLS[s];
@@ -6514,6 +6522,8 @@ async function describeProfile(env, c) {
   }
   out.push("Submission follow-up: " + (c.submission_check_mode === "person" ? names.get(c.submission_check_person) || "someone" : c.submission_check_mode === "biller" ? "the biller who sent it" : "not set")
     + (scope.includes("submission") ? ", recheck " + subcheckHours(c) + " working hours after submitting" : ""));
+  out.push("Payment received: " + (c.pay_close === "pms" ? "the account is closed in the PMS, no payment posting" : "standard"));
+  out.push("Resubmissions go to: " + (c.resub_person ? names.get(c.resub_person) || "someone" : "the people who work Submission"));
   return out;
 }
 const diffLines = (before, after) => after.map((x, i) => (x !== before[i] ? x + (before[i] ? "  (was: " + before[i].replace(/^[^:]+: /, "") + ")" : "") : null)).filter(Boolean);
@@ -6568,7 +6578,7 @@ async function noticeResponsibility(env, actor, client, before, after) {
    clients shared with them person-to-person. user.scope is null (everything) or the list of client ids.
    pre: scopePre's one read of the clients and of every share, for many people at once (two queries, not two a person). */
 const SCOPE_CLIENTS_SQL = `SELECT id, roster_names_json, team_json, team_off_json, ar_mode, ar_lead, ar_backup, posting_mode, posting_lead, posting_backup, submission_mode, submission_lead, submission_backup,
-    submission_check_mode, submission_check_person, rejection_mode, rejection_lead, rejection_backup, ar_backup2, posting_backup2, submission_backup2, rejection_backup2, ev_mode, ev_lead, ev_backup, ev_backup2, qa_people_json, qa_auditors_json, name, code, files_show_json FROM clients`;
+    submission_check_mode, submission_check_person, rejection_mode, rejection_lead, rejection_backup, ar_backup2, posting_backup2, submission_backup2, rejection_backup2, ev_mode, ev_lead, ev_backup, ev_backup2, qa_people_json, qa_auditors_json, name, code, files_show_json, resub_person FROM clients`;
 /* The auditor of each scope (owner, 24 Dec 2026: "quality auditor for each scope"): AR's are the client's QA people. */
 const AUDIT_SCOPES = ["ar", "posting", "submission", "rejection", "ev"];
 const auditPicksOf = (cls, userId) => { const out = {}; for (const c of cls) { const m = jsonObj(c.qa_auditors_json); for (const k of AUDIT_SCOPES.slice(1)) if (Array.isArray(m[k]) && m[k].includes(userId)) (out[k] = out[k] || new Set()).add(c.id); } return out; };
@@ -6583,7 +6593,7 @@ async function scopeOf(env, user, pre = null, opt = {}) {
   const cls = pre ? pre.cls : await all(env, SCOPE_CLIENTS_SQL);
   const resp = cls.filter((c) => RESP_PEOPLE.some(([m, l]) => c[l] === user.id && c[m] === "person")).map((c) => c.id);
   // a client's QA people (2.139.0) get the client: they audit its billers' work
-  const onTeam = cls.filter((c) => parseTeam(c.team_json).includes(user.id) || jsonList(c.qa_people_json).includes(user.id)).map((c) => c.id);
+  const onTeam = cls.filter((c) => parseTeam(c.team_json).includes(user.id) || jsonList(c.qa_people_json).includes(user.id) || c.resub_person === user.id).map((c) => c.id);
   user.resp_clients = new Set(resp);
   user.files_show = new Map(cls.map((c) => [c.id, showOf(c)]).filter(([, m]) => SHOW_SCOPES.some((k) => m[k])));
   // picked as the auditor of a scope other than AR (2.227.0): they read the client (view only unless it is theirs) and audit that scope
@@ -8802,7 +8812,8 @@ async function deskShareRun(env, now = Date.now()) {
   const users = await all(env, "SELECT * FROM users WHERE active = 1"), byId = new Map(users.map((u) => [u.id, u])), groups = new Map();
   for (const h of list) {
     const cl = cls.get(h.client_id); if (!cl) continue;
-    let ids = deskResponsible(cl, h.dept === "subcheck" ? "submission" : h.dept, users).ids;
+    // one person gets every resubmission of this client (2.297.0), in today or not
+    let ids = cl.resub_person && ["submission", "rejection"].includes(h.dept) && byId.has(cl.resub_person) ? [cl.resub_person] : deskResponsible(cl, h.dept === "subcheck" ? "submission" : h.dept, users).ids;
     if (!ids.length && h.dept === "rejection") ids = deskResponsible(cl, "submission", users).ids;
     if (!ids.length) continue;
     const kind = h.dept === "posting" ? "posting" : "submission", k = h.client_id + "|" + kind + "|" + ids.slice().sort().join();
@@ -8849,7 +8860,16 @@ async function deskSetFor(env, user) {
   for (const cl of rows) for (const d of ["posting", "submission", "rejection", "subcheck", "ev"]) if (deskActOn(cl, d).includes(u)) out.add(cl.id + "|" + d);
   return out;
 }
+/* The one person a client's resubmissions go to (client card, Workflow), while active. */
+async function resubTo(env, cl) { return cl && cl.resub_person ? one(env, "SELECT id, name FROM users WHERE id = ? AND active = 1", cl.resub_person) : null; }
 async function deskPeople(env, cl, dept) {
+  if (!cl || (dept === "posting" && cl.pay_close === "pms")) return null;
+  const own = await deskOwn(env, cl, dept);
+  if (own || dept !== "submission") return own;
+  // nobody set for Submission: the person every resubmission goes to answers for them
+  const rs = await resubTo(env, cl); return rs ? { lead: rs.id, backup: null } : null;
+}
+async function deskOwn(env, cl, dept) {
   if (!cl || cl[dept + "_mode"] !== "person") return null;
   const L = cl[dept + "_lead"] || null, B1 = cl[dept + "_backup"] || null, B2 = cl[dept + "_backup2"] || null;
   const ids = [L, B1, B2].filter(Boolean);
@@ -8868,9 +8888,68 @@ async function entryDesk(env, clientId, saag) {
   if (!dept) return { dept: "", cl: null, people: null };
   const cl = await one(env, "SELECT * FROM clients WHERE id = ?", clientId);
   if (dept === "submission" && /reject/i.test(saag.status) && (await deskPeople(env, cl, "rejection"))) dept = "rejection";
-  return { dept, cl, people: cl && cl[dept + "_mode"] === "person" ? await deskPeople(env, cl, dept) : null };
+  // no payment posting for this client (2.297.0): a paid claim goes to no desk, its account is closed in the PMS and the claim with it
+  if (dept === "posting" && cl && cl.pay_close === "pms") return { dept: "", cl, people: null, pms: true };
+  return { dept, cl, people: await deskPeople(env, cl, dept) };
 }
-const postingBucket = async (env, clientId, saag) => { if (saag.effective === "AR Closed-Pending Posting" && !((await entryDesk(env, clientId, saag)).people || {}).lead) saag.bucket = "Closed"; };
+/* Returns true when the entry closes the account in the PMS (no payment posting for this client). */
+const postingBucket = async (env, clientId, saag) => { if (saag.effective !== "AR Closed-Pending Posting") return false;
+  const d = await entryDesk(env, clientId, saag);
+  if (d.pms) { saag.effective = "Payment-Cash In Bank"; saag.bucket = "Closed"; return true; }
+  if (!(d.people || {}).lead) saag.bucket = "Closed"; return false; };
+/* Saves a client's own way. pay_close 'pms': Payment posting leaves the scope, and claims still open with Posting come back to AR to be closed
+   in the PMS. resub_person: the open resubmissions AR sent move to them at once. */
+async function saveWay(env, user, c, p) {
+  const pay = p.pay_close === undefined ? c.pay_close || "" : p.pay_close === "pms" ? "pms" : "", rid = p.resub_person === undefined ? c.resub_person || null : str(p.resub_person, 60) || null;
+  const who = rid ? await one(env, "SELECT id, name FROM users WHERE id = ? AND active = 1", rid) : null;
+  if (rid && !who && rid !== c.resub_person) throw bad("Pick an active person for the resubmissions.");
+  const set = { pay_close: pay, resub_person: rid };
+  if (pay === "pms" && c.pay_close !== "pms") {
+    const scope = jsonList(c.scope_json); if (scope.length === 1 && scope[0] === "posting") throw bad("Payment posting is the only work on this client's scope. Add the other work first.");
+    Object.assign(set, { scope_json: JSON.stringify(scope.filter((k) => k !== "posting")), posting_mode: "client", posting_lead: null, posting_backup: null, posting_backup2: null });
+  }
+  const after = { ...c, ...set }, REDO = "client_id = ? AND dept IN ('submission','rejection') AND status IN ('pending','assigned','client') AND NOT (biller_id IS NULL AND saag_action = 'Need to submit')";
+  // taken off, and nobody works Submission: their open claims would be with nobody
+  if (!rid && c.resub_person && !(await deskPeople(env, after, "submission"))) { const n = (await one(env, `SELECT COUNT(*) AS n FROM handoffs WHERE ${REDO}`, c.id)).n;
+    if (n) throw bad(`${plural5(n, "resubmission is", "resubmissions are")} open and nobody works Submission on this client. Pick another person, or add Submission to the scope first.`); }
+  // Payment posting's open claims come back to AR first, while its people are still on the card
+  const back = [], left = [];
+  if (pay === "pms" && c.pay_close !== "pms") for (const h of await all(env, "SELECT id, status FROM handoffs WHERE client_id = ? AND dept = 'posting' AND status IN ('pending','assigned','client')", c.id)) {
+    try { await OPS["handoffs.close"]({ env, user: { ...DAY_SYS, name: user.name || DAY_SYS.name, id: user.id || "" }, payload: { id: h.id, outcome: "back", reason: "Other", note: "No payment posting for this client now. If the payment is received, close the account in the PMS and save the claim as paid." } }); back.push(h.id); }
+    catch (e) { left.push(errText(e)); console.log("Posting claim back to AR: " + errText(e)); } }
+  if (left.length) throw bad(`${plural5(left.length, "claim", "claims")} with Payment posting could not go back to AR, so nothing was changed: ${left[0]}`);
+  await run(env, `UPDATE clients SET ${Object.keys(set).map((k) => k + " = ?").join(", ")} WHERE id = ?`, ...Object.values(set), c.id);
+  let moved = 0;
+  if (who && rid !== c.resub_person) {
+    const hs = await all(env, `SELECT id, claim_id, client_id, dept FROM handoffs WHERE ${REDO} AND COALESCE(assigned_to, '') <> ? LIMIT 2000`, c.id, rid), now = Date.now(); moved = hs.length;
+    await batchAll(env, hs.flatMap((h) => [env.DB.prepare("UPDATE handoffs SET status = CASE WHEN status = 'pending' THEN 'assigned' ELSE status END, assigned_to = ?, assigned_at = ? WHERE id = ? AND status IN ('pending','assigned','client')").bind(rid, now, h.id), claimEvent(env, h.claim_id, user, "handoff_assigned", who.name, { dept: h.dept })]), 40);
+    for (const h of hs) await ledgerEmpFollow(env, h, rid);
+    if (rid !== user.id) await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)", uuid(), rid, now, `Every ${c.name} claim that needs resubmission now comes to you${moved ? ` (${moved} open now)` : ""}. They are on the Submission page.`, "handoffs", c.id);
+  }
+  // the one before: their open resubmissions go to the people who work Submission, at the next minute
+  if (!rid && c.resub_person) { const dp = await deskPeople(env, after, "submission"); if (dp) await run(env, `UPDATE handoffs SET status = CASE WHEN status = 'assigned' THEN 'pending' ELSE status END, assigned_to = NULL, assigned_at = NULL WHERE ${REDO} AND assigned_to = ?`, c.id, c.resub_person); }
+  // and the rechecks they still have go on too, so none waits with someone who may no longer open the client
+  if (c.resub_person && c.resub_person !== rid) { const to = who ? who.id : ((await deskPeople(env, after, "submission")) || {}).lead;
+    if (to && to !== c.resub_person) await run(env, "UPDATE handoffs SET assigned_to = ?, lead_id = CASE WHEN lead_id = ? THEN ? ELSE lead_id END WHERE client_id = ? AND dept = 'subcheck' AND status IN ('pending','assigned','client') AND assigned_to = ?", to, c.resub_person, to, c.id, c.resub_person); }
+  const diff = diffLines(await describeProfile(env, c), await describeProfile(env, after));
+  if (diff.length) await audit(env, user.id ? user : null, "client.save", c.id, diff.join("; ") + (moved ? `; ${plural5(moved, "open resubmission", "open resubmissions")} moved` : "") + (back.length ? `; ${plural5(back.length, "claim", "claims")} came back from Payment posting` : ""));
+  await noticeResponsibility(env, user.id ? user : DAY_SYS, c, c, after);
+  return { ok: true, moved, back: back.length };
+}
+/* Once (owner, 30 Dec 2026): "for hagion if received payment we close account in PMS we do not do payment posting ... all the claims that needs
+   resubmission needs to go to Madhukar". Only when there is exactly one such client and one such person; else the admins are told to pick them. */
+async function hagionWay(env) {
+  if (await getSetting(env, "hagion_way", 0)) return;
+  const cls = (await all(env, "SELECT * FROM clients WHERE active = 1")).filter((c) => /^hagion$/i.test(String(c.name).trim())), us = (await all(env, "SELECT id, name FROM users WHERE active = 1")).filter((u) => /^madhukar\b/i.test(String(u.name).trim()));
+  if (!cls.length && !us.length) return setSetting(env, "hagion_way", 1);
+  const c = cls.length === 1 ? cls[0] : null, u = us.length === 1 ? us[0] : null, miss = [];
+  if (c) await saveWay(env, { ...DAY_SYS, name: "Brahmastra" }, c, { pay_close: "pms", ...(u && !c.resub_person ? { resub_person: u.id } : {}) }); else miss.push("the client Hagion");
+  if (!u) miss.push(us.length ? `which Madhukar (${us.length} people)` : "Madhukar");
+  await setSetting(env, "hagion_way", 1); await setSetting(env, "hagion_way_result", { at: Date.now(), pay: !!c, resub: !!(c && u) });
+  if (miss.length) for (const a of await all(env, "SELECT id FROM users WHERE role = 'admin' AND active = 1")) await ledgerNotice(env, a.id, `Hagion workflow: ${miss.join(" and ")} could not be told for sure. Set it on the client card, Workflow.`, c ? c.id : null);
+}
+const PMS_CLOSED = "Closed: payment received, account closed in the PMS";
+const pmsTick = (note) => { if (!(note && note.pms_closed === true)) throw bad("This client has no payment posting. Close the account in the PMS first, then tick \"I closed this account in the PMS\"."); return true; };
 /* Once: the claims with Payment posting now, sent before 2.283.0, take the bucket Purview too. */
 async function postingBucketBefore(env) {
   if (await getSetting(env, "posting_bucket_filled", 0)) return;
@@ -8887,26 +8966,30 @@ async function sendToDesk(env, user, clientId, saag, targets, now, billerId, led
   if (!dept) return null;
   const mode = cl ? cl[dept + "_mode"] : "";
   const lead = people ? people.lead : null;
+  // every claim AR sends to be resubmitted is one person's on this client (2.297.0): given to them at once
+  const rs = lead && dept !== "posting" && !opt.noBiller ? await resubTo(env, cl) : null, given = [];
   const hs = [];
   for (const t of targets) {
-    if (mode === "person" && lead) {
+    if (lead) {
       const open = await one(env, "SELECT id FROM handoffs WHERE claim_id = ? AND dept = ? AND status IN ('pending','assigned','client')", t.id, dept);
       if (open) continue;
       const due = addWorkingHours(now, tatHours(cl, dept));
       const biller = opt.noBiller ? null : billerId || user.id, hid = uuid();
-      hs.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, biller_id)
-          VALUES (?,?,?,?,'pending',?,?,?,?,?,?,?,?)`)
-        .bind(hid, t.id, clientId, dept, now, user.id, user.name, saag.action, due, lead, people.backup, biller));
+      hs.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, biller_id, assigned_to, assigned_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .bind(hid, t.id, clientId, dept, rs ? "assigned" : "pending", now, user.id, user.name, saag.action, due, lead, people.backup, biller, rs ? rs.id : null, rs ? now : null));
       // In process for AR while the department works it: off the biller's list, no follow-up, until it is done or sent back.
       hs.push(env.DB.prepare("UPDATE claims SET handoff_status = ?, state = ?, state_reason = ?, follow_up_on = '' WHERE id = ?").bind("with_" + dept, IN_PROCESS, "With " + DEPT_LABEL[dept], t.id));
       hs.push(claimEvent(env, t.id, user, "handoff_sent", DEPT_LABEL[dept], { dept, due_at: due }));
+      if (rs) { hs.push(claimEvent(env, t.id, { id: AUTO_ALLOC_BY, name: "Brahmastra" }, "handoff_assigned", rs.name, { dept })); given.push({ claim_id: t.id, client_id: clientId, dept }); }
     } else hs.push(claimEvent(env, t.id, user, "handoff_none", DEPT_LABEL[dept], { dept, mode: mode === "person" ? "unset" : mode || "unset" }));
   }
   if (hs.length) await batchAll(env, hs, 40);
   // the desk's ledger this month gets the claims as new rows (Ledgers): written at its next sync
-  if (mode === "person" && lead && !opt.noLedger) { try { await ledgerQueue(env, clientId, dept === "posting" ? "posting" : "submission", targets.map((t) => t.id), `From AR (${saag.action}): ${user.name}`, dept === "posting" ? ledgerRecs : null); } catch (e) { console.log("Ledger queue: " + errText(e)); } }
-  const leadName = lead ? (await one(env, "SELECT name FROM users WHERE id = ?", lead) || {}).name : "";
-  return { dept, label: DEPT_LABEL[dept], mode: mode === "person" && !lead ? "unset" : mode || "unset", to: leadName || "" };
+  if (lead && !opt.noLedger) { try { await ledgerQueue(env, clientId, dept === "posting" ? "posting" : "submission", targets.map((t) => t.id), `From AR (${saag.action}): ${user.name}`, dept === "posting" ? ledgerRecs : null); } catch (e) { console.log("Ledger queue: " + errText(e)); } }
+  for (const h of given) await ledgerEmpFollow(env, h, rs.id);
+  const leadName = rs ? rs.name : lead ? (await one(env, "SELECT name FROM users WHERE id = ?", lead) || {}).name : "";
+  return { dept, label: DEPT_LABEL[dept], mode: lead ? "person" : mode === "person" ? "unset" : mode || "unset", to: leadName || "" };
 }
 /* ---- 2.279.0 (owner, 30 Dec 2026: "when some is removed then all the claims in his account will be moved to the currecnt accountable
    person's account", "this is for all the scopes") ----
@@ -9117,6 +9200,7 @@ function deskTeamIds(cl, hdept, users) {
   if (!cl) return [];
   if (hdept === "ev") return [...new Set([cl.ev_lead, cl.ev_backup, cl.ev_backup2].filter(Boolean))];
   const depts = hdept === "posting" ? ["posting"] : ["submission", "rejection"], out = [];
+  if (hdept !== "posting" && cl.resub_person && users.some((u) => u.id === cl.resub_person && u.active)) out.push(cl.resub_person);
   for (const d of depts) { for (const id of deskResponsible(cl, d, users).ids) if (!out.includes(id)) out.push(id);
     for (const id of [cl[d + "_lead"], cl[d + "_backup"], cl[d + "_backup2"]]) if (id && !out.includes(id)) out.push(id); }
   return out;
@@ -9178,7 +9262,7 @@ async function workflowMine(env, user) {
     const people = {};
     for (const k of scope) people[k] = { lead: (named(k) && nm.get(c[k + "_lead"])) || "",
       backups: c[k + "_mode"] === "person" ? [c[k + "_backup"], c[k + "_backup2"]].map((id) => nm.get(id)).filter(Boolean) : [], workers: deskResponsible(c, k, users).ids.map((id) => nm.get(id)).filter(Boolean) };
-    out.push({ id: c.id, name: c.name, scope, mine, people, checker: (checker && nm.get(checker)) || "", tat: { posting: tatHours(c, "posting"), submission: tatHours(c, "submission"), recheck: subcheckHours(c) },
+    out.push({ id: c.id, name: c.name, scope, mine, people, pay_close: c.pay_close || "", resub: (c.resub_person && nm.get(c.resub_person)) || "", checker: (checker && nm.get(checker)) || "", tat: { posting: tatHours(c, "posting"), submission: tatHours(c, "submission"), recheck: subcheckHours(c) },
       ledger: { posting: ledgers.has(c.id + "|posting"), submission: ledgers.has(c.id + "|submission"), fax: ledgers.has(c.id + "|fax"), two: ledgers.has(c.id + "|two") }, pms: pms.has(c.id) });
   }
   return { clients: out };
@@ -9193,6 +9277,7 @@ function profileGaps(c, locCount, activeIds) {
     if (c[m] !== "person" || !c[l]) g.push(SERVICE_NAME[s] + " responsible person");
     else if (!activeIds.has(c[l])) g.push(SERVICE_NAME[s] + " responsible person (the one set is no longer active)");
   }
+  if (c.resub_person && !activeIds.has(c.resub_person)) g.push("the person resubmissions go to (the one set is no longer active)");
   // without a scope of work yet, still flag a department pointed at someone who has left
   if (!scope.length) for (const s of ["posting", "submission", "rejection"]) { const [m, l] = RESP_COLS[s]; if (c[m] === "person" && c[l] && !activeIds.has(c[l])) g.push(SERVICE_NAME[s] + " responsible person (the one set is no longer active)"); }
   return g;
@@ -9276,7 +9361,7 @@ function addWorkingHours(ms, hours) {
 }
 /* Where a Needs attention claim can go after review: the departments that have a person on this client. */
 // posted: Posting closed it (read only): the review can only keep it closed
-const reviewShape = (r) => ({ ...r, posted: r.state === "closed" && r.handoff_status === "posted", depts: ["posting", "submission", "rejection", "ev"].filter((d) => r[d + "_mode"] === "person").map((d) => ({ id: d, label: DEPT_LABEL[d] })) });
+const reviewShape = (r) => ({ ...r, posted: r.state === "closed" && r.handoff_status === "posted", depts: ["posting", "submission", "rejection", "ev"].filter((d) => r[d + "_mode"] === "person" || (d === "submission" && r.resub_person)).map((d) => ({ id: d, label: DEPT_LABEL[d] })) });
 async function reviewPeople(env, user) {
   return (await visibleUsers(env, user)).filter((u) => u.active && u.role === "user" && !userDesk(u)).map((u) => ({ id: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -9425,7 +9510,7 @@ function fileSnapshot(kind, vals, c, lastWorked, followUp, aliases) {
   const raw = c.raw && typeof c.raw === "object" ? c.raw : {};
   // a header may carry spaces around it ("Worked by ")
   const pick = (re) => { const k = Object.keys(raw).find((h) => re.test(String(h).trim())); return k ? str(raw[k], 120) : ""; };
-  return { kind, status: vals.file_status, sub_status: vals.file_sub_status, action: vals.file_action, comments: str(vals.file_comments, 2000), balance: vals.balance,
+  return { kind, status: vals.file_status, sub_status: vals.file_sub_status, action: vals.file_action, comments: str(vals.file_comments, NOTE_WHOLE), balance: vals.balance,
     worked_on: lastWorked, follow_up: followUp, worked_by: staffName(pick(/^(worked\s*by|work(ed)?\s*user|biller|agent|user\s*name|employee)$/i), aliases), move_to: pick(/^move\s*to$/i),
     other: fileOtherNotes(raw, vals.file_comments) };
 }
@@ -9444,17 +9529,33 @@ function fileOtherNotes(raw, main) {
     if (!OTHER_NOTE_RE.test(k) || NOT_NOTE_RE.test(k) || blankNote(t)) continue;
     const n = normText(t);
     if (!n || (m && m.includes(n))) continue;
-    out.push({ h: str(k, 60), v: str(t, 600) });
+    out.push({ h: str(k, 60), v: str(t, NOTE_WHOLE) });
     if (out.length >= 6) break;
   }
   return out;
+}
+/* Notes cut before 2.295.0: a file's cell was kept to 200 letters (uploads before 29 Dec 2026) and an upload's own copy to 600. Where the
+   claim holds the same note whole (its columns after a later load, or its mapped comment), the whole one is shown. */
+const wholeNote = (v, full) => { const f = String(full == null ? "" : full).trim(), t = String(v == null ? "" : v);
+  return t && f.length > t.length && [200, 600].some((n) => t.length <= n && f.slice(0, n).trim() === t.trim()) ? f : t; };
+function wholeOthers(list, raw) {
+  const by = new Map(Object.entries(raw || {}).map(([h, v]) => [str(String(h).trim(), 60), v]));
+  return (Array.isArray(list) ? list : []).map((o) => (o && by.has(o.h) ? { ...o, v: wholeNote(o.v, by.get(o.h)) } : o));
+}
+const wholeRaw = (raw, comments) => (raw && typeof raw === "object" && String(comments || "").length > 200 ? Object.fromEntries(Object.entries(raw).map(([h, v]) => [h, typeof v === "string" ? wholeNote(v, comments) : v])) : raw);
+/* once (2.295.0): a claim kept only the first 600 letters of its latest note; the entry has it whole, so the claim takes it from there */
+async function lastNoteWhole(env) {
+  if (await getSetting(env, "last_note_whole", 0)) return;
+  const same = "FROM notes n WHERE n.claim_id = claims.id AND length(n.comment) > length(claims.last_note) AND substr(n.comment, 1, length(claims.last_note)) = claims.last_note";
+  await run(env, `UPDATE claims SET last_note = (SELECT n.comment ${same} ORDER BY n.created_at DESC LIMIT 1) WHERE length(last_note) BETWEEN 590 AND 600 AND EXISTS (SELECT 1 ${same})`);
+  await setSetting(env, "last_note_whole", 1);
 }
 /* IST noon of a day, as ms: an old entry sits on the day it was worked */
 const istNoonMs = (d) => { const t = Date.parse(d + "T06:30:00Z"); return Number.isFinite(t) ? t : null; };
 /* The earlier work on a claim, newest first: one line per upload copy (same date and comment once), and the claim's own file
    facts when no copy holds its comment. legacy marks a line made from the claim itself. */
 function earlierWork(c, fileEvents) {
-  const out = [], seen = new Set();
+  const out = [], seen = new Set(), raw = jsonObj(c.raw_json);
   for (const e of fileEvents || []) {
     const d = jsonObj(e.data_json);
     const has = !blankNote(d.comments) || d.worked_on || (d.other && d.other.length);
@@ -9463,18 +9564,18 @@ function earlierWork(c, fileEvents) {
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({ at: e.at, file: e.text || "", worked_on: d.worked_on || "", worked_by: d.worked_by || "", status: d.status || "", sub_status: d.sub_status || "", action: d.action || "",
-      comments: blankNote(d.comments) ? "" : d.comments, follow_up: d.follow_up || "", other: Array.isArray(d.other) ? d.other : [] });
+      comments: blankNote(d.comments) ? "" : d.comments, follow_up: d.follow_up || "", other: wholeOthers(d.other, raw) });
   }
   const cm = blankNote(c.file_comments) ? "" : String(c.file_comments), n = normText(cm);
   const covered = n ? out.some((w) => normText(w.comments).includes(n) || n.includes(normText(w.comments) || "\u0000")) : out.length > 0;
-  const raw = jsonObj(c.raw_json), other = fileOtherNotes(raw, cm);
+  const other = fileOtherNotes(raw, cm);
   // last_worked_on is the file's date worked until someone works the claim in Brahmastra (last_worked_by): then it is theirs
   const worked = c.worked_before && !c.last_worked_by ? isoDate(c.last_worked_on) || "" : "";
   if (!covered && (cm || other.length || (worked && (c.file_status || c.file_action)))) {
     const noon = worked ? istNoonMs(worked) : null;
     const pick = (re) => { const k = Object.keys(raw).find((h) => re.test(String(h).trim())); return k ? str(raw[k], 120) : ""; };
     out.push({ at: noon && noon < c.created_at ? noon : c.created_at - 1, file: "", worked_on: worked, worked_by: pick(/^(worked\s*by|work(ed)?\s*user|biller|agent|user\s*name|employee)$/i),
-      status: c.file_status || "", sub_status: c.file_sub_status || "", action: c.file_action || "", comments: str(cm, 4000), follow_up: c.worked_before ? c.follow_up_on || "" : "", other, legacy: true });
+      status: c.file_status || "", sub_status: c.file_sub_status || "", action: c.file_action || "", comments: str(cm, NOTE_WHOLE), follow_up: c.worked_before ? c.follow_up_on || "" : "", other, legacy: true });
   }
   out.sort((a, b) => (b.worked_on || "").localeCompare(a.worked_on || "") || b.at - a.at);
   return out.slice(0, 20);
@@ -11713,6 +11814,7 @@ const LEDGER_KINDS_ALL = [...LEDGER_KINDS, "fax"];
 const LEDGER_TWO_FROM = "2027-01";
 const ledgerTwoClient = (c) => !!c && /\bREC\b/i.test((c.code || "") + " " + (c.name || ""));
 const ledgerIsTwo = (lg) => lg.kind === "submission" && lg.layout === "two";
+const LEDGER_EMP = /^(Submitted|Posted) by \(Emp ID\)$/;
 const LEDGER_TWO_AS = { "Submission Mode": "Mode", "Submission Comments": "Comment" };
 const LEDGER_TWO_TYPE = { fresh: "Fresh claim", ar: "Resubmission" };
 const LEDGER_TWO_MORE = ["Entry Date", "Fax Date", "Entered By (Emp ID)", "Type", "File Name/Location", "Page No.", "Auth#", "Primary Ins ID#", "DOB", "AR Notes"];
@@ -11759,7 +11861,7 @@ function ledgerTwoNew(f, ctx) {
 async function ledgerArNotes(env, claimIds) {
   const out = new Map();
   for (const part of chunks(claimIds, 400)) for (const n of await all(env, `SELECT claim_id, user_name, comment, created_at FROM notes WHERE claim_id IN (SELECT value FROM json_each(?)) AND TRIM(comment) <> '' AND user_name NOT LIKE 'Brahmastra%'
-      ORDER BY created_at DESC`, JSON.stringify(part))) { const x = out.get(n.claim_id) || []; if (x.length < 3) x.push(`${mdy(istISO(n.created_at))} ${n.user_name}: ${xlStr(n.comment).slice(0, 900)}`); out.set(n.claim_id, x); }
+      ORDER BY created_at DESC`, JSON.stringify(part))) { const x = out.get(n.claim_id) || []; if (x.length < 3) x.push(`${mdy(istISO(n.created_at))} ${n.user_name}: ${xlStr(n.comment).slice(0, NOTE_WHOLE)}`); out.set(n.claim_id, x); }
   return out;
 }
 /* the fax details, kept on the claim Brahmastra adds to AR (dates as mm/dd/yyyy) */
@@ -11945,7 +12047,7 @@ function ledgerJudge(kind, f, ctx) {
 function ledgerSupAct(decision, j, supName, comment, problem) {
   const s = j && j.sug;
   // a Posted - closed row held for its sums: As the poster said closes it, with the supervisor's OK of the amounts
-  if (decision === "As the poster said" && s && s.type === "close") return { ...s, note: `${s.note} | Amounts approved by supervisor ${supName}: ${comment}`.slice(0, 1900), sup: true };
+  if (decision === "As the poster said" && s && s.type === "close") return { ...s, note: `${s.note} | Amounts approved by supervisor ${supName}: ${comment}`.slice(0, NOTE_WHOLE - 900), sup: true };
   if (decision === "As the poster said") decision = !s ? "" : /client/i.test(s.reason) ? "Send to client" : "Send to AR";
   if (decision === "Close - with comment") return { type: "close", note: `Closed by supervisor ${supName}: ${comment}`, sup: true };
   if (s && s.type === "close") return ledgerSupAct(decision, null, supName, comment, problem || s.note);
@@ -11953,9 +12055,9 @@ function ledgerSupAct(decision, j, supName, comment, problem) {
   const client = decision === "Send to client";
   if (s) {
     const reason = client ? (/client/i.test(s.reason) ? s.reason : "Need client assistance (supervisor)") : (/client/i.test(s.reason) ? "Need AR assistance (supervisor)" : s.reason);
-    return { ...s, type: "toAR", reason: str(reason, 80), note: `${s.note} | ${supName} (supervisor): ${comment}`.slice(0, 1900), sup: true };
+    return { ...s, type: "toAR", reason: str(reason, 80), note: `${s.note} | ${supName} (supervisor): ${comment}`.slice(0, NOTE_WHOLE - 900), sup: true };
   }
-  return { type: "toAR", reason: client ? "Need client assistance (supervisor)" : "Need AR assistance (supervisor)", note: `${supName}: ${comment}. ${problem || ""}`.slice(0, 1900), sup: true };
+  return { type: "toAR", reason: client ? "Need client assistance (supervisor)" : "Need AR assistance (supervisor)", note: `${supName}: ${comment}. ${problem || ""}`.slice(0, NOTE_WHOLE - 900), sup: true };
 }
 function ledgerJudgeRow(kind, f, ctx) {
   const P = [], today = ctx.today, money = (x) => "$" + Number(x).toFixed(2);
@@ -12253,7 +12355,7 @@ const subledUs = (iso) => (iso ? iso.slice(5, 7) + "/" + iso.slice(8, 10) + "/" 
 /* the row's Comment: the old status and the old notes go with the claim, so who gets it sees what was done before */
 const subledComment = (r, today) => { const s = r.st, head = `Inventory ${subledUs(today)}${r.type ? " · " + r.type : ""}${r.plan && normText(r.plan) !== normText(r.payer) ? " · Plan: " + r.plan : ""}`;
   const old = s.g === "fresh" ? s.note : `Before: ${s.label}${s.day || s.by ? " (" + [s.day && subledUs(s.day), s.by].filter(Boolean).join(", ") + ")" : ""}${s.note ? " · " + s.note : ""}`;
-  return `${head}${old ? " · " + old.replace(/\s+/g, " ") : ""}`.slice(0, 480) + ": to work"; };
+  return `${head}${old ? " · " + old.replace(/\s+/g, " ") : ""}`.slice(0, 8000) + ": to work"; };
 async function subledClient(env, user, clientId) {
   const cl = await one(env, "SELECT * FROM clients WHERE id = ?", str(clientId, 60));
   if (!cl) throw bad("Unknown client.");
@@ -12303,7 +12405,7 @@ function subledRowGroup(x) {
   if (/client assist/i.test(x.next)) return "client";
   return x.sent ? "sent" : "unable";
 }
-const subledOldNote = (reason, code, comment) => [reason, code && "code " + code, String(comment || "").replace(/^Inventory \d\d\/\d\d\/\d{4}.*?: to work$/, "").replace(/^Inventory \d\d\/\d\d\/\d{4} · /, "")].filter(Boolean).join(" · ").slice(0, 400);
+const subledOldNote = (reason, code, comment) => [reason, code && "code " + code, String(comment || "").replace(/^Inventory \d\d\/\d\d\/\d{4}.*?: to work$/, "").replace(/^Inventory \d\d\/\d\d\/\d{4} · /, "")].filter(Boolean).join(" · ").slice(0, 4000);
 async function subledArClaims(env, clientId, keys) {
   const out = new Map();
   for (const part of chunks(keys, 1000)) for (const c of await all(env, `SELECT c.id, c.match_key, c.payer, c.state, c.handoff_status, c.last_bucket, c.last_status_code, c.last_sub_status, c.last_action_code, c.last_note, c.last_worked_on,
@@ -12315,7 +12417,7 @@ async function subledArClaims(env, clientId, keys) {
 function subledArState(c) {
   const g = c.state === "closed" ? "closed" : c.ho === "client" || /_client$/.test(c.handoff_status || "") || (c.last_bucket || c.file_bucket) === "Client" ? "client" : c.ho ? "desk" : c.handoff_status === "submitted" ? "sent" : "ar";
   const label = { closed: "Closed in AR", client: "Pending with client", desk: "AR sent it to Submission", sent: "Submitted, with AR for follow up", ar: "Pending with AR" }[g];
-  return { g, label: label + (g === "ar" && c.with_name ? ": " + c.with_name : ""), note: str([c.last_status_code || c.file_status, c.last_sub_status, c.last_action_code || c.file_action, c.last_note || c.file_comments].filter(Boolean).join(" · "), 400),
+  return { g, label: label + (g === "ar" && c.with_name ? ": " + c.with_name : ""), note: str([c.last_status_code || c.file_status, c.last_sub_status, c.last_action_code || c.file_action, c.last_note || c.file_comments].filter(Boolean).join(" · "), 4000),
     by: c.by_name || "", day: c.last_worked_on || "", from: "AR" };
 }
 /* 2.251.0 (owner, 29 Dec 2026: "from Master Conso, which I'll be uploading, it automatically adds category like claim type, medical, vision by
@@ -12390,7 +12492,7 @@ function consoRec(x, day) {
   const st = str(x.status, 80).replace(/\s+/g, " ").trim(), g = subledMasterGroup(st), idle = g === "fresh", sent = g === "sent", next = sent ? "Submitted - AR follow up" : g === "client" ? "Need client assistance" : g === "ar" ? "Need AR assistance" : "Submission to check";
   return { "Claim # / Invoice": str(x.claim_no, 80).trim(), "Account # / MRN": str(x.account_no, 80).trim(), "Patient name": str(x.patient, 160).trim(), DOS: isoDate(x.dos) || "", Location: str(x.location, 160).trim(), Payer: str(x.payer, 160).trim(),
     Billed: (() => { const n = xlNum(x.balance); return n == null || Number.isNaN(n) ? "" : n; })(), "Submission date": sent ? day : "", Status: sent ? "Submitted" : "Not submitted", "Next step": next, Reason: g === "client" || g === "ar" ? "Other" : "",
-    Comment: [idle ? "Untouched" : st, str(x.note, 400).replace(/\s+/g, " ").trim(), str(x.by, 80).trim() && "Worked by " + str(x.by, 80).trim()].filter(Boolean).join(" | ").slice(0, 480), "Date worked": day };
+    Comment: [idle ? "Untouched" : st, str(x.note, 4000).replace(/\s+/g, " ").trim(), str(x.by, 80).trim() && "Worked by " + str(x.by, 80).trim()].filter(Boolean).join(" | ").slice(0, 4400), "Date worked": day };
 }
 const consoRowKey = (claimNo, payer, day, comment) => [claimNo, payer, day, comment].map((v) => xlStr(v).toLowerCase().replace(/\s+/g, " ")).join("|");
 /* xs: the claim's rows in the Submission ledgers (oldest first), ar: AR's claim or null, m: its row in the Master Conso or null */
@@ -12535,7 +12637,7 @@ async function subledRun(env, user, payload, write) {
     // 2.270.0: the file's insurance names are kept, so AR's short ones can be written in full
     const nm = new Map(); for (const x of list) { const c = str(x && x.payer, 160).trim(), p = str(x && x.plan, 160).trim(); if (c) nm.set(c + "\n" + p, [c, p]); }
     if (nm.size) await batchAll(env, [...nm.values()].map(([c, p]) => env.DB.prepare("INSERT INTO subled_names (client_id, carrier, plan, at) VALUES (?,?,?,?) ON CONFLICT(client_id, carrier, plan) DO UPDATE SET at = excluded.at").bind(cl.id, c, p, now)), 40);
-    try { await ledgerWriteRows(env, tok, lg, recs); }
+    try { await ledgerWriteRows(env, tok, lg, recs, { once: true }); }
     catch (e) { throw /\((423|409)|locked|EditModeCannotAcquireLock/i.test(String((e && e.message) || e)) ? new ApiError(409, "The Submission ledger is open in the Excel app on someone's computer. Close it there (or open it in the browser) and press again. Nothing is doubled.") : e; }
     const id = uuid();
     const st = go.map((r) => env.DB.prepare("INSERT INTO subled_claims (client_id, ckey, ledger_id, emp_id, upload_id, at, uid, raw_json) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(client_id, ckey) DO UPDATE SET uid = excluded.uid, raw_json = excluded.raw_json, ledger_id = excluded.ledger_id, emp_id = excluded.emp_id, upload_id = excluded.upload_id, at = excluded.at").bind(cl.id, r.ckey, lg.id, r.to ? r.to.emp_id : "", id, now, r.claim_no && r.uid.startsWith(r.claim_no.toUpperCase() + "-") ? r.uid : "", rawText(r.raw)));
@@ -12555,9 +12657,19 @@ async function subledRun(env, user, payload, write) {
 }
 /* rows typed by Brahmastra into a new ledger (the admin's import of a client's past ledgers, or AR sending a claim to a desk):
    the team columns only, after the last row with anything in it */
-async function ledgerWriteRows(env, tok, lg, recs) {
+/* 2.299.0 (found by the live workflow test, 30 Dec 2026): the server stopped, or OneDrive answered too late, after the rows were in the Excel and before
+   Brahmastra kept that; pressing again put every claim in twice. once: a row that is there already just as Brahmastra writes it, and that nobody touched, is not
+   written again (only its Emp ID, when another person was picked now). rows: the made cells of recs; have: the sheet's rows [{ row, r }]; emp: the Emp ID column */
+function ledgerNotThere(rows, have, cols, emp) {
+  const cell = (v) => xlStr(v).replace(/^'/, ""), sig = (r) => cols.map((i) => cell(r[i])).join("\u0001"), by = new Map(), left = [], emps = [];
+  for (const h of have) { const k = sig(h.r); if (!by.has(k)) by.set(k, []); by.get(k).push(h); }
+  rows.forEach((r, i) => { const same = by.get(sig(r)); if (!same || !same.length) { left.push(i); return; }
+    const at = Math.max(0, same.findIndex((h) => cell(h.r[emp]) === cell(r[emp]))), h = same.splice(at, 1)[0]; if (cell(r[emp]) && cell(h.r[emp]) !== cell(r[emp])) emps.push({ row: h.row, v: r[emp] }); });
+  return { left, emps };
+}
+async function ledgerWriteRows(env, tok, lg, recs, { once = false } = {}) {
   // two sheets: AR's claims (they carry AR Notes) on AR Submission, any other row on Fresh Claim Submission
-  if (ledgerIsTwo(lg)) { let n = 0; for (const [key, list] of [["ar", recs.filter((r) => "AR Notes" in r)], ["fresh", recs.filter((r) => !("AR Notes" in r))]]) if (list.length) n += await ledgerTwoWrite(tok, lg, key, list); return n; }
+  if (ledgerIsTwo(lg)) { let n = 0; for (const [key, list] of [["ar", recs.filter((r) => "AR Notes" in r)], ["fresh", recs.filter((r) => !("AR Notes" in r))]]) if (list.length) n += await ledgerTwoWrite(tok, lg, key, list, once); return n; }
   const base = ledgerBase(lg) + `/worksheets/${encodeURIComponent("Ledger")}`;
   const used = await graphCall(tok, "GET", base + "/usedRange(valuesOnly=true)?$select=address,values");
   const vals = (used && used.values) || [];
@@ -12570,16 +12682,21 @@ async function ledgerWriteRows(env, tok, lg, recs) {
   let lastRow = Math.max(2, hi >= 0 ? top + hi : 2);
   vals.forEach((r, i) => { if (top + i > 2 && i > hi && cols.some((c) => c.kind !== "formula" && xlStr(r[c.at]) !== "")) lastRow = top + i; });
   let at = lastRow + 1;
-  await ledgerProtect(tok, base, false);
-  try {
-  for (const part of chunks(recs, 400)) {
-    const rows = part.map((rec, k) => { const out = Array.from({ length: width }, () => ""); for (const c of cols) {
+  const made = (part) => part.map((rec, k) => { const out = Array.from({ length: width }, () => ""); for (const c of cols) {
       if (c.kind === "formula") { const r = at + k; out[c.at] = `=IF(${L("Billed")}${r}="","",${L("Billed")}${r}-N(${L("Paid")}${r})-N(${L("Adjustment")}${r})-N(${L("Write-off")}${r})-N(${L("Patient resp")}${r}))`; continue; }
       const v = rec[c.h]; if (v == null || v === "") continue;
       if (c.kind === "date") { const iso = c.kind === "dob" ? xlDob(v) : xlIso(v); out[c.at] = iso ? xlSerial(iso) : String(v); }
       else if (c.kind === "money" || c.kind === "days") { const n = xlNum(v); out[c.at] = n == null || Number.isNaN(n) ? String(v) : n; }
       else out[c.at] = String(v);
     } return out; });
+  let emps = [];
+  if (once) { const x = ledgerNotThere(made(recs), vals.map((r, i) => ({ row: top + i, r })).filter((h) => h.row > Math.max(2, top + hi)), cols.filter((c) => c.kind !== "formula" && !LEDGER_EMP.test(c.h)).map((c) => c.at), (cols.find((c) => LEDGER_EMP.test(c.h)) || { at: -1 }).at);
+    recs = x.left.map((i) => recs[i]); emps = x.emps; if (!recs.length && !emps.length) return 0; }
+  await ledgerProtect(tok, base, false);
+  try {
+  for (const e of emps) { const l = colLetter(cols.find((c) => LEDGER_EMP.test(c.h)).at + 1); await writeRange(tok, base + `/range(address='${l}${e.row}:${l}${e.row}')`, [[e.v]]); }
+  for (const part of chunks(recs, 400)) {
+    const rows = made(part);
     // writeRange keeps typed text from becoming a formula; the Balance left formula (the template's own, posting only) goes in its own column after
     const fc0 = cols.find((c) => c.kind === "formula"), fj = fc0 ? fc0.at : -1;
     await writeRange(tok, base + `/range(address='A${at}:${last}${at + rows.length - 1}')`, rows.map((r) => r.map((v, j) => (j === fj ? "" : v))));
@@ -12590,19 +12707,23 @@ async function ledgerWriteRows(env, tok, lg, recs) {
   return at - lastRow - 1;
 }
 /* new rows on one of the two sheets, after its last filled row: up to the last column that has something, so the Next step formula stays */
-async function ledgerTwoWrite(tok, lg, key, recs) {
+async function ledgerTwoWrite(tok, lg, key, recs, once = false) {
   const g = await ledgerTwoSheet(tok, lg, key), cols = LEDGER_TWO[key].cols.map((c) => ({ ...c, h: LEDGER_TWO_AS[c.h] || c.h })).filter((c) => c.kind !== "next").map((c) => ({ ...c, at: g.pos.get(c.h) }));
   const has = cols.filter((c) => recs.some((r) => r[c.h] != null && r[c.h] !== "")); if (!has.length) return 0;
   const width = Math.max(...has.map((c) => c.at)) + 1; let lastRow = Math.max(2, g.top + g.hi);
   g.vals.forEach((r, i) => { if (i > g.hi && cols.some((c) => xlStr(r[c.at]) !== "")) lastRow = g.top + i; });
   let at = lastRow + 1;
-  await ledgerProtect(tok, g.base, false);
-  try {
-    for (const part of chunks(recs, 400)) {
-      const rows = part.map((rec) => { const out = Array.from({ length: width }, () => ""); for (const c of has) { const v = rec[c.h]; if (v == null || v === "") continue;
+  const made = (part) => part.map((rec) => { const out = Array.from({ length: width }, () => ""); for (const c of has) { const v = rec[c.h]; if (v == null || v === "") continue;
         if (c.kind === "date" || c.kind === "dob") { const iso = c.kind === "dob" ? xlDob(v) : xlIso(v); out[c.at] = iso ? xlSerial(iso) : String(v); }
         else if (c.kind === "money") { const n = xlNum(v); out[c.at] = n == null || Number.isNaN(n) ? String(v) : n; }
         else out[c.at] = String(v); } return out; });
+  let emps = []; const ec = cols.find((c) => LEDGER_EMP.test(c.h));
+  if (once) { const x = ledgerNotThere(made(recs), g.vals.map((r, i) => ({ row: g.top + i, r })).slice(g.hi + 1), cols.filter((c) => c.g !== "back" && !LEDGER_EMP.test(c.h)).map((c) => c.at), ec ? ec.at : -1); recs = x.left.map((i) => recs[i]); emps = x.emps; if (!recs.length && !emps.length) return 0; }
+  await ledgerProtect(tok, g.base, false);
+  try {
+    for (const e of emps) { const l = colLetter(ec.at + 1); await writeRange(tok, g.base + `/range(address='${l}${e.row}:${l}${e.row}')`, [[e.v]]); }
+    for (const part of chunks(recs, 400)) {
+      const rows = made(part);
       await writeRange(tok, g.base + `/range(address='A${at}:${colLetter(width)}${at + rows.length - 1}')`, rows);
       at += rows.length;
     }
@@ -12616,6 +12737,12 @@ async function ledgerProtect(tok, base, on) {
   } catch (e) { /* a sheet someone unprotected by hand, or protected with a password: written as it is */ }
 }
 /* recsBy: claim id -> the rows to write for it (a Without EOB remittance: one row a service line, filled); others get one plain row */
+/* A claim a team lead sends to a desk on purpose (Review › Back to the department, Return to biller › a desk) goes on that desk's
+   ledger this month too, as a biller's entry does (REC item 5, 2.298.0). EV has no ledger. A failed write never stops the send. */
+async function reviewLedger(env, c, dept, note) {
+  if (!["posting", "submission", "rejection"].includes(dept)) return 0;
+  try { return await ledgerQueue(env, c.client_id, dept === "posting" ? "posting" : "submission", [c.id], note); } catch (e) { console.log("Ledger queue: " + errText(e)); return 0; }
+}
 async function ledgerQueue(env, clientId, kind, claimIds, note, recsBy = null) {
   const lg = await one(env, "SELECT id FROM ledgers WHERE client_id = ? AND kind = ? AND month = ? AND active = 1 AND item_id <> ''", clientId, kind, isoToday().slice(0, 7));
   if (!lg || !claimIds.length) return 0;
@@ -12790,13 +12917,13 @@ async function ledgerFlushOut(env, tok, lg) {
   if (!outs.length) return 0;
   const two = ledgerIsTwo(lg), ownType = two ? colsListAdd((await colsOf(env, lg.client_id, lg.kind)).lists, "ftype") : [], notes = two ? await ledgerArNotes(env, [...new Set(outs.map((o) => o.claim_id))]) : null;
   // AR Submission: who sent it and for what, then AR's own notes; the fax details the claim's file had
-  const more = (o) => { if (!two) return {}; const raw = jsonObj(o.raw_json), by = new Map(Object.keys(raw).map((k) => [normKey(k), raw[k]])), out = { Comment: "", "AR Notes": [o.note, ...(notes.get(o.claim_id) || [])].join(" | ").slice(0, 3000) };
+  const more = (o) => { if (!two) return {}; const raw = jsonObj(o.raw_json), by = new Map(Object.keys(raw).map((k) => [normKey(k), raw[k]])), out = { Comment: "", "AR Notes": [o.note, ...(notes.get(o.claim_id) || [])].join(" | ").slice(0, NOTE_WHOLE) };
     for (const h of LEDGER_TWO_MORE) if (h !== "AR Notes") { const v = by.get(normKey(h)) || (h === "File Name/Location" ? by.get("filename") : h === "Entered By (Emp ID)" ? by.get("enteredby") : ""); if (v != null && v !== "") out[h] = v; }
     if (out.Type && ![...LEDGER_LISTS.fax.types, ...ownType].includes(out.Type)) delete out.Type; return out; };
   const recs = outs.map((o) => ({ "Claim # / Invoice": o.claim_no || "", "Account # / MRN": o.account_no || "", "Patient name": o.patient || "", DOS: o.dos || "", Location: o.location || "", Payer: o.payer || "",
     CPT: o.cpt || "", Billed: o.billed != null ? o.billed : o.balance, Comment: o.note, ...jsonObj(o.rec_json), ...more(o) }));
   if (lg.kind === "submission") { const full = await subledFullNames(env, lg.client_id, recs.map((r) => ({ claim_no: r["Claim # / Invoice"], payer: r.Payer }))); for (const r of recs) r.Payer = full(r.Payer, r["Claim # / Invoice"]); }
-  await ledgerWriteRows(env, tok, lg, recs);
+  await ledgerWriteRows(env, tok, lg, recs, { once: true });
   await run(env, `UPDATE ledger_out SET done_at = ? WHERE id IN (SELECT value FROM json_each(?))`, Date.now(), JSON.stringify(outs.map((o) => o.id)));
   return outs.length;
 }
@@ -13463,11 +13590,11 @@ async function ledgerAct(env, lg, cl, todo, today) {
       // for the AR biller to close it). The row's own checks passed (balance left $0), or the posting supervisor closed it.
       if (postedClosed(c)) { x.status = act.sup ? "decided" : "closed"; x.result = "Already closed (posted)"; continue; }
       if (postedWaiting(c)) { x.status = act.sup ? "decided" : "closed"; x.result = "Already posted"; continue; }
-      stmts.push(env.DB.prepare(LEDGER_POSTED_CLOSE).bind(now, (line + act.note).slice(0, 600), now, c.id));
+      stmts.push(env.DB.prepare(LEDGER_POSTED_CLOSE).bind(now, (line + act.note).slice(0, NOTE_WHOLE), now, c.id));
       stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, note = ? WHERE claim_id = ? AND dept = 'posting' AND status IN ('pending','assigned')`)
-        .bind(now, who.id, who.name, ("Posted in the ledger. " + act.note).slice(0, 2000), c.id));
-      stmts.push(env.DB.prepare("UPDATE ledger_reviews SET cleared_at = ?, cleared_by = ?, cleared_name = ?, cleared_how = 'posted', cleared_note = ? WHERE claim_id = ? AND cleared_at IS NULL").bind(now, who.id, who.name, act.note.slice(0, 600), c.id));
-      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id || AUTO_ALLOC_BY, who.name, (line + act.note + " Posted and closed.").slice(0, 2000), now));
+        .bind(now, who.id, who.name, ("Posted in the ledger. " + act.note).slice(0, NOTE_WHOLE), c.id));
+      stmts.push(env.DB.prepare("UPDATE ledger_reviews SET cleared_at = ?, cleared_by = ?, cleared_name = ?, cleared_how = 'posted', cleared_note = ? WHERE claim_id = ? AND cleared_at IS NULL").bind(now, who.id, who.name, act.note.slice(0, NOTE_WHOLE), c.id));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id || AUTO_ALLOC_BY, who.name, (line + act.note + " Posted and closed.").slice(0, NOTE_WHOLE), now));
       stmts.push(claimEvent(env, c.id, who, "ledger", act.sup ? "Posted and closed (supervisor, ledger)" : "Posted in the ledger: closed", { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note, changes: { state: [c.state, "closed"] } }));
       x.status = act.sup ? "decided" : "closed"; x.result = act.sup ? "Supervisor: posted and closed" : "Posted and closed";
     } else if (act.type === "submitted" && !c && !(act.add && lg.kind === "submission")) {
@@ -13484,8 +13611,8 @@ async function ledgerAct(env, lg, cl, todo, today) {
           inventory_kind, worked_before, follow_up_on, state, state_reason, raw_json, created_at, updated_at, alt_key, fp_key, handoff_status, last_note, last_effective, last_bucket)
         VALUES (?,?,?,NULL,NULL,?,?,?,?,?,?,?,?,?,?,?,'Medium','unknown','fresh',0,?,'completed','',?,?,?,?,?,'submitted',?,'Pending-Collectible Insurance','Payer') ON CONFLICT (client_id, match_key) DO NOTHING`).bind(
         cid, lg.client_id, locBy.get(String(f.location || "").toLowerCase()) || null, key, f.claim_no || generatedClaimNo(fp), str(f.account_no, 80), str(f.patient, 160), str(f.payer, 160), f.dos, str(f.cpt, 200),
-        f.billed, f.billed || 0, age, alBucketOf(age), fu, rawText(raw), now, now, f.claim_no ? altKeyOf(f.claim_no) : "", fp, (line + act.note).slice(0, 600)));
-      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), cid, who.id || AUTO_ALLOC_BY, who.name, (line + "New claim, added to AR as submitted. " + act.note).slice(0, 2000), now));
+        f.billed, f.billed || 0, age, alBucketOf(age), fu, rawText(raw), now, now, f.claim_no ? altKeyOf(f.claim_no) : "", fp, (line + act.note).slice(0, NOTE_WHOLE)));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), cid, who.id || AUTO_ALLOC_BY, who.name, (line + "New claim, added to AR as submitted. " + act.note).slice(0, NOTE_WHOLE), now));
       stmts.push(claimEvent(env, cid, who, "ledger", "Added to AR from the Submission ledger (new claim): submitted, follow up " + mdy(fu), { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note, added: true }));
       newBy.set(key, { id: cid }); nAdded++;
       x.claimId = cid; x.status = "submitted"; x.result = `Submitted: added to AR, follow up on ${mdy(fu)}`;
@@ -13495,10 +13622,10 @@ async function ledgerAct(env, lg, cl, todo, today) {
       const fu = workingDayOnOrAfter(addDays(today, act.days));
       stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = 'submitted', follow_up_on = ?, last_effective = CASE WHEN state = 'closed' THEN last_effective ELSE 'Pending-Collectible Insurance' END,
           last_bucket = CASE WHEN state = 'closed' THEN last_bucket ELSE 'Payer' END, state = CASE WHEN state IN ('open','assigned','in_process') THEN 'completed' ELSE state END,
-          state_reason = CASE WHEN state IN ('open','assigned','in_process') THEN 'Submitted (ledger)' ELSE state_reason END, last_note = ?, updated_at = ? WHERE id = ?`).bind(fu, (line + act.note).slice(0, 600), now, c.id));
+          state_reason = CASE WHEN state IN ('open','assigned','in_process') THEN 'Submitted (ledger)' ELSE state_reason END, last_note = ?, updated_at = ? WHERE id = ?`).bind(fu, (line + act.note).slice(0, NOTE_WHOLE), now, c.id));
       stmts.push(env.DB.prepare(`UPDATE handoffs SET status = 'complete', done_at = ?, done_by = ?, done_by_name = ?, note = ? WHERE claim_id = ? AND dept IN ('submission','rejection') AND status IN ('pending','assigned')`)
-        .bind(now, who.id, who.name, ("Submitted in the ledger. " + act.note).slice(0, 2000), c.id));
-      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id || AUTO_ALLOC_BY, who.name, (line + act.note).slice(0, 2000), now));
+        .bind(now, who.id, who.name, ("Submitted in the ledger. " + act.note).slice(0, NOTE_WHOLE), c.id));
+      stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, who.id || AUTO_ALLOC_BY, who.name, (line + act.note).slice(0, NOTE_WHOLE), now));
       stmts.push(claimEvent(env, c.id, who, "ledger", "Submitted (ledger): follow up " + mdy(fu), { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note }));
       x.status = "submitted"; x.result = `Submitted: AR follow up on ${mdy(fu)}`;
     } else {
@@ -13521,7 +13648,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
       const loc = c ? c.location_id : null;
       return { row: k + 1, claim_no: c ? c.claim_no : f.claim_no, match_key: c ? c.match_key : undefined, patient: c ? c.patient : f.patient, dos: c ? c.dos : f.dos, payer: c ? c.payer : f.payer,
         billed: c ? c.billed : f.billed, balance: c ? c.balance : (a.act.left != null ? a.act.left : f.billed), account_no: f.account_no, cpt: f.cpt, location_id: loc,
-        reason: str(a.act.reason, 80), note: (`${LEDGER_LABEL[lg.kind]} ${ledgerRowName(a.x)}: ` + a.act.note + ledgerDetails(lg.kind, f, a.act.left)).slice(0, 1990), reopen: !!a.act.sup, raw: { ...(c ? {} : fileRaw(f)), "Ledger": lg.title, "Row": a.x.sheetRow, "Location": f.location, ...ledgerTwoRaw(f), ...(a.x.team ? ledgerRowRaw(lg.kind, a.x.team, ledgerMore(f)) : {}) } }; });
+        reason: str(a.act.reason, 80), note: (`${LEDGER_LABEL[lg.kind]} ${ledgerRowName(a.x)}: ` + a.act.note + ledgerDetails(lg.kind, f, a.act.left)).slice(0, NOTE_WHOLE - 100), reopen: !!a.act.sup, raw: { ...(c ? {} : fileRaw(f)), "Ledger": lg.title, "Row": a.x.sheetRow, "Location": f.location, ...ledgerTwoRaw(f), ...(a.x.team ? ledgerRowRaw(lg.kind, a.x.team, ledgerMore(f)) : {}) } }; });
     // a new claim needs its location: the ledger's Location by name
     for (const c of claims) if (!c.location_id && c.raw.Location) { const l = await one(env, "SELECT id FROM locations WHERE client_id = ? AND lower(name) = lower(?) AND active = 1", lg.client_id, c.raw.Location); if (l) c.location_id = l.id; }
     let res;
@@ -13751,7 +13878,7 @@ async function ledgerBefore(env, lg, rs) {
     const led = (others.get(subledKey(typed.get(r.rid))) || []).filter((o) => !(o.ledger_id === lg.id && o.rid === r.rid) && subledSamePayer(xlStr(o.payer), payer) && (!r.next_step || o.history || o.first_at < r.first_at || (o.ledger_id === lg.id && o.row_no < r.row_no)));
     for (const o of led) c.push({ label: o.next_step || xlStr(o.st), day: o.work_day || "", by: o.emp_name || o.emp_id || "", note: subledOldNote(xlStr(o.why), xlStr(o.code), xlStr(o.cmt)) + (o.sup_note ? " · Supervisor: " + str(o.sup_note, 200) : "") });
     const m = subledMasterOf(ms.get(subledKey(typed.get(r.rid))), "", payer);
-    if (m && subledMasterGroup(m.status) !== "fresh" && (!r.next_step || (m.day && r.work_day && m.day < r.work_day))) c.push({ label: m.status, day: m.day || "", by: m.by_name || "", note: str(m.note, 400) });
+    if (m && subledMasterGroup(m.status) !== "fresh" && (!r.next_step || (m.day && r.work_day && m.day < r.work_day))) c.push({ label: m.status, day: m.day || "", by: m.by_name || "", note: str(m.note, 4000) });
     const b = cmt.match(/^Inventory \d\d\/\d\d\/\d{4}.*? · Before: (.+?)(?: \(((?:\d\d\/\d\d\/\d{4})?[^()]*)\))?(?: · (.*))?: to work$/);
     if (b) { const at = (b[2] || "").match(/^(\d\d)\/(\d\d)\/(\d{4})(?:, )?(.*)$/); c.push({ label: b[1], day: at ? `${at[3]}-${at[1]}-${at[2]}` : "", by: at ? at[4] : b[2] || "", note: b[3] || "" }); }
     if (c.length) out.set(r.rid, { ...c.reduce((x, y) => (y.day > x.day ? y : x)), n: Math.max(1, led.length) });
@@ -14186,12 +14313,19 @@ const wftLedgerMonth = (way) => { const m = isoToday().slice(0, 7); return way =
 function wftKit(env, run0, way) {
   const w = run0.ways[way], W = WFT_WAYS[way], cid = W.id, toks = new Map(), pend = [];
   const ctx = { waitUntil: (p) => { pend.push(Promise.resolve(p).catch(() => {})); } };
-  const X = { w, way, W, cid, today: isoToday(), now: Date.now() };
+  const X = { w, way, W, cid, run: run0, today: isoToday(), now: Date.now() };
+  // what each call of this step answered is kept as it goes: a step done again after a stop takes those answers and does not press the button twice
+  let kept = null, at = 0; const keep = async (x) => { kept.push(x); const v = JSON.stringify(kept); if (v.length < 900000) await setSetting(env, "wft_step", kept); };
   X.as = async (who, op, payload = {}) => {
+    if (!kept) kept = X.redo ? await getSetting(env, "wft_step", []) : [];
+    const key = `${who} ${op} ${JSON.stringify(payload).slice(0, 2000)}`;
+    if (at < kept.length) { const x = kept[at++]; if (x.key === key) { if (x.e) { const e = new Error(x.e); e.status = x.status; throw e; } return x.r; } kept = kept.slice(0, at - 1); }
+    at++;
     if (!toks.has(who)) { const t = randomHex(24); await run(env, "INSERT INTO sessions (token, user_id, created_at, expires_at, via) VALUES (?,?,?,?,'test')", await sessionKeyOf(t), wftUid(who), Date.now(), Date.now() + 10 * 60000); toks.set(who, t); }
     const r = await handleRequest(new Request("https://brahmastra.test/api", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + toks.get(who) }, body: JSON.stringify({ op, payload }) }), env, ctx);
-    const j = await r.json(); while (pend.length) await pend.shift();   // what the page does not wait for is waited for here
-    if (!r.ok) { const e = new Error(`${WFT_PEOPLE[who][0]}: ${j.error || "error " + r.status}`); e.status = r.status; throw e; }
+    const j = await r.json(), err = `${WFT_PEOPLE[who][0]}: ${j.error || "error " + r.status}`; if (r.ok) await keep({ key, r: j }); else if (r.status < 500) await keep({ key, e: err, status: r.status });
+    while (pend.length) await pend.shift();   // what the page does not wait for is waited for here
+    if (!r.ok) { const e = new Error(err); e.status = r.status; throw e; }
     return j;
   };
   X.no = async (who, op, payload) => { try { const r = await X.as(who, op, payload); return { ok: true, r }; } catch (e) { return { ok: false, e: e.message, status: e.status }; } };
@@ -14284,9 +14418,10 @@ const WFT_MAKE = [
 const WFT_TYPE = ["Type the claims in the Excel", async (X, env) => {
   const lg = await X.lg(), ks = Object.keys(WFT_CLAIMS);
   // typed once, whatever is tried again after it; OneDrive can take a moment to show what was written
-  if (!X.w.wrote) { X.w.wrote = Date.now(); await ledgerWriteRows(env, await graphAppToken(env), lg, ks.map((k) => wftRec(X.way, k, X.today))); }
+  if (!X.w.wrote) { await ledgerWriteRows(env, await graphAppToken(env), lg, ks.map((k) => wftRec(X.way, k, X.today)), { once: true }); X.w.wrote = Date.now(); }
   const ex = await X.excel(lg), by = X.byKey(ex); if (ex.length < ks.length && Date.now() - X.w.wrote < 4 * 60000) return WFT_WAIT("Waiting for OneDrive to show the rows");
   for (const k of ks) X.cell(k, "typed", by[k] ? "Typed" : "Not in the Excel", !!by[k], "The row is in the Excel");
+  X.check("Each typed row is in the Excel once", ex.length === ks.length, `${ks.length} typed, ${ex.length} in the Excel`);
   X.w.typed = ex.length; X.w.since = Date.now(); await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
 }];
 const wftCounts = async (X, env, lg, name) => {
@@ -14326,12 +14461,12 @@ const wftWorkAll = (who) => ["The submitter saves each claim's status", async (X
   const lg = await X.lg(), groups = {}; X.w.step_n = X.w.step_n || 0;
   for (const [k, s] of Object.entries(wftAsk)) if (!(k === "a" && X.way === "rec") && k !== "g") (groups[s] = groups[s] || []).push(k);
   const list = Object.entries(groups); if (X.w.step_n >= list.length) { X.w.step_n = 0; X.w.since = Date.now(); return; }
-  const [s, ks] = list[X.w.step_n], by = {}; for (const p of who) { const m = await X.rows(p, lg); for (const k of ks) if (m[k] && m[k].mine && !by[k]) by[k] = [p, m[k].rid]; }
+  const [s, ks] = list[X.w.step_n], by = {}, saved = new Set(); for (const p of who) { const m = await X.rows(p, lg); for (const k of ks) { if (m[k] && m[k].mine && !by[k]) by[k] = [p, m[k].rid]; if (m[k] && (m[k].work_wait || m[k].next_step)) saved.add(k); } }
   for (const p of who) { const mine = ks.filter((k) => by[k] && by[k][0] === p); if (mine.length) await wftWork(X, p, lg, mine.map((k) => by[k][1]), s, mine[0]); }
   // a claim with an issue cannot be submitted: the one typed twice is refused, in words
   if (X.way === "rec" && s === "submitted") { const g = (await X.rows("s1", lg)).g, n = g ? await X.no("s1", "ledger.work", { id: lg.id, rids: [g.rid], step: "submitted", reason: "", comment: "Test: typed twice", mode: "Electronic", sub_date: X.today }) : { ok: true };
     X.check("The claim typed twice cannot be submitted again", !n.ok, g ? "it was saved" : "not on the submitter's list"); X.cell("g", "sub", n.ok ? "Submitted twice" : "Not submitted twice", !n.ok, "Refused: it is submitted already"); }
-  for (const k of ks) if (!by[k]) X.cell(k, "sub", "Cannot be worked", false, "The submitter can save the status");
+  for (const k of ks) if (!by[k] && !(X.redo && saved.has(k))) X.cell(k, "sub", "Cannot be worked", false, "The submitter can save the status");
   X.w.step_n++; return X.w.step_n < list.length ? { again: true } : (X.w.step_n = 0, X.w.since = Date.now(), undefined);
 }];
 const WFT_AFTER_WORK = ["AR gets what it should, nobody else's claim changes", async (X, env) => {
@@ -14411,7 +14546,7 @@ const wftPool = async (X, k) => { const c = (await X.old())[k] || {}, p = await 
 const WFT_OLD_IN = ["The AR team lead uploads an old inventory", async (X, env) => {
   const r = await wftOldUp(X, 1), o = await X.old(); for (const k of ["j", "k", "l"]) X.cell(k, "typed", o[k] ? "Uploaded" : "Not in Brahmastra", !!o[k], "The claim is in Brahmastra"); if (!o.j || !o.k || !o.l) throw new Error("The uploaded claims are not in Brahmastra: " + JSON.stringify(r).slice(0, 150));
   const g = (await X.as("al", "claims.get", { id: o.j.id })).claim, seen = JSON.stringify(g.earlier_work), whole = (t) => seen.includes(JSON.stringify(t).slice(1, -1));   // the Earlier work card, as the page gets it
-  X.check("The file's comment is there to the last letter", whole(WFT_LONG.file), `${WFT_LONG.file.length} letters in the file, the end is missing`);
+  X.check("The file's comment is there to the last letter", whole(WFT_LONG.file), `${WFT_LONG.file.length} letters in the file, the end is missing`); X.check("The file's AR Comment is there to the last letter", whole(WFT_LONG.other), `${WFT_LONG.other.length} letters in the file, the end is missing`);
   const p = await wftPool(X, "l"); X.cell("l", "ar", p.has ? "Offered for allocation" : "Waits for its day", !p.has, "Not in allocation before its follow-up date");
   X.check("Allocation offers the two old claims that are due, and nothing that waits", p.names.length === 2 && [o.j.id, o.k.id].every((id) => p.ids.includes(id)), p.names.join(", ") || p.reason || "nothing");
 }];
@@ -14420,7 +14555,7 @@ const WFT_OLD_WORK = ["The biller works the old claims, one is closed", async (X
   for (const k of ["j", "k"]) if (!q.some((x) => x.id === o[k].id)) { X.cell(k, "ar", "Not on the biller's list", false, "On the biller's My day"); throw new Error("The biller did not get the old claims: " + (g.message || "")); }
   await X.as("bi", "queue.open", { id: o.j.id }); await X.as("bi", "queue.complete", { id: o.j.id, saag: WFT_SAAG.wait, note: { source: "Portal", findings: WFT_LONG.work } });
   await X.as("bi", "queue.open", { id: o.k.id }); await X.as("bi", "queue.complete", { id: o.k.id, saag: WFT_SAAG.closed, note: { source: "Portal", findings: "Test: written off, nothing left to do" } });
-  const seen = JSON.stringify([await X.as("al", "claims.get", { id: o.j.id }), await X.as("al", "claims.timeline", { id: o.j.id })]); X.check("The biller's long note is there to the last letter", seen.includes(WFT_LONG.work.slice(-300)), `${WFT_LONG.work.length} letters typed, the end is missing`);
+  const seen = JSON.stringify([await X.as("al", "claims.get", { id: o.j.id }), await X.as("al", "claims.timeline", { id: o.j.id })]); X.check("The biller's long note is there to the last letter", seen.includes(WFT_LONG.work.slice(-300)) && String(((await X.as("al", "claims.get", { id: o.j.id })).claim.last_note) || "").includes("END-OF-WORK-NOTE"), `${WFT_LONG.work.length} letters typed, the end is missing`);
   const n = await X.old(); X.cell("j", "ar", n.j.state === "completed" ? "Worked" : `Worked, but ${n.j.state}`, n.j.state === "completed", "Worked, waits for its follow-up date"); X.cell("k", "ar", n.k.state === "closed" ? "Closed" : `Not closed: ${n.k.state}`, n.k.state === "closed", "Closed");
 }];
 const WFT_OLD_AGAIN = ["The same inventory is uploaded again: closed and waiting claims stay out of allocation", async (X, env) => {
@@ -14464,14 +14599,17 @@ const WFT_LAST = ["One more automatic read: nothing moves", async (X, env) => {
 // NAEC: the team lead uploads and picks the person for each claim
 const WFT_UPLOAD = ["The team lead uploads the inventory and picks who gets each claim", async (X, env) => {
   const ks = Object.keys(WFT_CLAIMS), rows = ks.map((k, i) => ({ row: i + 2, claim_no: wftNo(k), account_no: "TA-" + k.toUpperCase(), patient: WFT_CLAIMS[k][0], dos: wftDos(k, X.today), payer: WFT_PAYER, plan: "", type: "Vision", balance: 100, location: WFT_LOC, office: "", assign: "" })), base = { client_id: X.cid, file: "Test inventory.xlsx", rows, pick: true };
-  if (X.w.wrote) { const lg = await X.lg(), ex = X.byKey(await X.excel(lg)); X.w.typed = Object.keys(ex).length; if (X.w.typed < ks.length - 1 && Date.now() - X.w.wrote < 4 * 60000) return WFT_WAIT("Waiting for OneDrive to show the rows");
+  if (X.w.wrote) { const lg = await X.lg(), all1 = await X.excel(lg), ex = X.byKey(all1); X.w.typed = all1.length; if (X.w.typed < ks.length - 1 && Date.now() - X.w.wrote < 4 * 60000) return WFT_WAIT("Waiting for OneDrive to show the rows");
     X.check("The picked claims are in the Excel", X.w.added === ks.length - 1 && X.w.typed === ks.length - 1, `${X.w.added} added, ${X.w.typed} in the Excel`);
     for (const k of ks) X.cell(k, "typed", k === "g" ? "Left out: twice in the file" : ex[k] ? "Uploaded" : "Not in the Excel", k === "g" ? !ex.g : !!ex[k], k === "g" ? "Left out" : "In the Excel");
     X.w.since = Date.now(); await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", lg.id);
     await OPS["ledger.setMode"]({ env, user: { id: null, name: "Workflow test" }, payload: { id: lg.id, mode: "live", note: "Workflow test: the test client's ledger goes live." } }); return; }
+  // the server was stopped in the middle of the upload: the team lead presses again, and no claim may be in the Excel twice
+  if (X.w.begun) { try { await X.as("sl", "subledger.add", { ...base, picks: X.w.begun, rest: true }); } catch (e) { if (/right now/.test(String(e.message))) return WFT_WAIT("The upload was cut off, pressed again in a minute"); if (!/Pick at least one|changed since/.test(String(e.message))) throw e; } X.w.wrote = Date.now(); X.w.added = ks.length - 1; X.w.notes.push("The upload was cut off once and pressed again"); return { again: true }; }
   const c = await X.as("sl", "subledger.check", base), can = c.every.filter((x) => x.can), n = await X.no("s2", "subledger.check", base); X.check("A submitter cannot upload", !n.ok);
   X.check("The claim twice in the file comes in once", can.length === ks.length - 1 && !can.some((x) => x.row === 2 + ks.indexOf("g")), can.length); X.check("Every claim is fresh", can.every((x) => x.g === "fresh"), can.map((x) => x.g));
   const picks = {}; for (const x of can) { const k = ks[x.row - 2]; if (k !== "e") picks[x.row] = { u: wftUid(["b", "h"].includes(k) ? "s2" : "s1"), g: x.g }; }
+  X.w.begun = picks; await setSetting(env, "wft_run", X.run);
   X.w.wrote = Date.now(); X.w.added = (await X.as("sl", "subledger.add", { ...base, picks, rest: true })).add; return { again: true };
 }];
 const WFT_NAEC_WHO = async (X, env, lg) => {
@@ -14499,11 +14637,30 @@ const WFT_NEXT = ["Next month's ledger", async (X, env) => {
   const next = ledgerNextMonth(), { ledger } = await ledgerMake(env, null, X.cid, "submission", next), l = (await X.as("s1", "ledger.list", { client_id: X.cid })).ledgers.find((x) => x.id === ledger.id);
   X.check("Next month's ledger is made, the team can open it, in the same mode", !!l && l.next === true && l.mode === "live" && !!l.web_url, l && { next: l.next, mode: l.mode, link: !!l.web_url });
 }];
+// a client's own way (owner, 30 Dec 2026, Hagion): paid = closed in the PMS with no posting, every resubmission to one person
+const WFT_WAY = ["The client's own way: paid closes in the PMS, resubmissions go to one person", async (X, env) => {
+  const n = await X.no("bi", "clients.saveWay", { client_id: X.cid, pay_close: "pms" }); X.check("A biller cannot change the client's workflow", !n.ok);
+  await X.as("al", "clients.saveWay", { client_id: X.cid, pay_close: "pms", resub_person: wftUid("no") });
+  const cl = (await X.as("al", "clients.list")).clients.find((c) => c.id === X.cid); X.check("The client card says both", cl.pay_close === "pms" && cl.resub_name === WFT_PEOPLE.no[0] && !cl.scope_of_work.includes("posting"), { pay: cl.pay_close, who: cl.resub_name, scope: cl.scope_of_work });
+  const ar = await X.claims(), c = (ar.c || [])[0], d = (ar.d || [])[0]; if (!c || !d) throw new Error("The claims to work are not in AR");
+  // their follow-up day is today for the test, as in the step before
+  for (const x of [c, d]) await run(env, "UPDATE claims SET follow_up_on = ? WHERE id = ? AND client_id = ?", X.today, x.id, X.cid);
+  await X.as("al", "alloc.apply", { client_id: X.cid, assignments: [c, d].map((x) => ({ id: x.id, user_id: wftUid("bi") })) });
+  const pay = { saag: WFT_SAAG.post, note: { source: "Portal", findings: "Test: the payment is received" }, desk: true };
+  await X.as("bi", "queue.open", { id: c.id }); const no = await X.no("bi", "queue.complete", { id: c.id, ...pay }); X.check("Not saved until the account is closed in the PMS", !no.ok && /PMS/.test(no.e), no.e || "it was saved");
+  await X.as("bi", "queue.complete", { id: c.id, ...pay, note: { ...pay.note, pms_closed: true } });
+  await X.as("bi", "queue.open", { id: d.id }); await X.as("bi", "queue.complete", { id: d.id, saag: WFT_SAAG.resub, note: { source: "Portal", findings: "Test: corrected, send it again" }, desk: true });
+  const now = await X.claims(), c2 = (now.c || [])[0] || {}, posts = (await one(env, "SELECT COUNT(*) AS n FROM handoffs WHERE claim_id = ? AND dept = 'posting'", c.id)).n, po = await X.no("po", "handoffs.list", { client_id: X.cid, dept: "posting", view: "open" });
+  X.cell("c", "ar", c2.state === "closed" ? "Paid, closed in the PMS" : `Paid, but the claim is ${c2.state}`, c2.state === "closed" && c2.last_bucket === "Closed", "The claim is closed"); X.cell("c", "post", posts ? "Went to Posting" : "Never goes there", !posts, "Nothing goes to Payment posting"); X.check("The poster has nothing to post", !po.ok || !po.r.rows.length, po.ok ? po.r.rows.length : "");
+  const mine = (await wftDesk(X, "no", "submission")).filter((h) => h.claim_id === d.id && h.assigned_to === wftUid("no")), s1 = (await wftDesk(X, "s1", "submission")).filter((h) => h.claim_id === d.id && h.assigned_to === wftUid("s1")), sl = await wftDesk(X, "sl", "submission");
+  X.cell("d", "sub", mine.length ? "With the one person" : "Not with the one person", mine.length === 1 && !s1.length, "With the person every resubmission goes to"); X.check("The Submission team lead sees it too, with that person's name", sl.some((h) => h.claim_id === d.id && h.assigned_to === wftUid("no")), sl.length);
+  if (mine.length) { await X.as("no", "handoffs.close", { id: mine[0].id, outcome: "complete", note: "Test: sent again", proof: { date: X.today, mode: "Electronic" } }); const d2 = ((await X.claims()).d || [])[0] || {}; X.check("That person sends it again, AR follows up", d2.handoff_status === "submitted" && !!d2.follow_up_on, d2.handoff_status); }
+}];
 const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_REWORK_DESK, WFT_AR_ROWS, WFT_CLOSE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_REWORK, WFT_LAST];
 const WFT_WALK = {
   rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), ...WFT_AR_PART],
   naec: [...WFT_MAKE, WFT_UPLOAD, wftAutoRead("the first read", WFT_NAEC_WHO), WFT_ASSIGN, wftWorkAll(["s1", "s2"]), ...WFT_AR_PART],
-  one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT],
+  one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT, WFT_WAY],
 };
 
 /* the real clients, only read: is each open claim with someone who works that client's desk? Counts, never a patient */
@@ -14525,7 +14682,7 @@ async function wftReal(env) {
     if (String(c.id).startsWith(WFT_ID)) continue;
     const r = { id: c.id, name: c.name, open: 0, nobody: 0, left: 0, other: 0, blind: [], lost: lost.get(c.id) || 0, cut: cut.get(c.id) || 0, early: early.get(c.id) || 0 };
     for (const d of ["posting", "submission"]) if (jsonList(c.scope_json).includes(d)) for (const id of deskResponsible(c, d, users).ids) if (await blind(id, c.id)) r.blind.push(byId.get(id).name);
-    for (const h of hs) if (h.client_id === c.id) { r.open += h.n; const ok = new Set([...deskResponsible(c, h.dept, users).ids, ...(h.dept === "rejection" ? deskResponsible(c, "submission", users).ids : []), ...deskSetOn(c, h.dept)]); if (!h.assigned_to) r.nobody += h.n; else if (!act.get(h.assigned_to)) r.left += h.n; else if (ok.size && !ok.has(h.assigned_to)) r.other += h.n; }
+    for (const h of hs) if (h.client_id === c.id) { r.open += h.n; const ok = new Set([...deskResponsible(c, h.dept, users).ids, ...(h.dept === "rejection" ? deskResponsible(c, "submission", users).ids : []), ...deskSetOn(c, h.dept), ...(h.dept !== "posting" && c.resub_person ? [c.resub_person] : [])]); if (!h.assigned_to) r.nobody += h.n; else if (!act.get(h.assigned_to)) r.left += h.n; else if (ok.size && !ok.has(h.assigned_to)) r.other += h.n; }
     for (const l of ls) if (l.client_id === c.id) { r.open += l.n; if (!l.emp) r.nobody += l.n; else if (!emps.has(l.emp)) r.left += l.n; }
     for (const x of cs) if (x.client_id === c.id) { r.open += x.n; if (!act.get(x.assigned_to)) r.left += x.n; }
     if (r.open || r.blind.length || r.lost || r.cut || r.early) out.push(r);
@@ -14561,10 +14718,12 @@ async function wftCron(env0) {
       while (n < WFT_STEPS_A_RUN && Date.now() - now < WFT_STOP_MS && cnt.counter.n < WFT_QUERIES) {
         const way = Object.keys(WFT_WALK).filter((k) => r.ways[k].step < WFT_WALK[k].length && !waits.has(k)).sort((a, b) => r.ways[a].step - r.ways[b].step)[0]; if (!way) break;
         const w = r.ways[way], [title, fn] = WFT_WALK[way][w.step], X = wftKit(env, r, way); n++;
-        const nc = w.checks.length, nb = w.bad.length, undo = () => { w.checks.length = nc; w.bad.length = nb; };   // a step done again later says its checks once
-        try { const x = await fn(X, env); if (x && x.wait) { undo(); waits.add(way); w.doing = x.wait; } else if (!(x && x.again)) { w.step++; w.doing = ""; w.tried = 0; } }
+        const nc = w.checks.length, nb = w.bad.length, undo = () => { w.checks.length = nc; w.bad.length = nb; w.on = ""; };   // a step done again later says its checks once
+        // 2.299.0: kept before the step begins. Still there at the next minute = the server was stopped in the middle, and the step is done a second time
+        const on = `${w.step}.${w.step_n || 0}`; X.redo = w.on === on; const cut = `Cut off in the middle, done again: ${title}`; if (X.redo && !w.notes.includes(cut)) w.notes.push(cut); w.on = on; await setSetting(env, "wft_run", r);
+        try { const x = await fn(X, env); if (x && x.wait) { undo(); waits.add(way); w.doing = x.wait; } else { w.on = ""; if (!(x && x.again)) { w.step++; w.doing = ""; w.tried = 0; } } }
         // OneDrive busy for a moment, or the numbers still moving: the step is tried again at the next minute
-        catch (e) { if (e.again || (/Graph|OneDrive|timed out|network/i.test(String(e.message)) && (w.tried = (w.tried || 0) + 1) < WFT_RETRY)) { undo(); waits.add(way); w.doing = e.again ? "Waiting for the counts to be the same" : "OneDrive is busy, tried again in a minute"; continue; }
+        catch (e) { if (e.again || (/Graph|OneDrive|timed out|network/i.test(String(e.message)) && (w.tried = (w.tried || 0) + 1) < WFT_RETRY)) { undo(); waits.add(way); w.doing = e.again ? "Waiting for the counts to be the same" : "OneDrive is busy, tried again in a minute"; await setSetting(env, "wft_run", r); continue; }
           w.checks.push({ name: title, ok: false, note: errText(e) }); w.stopped = title; w.step = WFT_WALK[way].length; w.doing = ""; }
         finally { await X.done(); }
         await setSetting(env, "wft_run", r);
@@ -14579,7 +14738,7 @@ async function wftCron(env0) {
     r.left = left; r.clean = !left.length; r.done = Date.now(); r.failed = wftFailed(r) + (left.length ? 1 : 0); r.state = r.stopped ? "stopped" : r.failed ? "failed" : "passed";
     const h = await getSetting(env, "wft_hist", []); await setSetting(env, "wft_hist", [{ version: r.version, at: r.at, done: r.done, state: r.state, failed: r.failed }, ...h].slice(0, WFT_HIST));
     if (r.state !== "stopped") await setSetting(env, "wft_last", r);
-    await run(env, "DELETE FROM settings WHERE key = 'wft_run'");
+    await run(env, "DELETE FROM settings WHERE key IN ('wft_run', 'wft_step')");
     await audit(env, { id: null, name: "Workflow test" }, "wft.done", null, `Workflow test of ${r.version}: ${r.state === "passed" ? "all passed" : r.state === "stopped" ? "stopped, a new release came" : r.failed + " wrong"}. Test clients and claims taken away: ${r.clean ? "yes" : "NO, " + left.join("; ")}`);
     if (r.state === "failed") for (const a of await all(env, "SELECT id FROM users WHERE role = 'admin' AND active = 1")) await ledgerNotice(env, a.id, `Workflow test of ${r.version}: ${plural5(r.failed, "thing is", "things are")} wrong. See Manage › Workflow test.`, null);
     return { state: r.state };
@@ -15137,7 +15296,7 @@ const OPS = {
     const noLinks = (c) => (cutAny(user, c.id) ? { ...c, od_link: "", od_inventory_link: "", od_production_link: "", od_prod_json: "{}", workbook_link: "" } : c);
     return { services: SERVICES, wf_reader: await isFeedbackReader(env, user), clients: clients.map(noLinks).map((c) => ({ ...shape(c), files_show: showOf(c), stamp: clientStamp(c), wf_asks: wfAsks.filter((a) => a.client_id === c.id).slice(0, 20), cols_changed: colsChanged(c), cols_wait: colsWaiting(c), locations: locs.filter((l) => l.client_id === c.id).map(shape),
       scope_of_work: jsonList(c.scope_json), targets: jsonObj(c.targets_json), mails_off: mailsOff(c), od: { name: c.od_name || "", link: c.od_link || "", inventory: c.od_inventory_link || "", production: c.od_production_link || "", status: jsonObj(c.od_status_json),
-        scopes: Object.fromEntries(Object.entries(jsonObj(c.od_prod_json)).map(([k, v]) => [k, { link: v.link || "", path: v.path || "" }])) }, resp_names: Object.fromEntries(RESP_PEOPLE.map(([, l]) => [l, c[l] ? nm.get(c[l]) || "someone" : ""])),
+        scopes: Object.fromEntries(Object.entries(jsonObj(c.od_prod_json)).map(([k, v]) => [k, { link: v.link || "", path: v.path || "" }])) }, resp_names: Object.fromEntries(RESP_PEOPLE.map(([, l]) => [l, c[l] ? nm.get(c[l]) || "someone" : ""])), resub_name: c.resub_person ? nm.get(c.resub_person) || "someone" : "",
       profile_gaps: profileGaps(c, locs.filter((l) => l.client_id === c.id && l.active).length, activeIds), team_names: Object.fromEntries(parseTeam(c.team_json).map((id) => [id, nm.get(id) || ""])), qa_people: jsonList(c.qa_people_json).filter((id) => activeIds.has(id)).map((id) => ({ id, name: nm.get(id) || "" })),
       qa_auditors: Object.fromEntries(Object.entries(jsonObj(c.qa_auditors_json)).map(([k, v]) => [k, (Array.isArray(v) ? v : []).filter((id) => activeIds.has(id)).map((id) => ({ id, name: nm.get(id) || "" }))])), qa_leads: c.qa_leads !== 0, qa_smes: c.qa_smes !== 0, qa_target: c.qa_target == null ? 0.98 : c.qa_target, responsible_me: !!(user.resp_clients && user.resp_clients.has(c.id)),
       // an acting lead (AR backup) edits the clients they back up, as the team lead does (2.157.0): this list is a biller call for them
@@ -15211,6 +15370,13 @@ const OPS = {
     if (env.EMAIL_PROVIDER && to.length && !env.DEMO && run_ctx && run_ctx.waitUntil) { run_ctx.waitUntil(mail().then(record).catch(() => {})); return { ok: true, id, sending: to.map((u) => u.name) }; }
     await mail(); await record();
     return { ok: true, id, emailed: sent.sort(), sending: [], to: to.map((u) => u.name) };
+  },
+  /* The client's own way (owner, 30 Dec 2026, 2.297.0): what happens when the payment is received, and who gets every resubmission. */
+  "clients.saveWay": async ({ env, user, payload }) => {
+    const c = await one(env, "SELECT * FROM clients WHERE id = ?", str(payload.client_id, 60)); if (!c) throw bad("Client not found.");
+    editableOr(user, c.id);
+    if (user.role !== "supervisor") throw denied("Changing the workflow is for team leads and up.");
+    return saveWay(env, user, c, payload);
   },
   /* A workflow change handled: the feedback people (or the admin) mark it done, here or in their Feedback inbox. */
   "clients.wfDone": async ({ env, user, payload }) => {
@@ -19052,7 +19218,7 @@ const OPS = {
         balance: num(c.balance, 0), lines: Math.max(1, Math.round(num(c.lines, 1))), lines_json: rawText(c.lines_json || [], "[]"),
         age_days: c.age_days == null ? null : Math.round(num(c.age_days, 0)), bucket: str(c.bucket, 20), tier: str(c.tier, 10),
         status_class: str(c.status_class, 20) || "unknown", file_status: str(c.file_status, 200), file_sub_status: str(c.file_sub_status, 200),
-        file_action: str(c.file_action, 400), file_comments: str(c.file_comments, 4000), file_bucket: str(c.file_bucket, 80),
+        file_action: str(c.file_action, 400), file_comments: str(c.file_comments, NOTE_WHOLE), file_bucket: str(c.file_bucket, 80),
         priority: num(c.priority, 0), priority_reason: str(c.priority_reason, 300), raw_json: rawText(c.raw || {}),
       };
       // NAEC: the file's CarrierName is not always the Carrier of the PMS (2.272.0); the carrier column keeps what the file said.
@@ -19616,7 +19782,7 @@ const OPS = {
       all(env, "SELECT id, user_name, name, type, size, created_at FROM attachments WHERE claim_id = ? ORDER BY created_at DESC LIMIT 200", c.id),
       all(env, "SELECT * FROM claim_events WHERE claim_id = ? ORDER BY at DESC LIMIT 500", c.id),
     ]);
-    const out = [], lockAt = await postedLockAt(env, c);
+    const out = [], lockAt = await postedLockAt(env, c), raw0 = jsonObj(c.raw_json);
     // who last edited each entry (a team lead may edit a biller's entry), and the entries by id for the edit lines below
     const edNames = await namesOf(env, notes.map((n) => n.edited_by)), noteById = new Map(notes.map((n) => [n.id, n]));
     const workEv = events.filter((e) => e.kind === "worked");
@@ -19638,6 +19804,7 @@ const OPS = {
     for (const e of events) if (e.kind !== "worked") { const d = jsonObj(e.data_json);
       // each edit of an entry is a line of its own: who edited it, when, and which entry (the entry itself shows its latest text)
       if (e.kind === "edited") { const n = noteById.get(d.note_id); out.push({ at: e.at, kind: "edited", who: e.user_name, text: "", changes: {}, data: { note_id: d.note_id, entry_at: n ? n.created_at : null, entry_by: n ? n.user_name : "" } }); continue; }
+      if (e.kind === "file_work" && Array.isArray(d.other)) d.other = wholeOthers(d.other, raw0);
       out.push({ at: e.at, kind: e.kind, who: e.user_name, text: e.text, changes: d.changes || {}, data: d }); }
     // earlier work from the inventory that no upload copy holds (claims loaded before the copies were kept): shown from the claim
     for (const w of earlierWork(c, events.filter((e) => e.kind === "file_work"))) if (w.legacy) out.push({ at: w.at, kind: "file_work", who: "", text: "", changes: {}, data: w });
@@ -20107,13 +20274,15 @@ const OPS = {
     if (payload.desk && !(c.state === "in_progress" && c.assigned_to === user.id)) throw bad("This claim was already saved, or it is no longer open on your desk.");
     // A repeat of your own save (a stale tab): only a new entry asked for on purpose from the claim (rework) is added.
     if (!payload.rework && c.state === "completed" && c.last_worked_by === user.id) throw bad("You already saved this claim. Open it again to add another entry.");
-    const saag = validateWork(payload); await postingBucket(env, c.client_id, saag);
+    const saag = validateWork(payload), pms = await postingBucket(env, c.client_id, saag);
     const fields = cleanNoteFields(payload.note, c);
-    const remit = cleanRemit(payload.note && payload.note.remit, saag); if (remit) fields.remit = remit;
+    // nobody posts this client's payments: no remittance and no EOB asked for, only that the account is closed in the PMS (2.297.0)
+    const remit = pms ? null : cleanRemit(payload.note && payload.note.remit, saag); if (remit) fields.remit = remit;
+    if (pms) fields.pms_closed = pmsTick(payload.note);
     // 2.268.0: the columns the client's lead added to its AR report, typed with the note
     const ownX = colsClean((await colsOf(env, c.client_id, "ar")).add, payload.note && payload.note.x); if (ownX.length) fields.x = ownX;
     const lastWork = await one(env, "SELECT MAX(created_at) AS at FROM notes WHERE claim_id = ? AND kind = 'work'", c.id);
-    await requireAttachment(env, c.id, saag, lastWork && lastWork.at, remit);
+    if (!pms) await requireAttachment(env, c.id, saag, lastWork && lastWork.at, remit);
     // the date worked is the person's own working day (the owner's rule): an entry saved after midnight during a night shift is
     // worked on the day the shift began, and its follow-up counts from that day (workDayOf); until 2.121.0 the calendar date
     const today = workDayOf(user.shift, Date.now(), isoDate(payload.today) || isoToday()).day;
@@ -20137,7 +20306,7 @@ const OPS = {
       targets.push(...sibs);
     }
     const newState = closed ? "closed" : "completed";
-    const reason = closed ? "Closed: " + saag.effective + (saag.bucket === "Closed" || saag.effective === "AR Closed-Pending Posting" ? "" : " (bucket " + saag.bucket + ")") : "";
+    const reason = pms ? PMS_CLOSED : closed ? "Closed: " + saag.effective + (saag.bucket === "Closed" || saag.effective === "AR Closed-Pending Posting" ? "" : " (bucket " + saag.bucket + ")") : "";
     const stmts = [];
     // an entry that needs its document (EOB, appeal or reconsideration letter), applied to the patient's other claims: each of them
     // gets the file attached to the first one, so Payment posting (or whoever works it next) finds the EOB on every claim; the data is
@@ -20164,7 +20333,7 @@ const OPS = {
           last_note = ?, last_worked_by = ?, last_worked_on = ?, follow_up_on = ?, touches = touches + 1, worked_before = 1, escalated = ?, skipped_at = NULL, first_up = 0, urgent_to = NULL, updated_at = ?,
           escalated_at = CASE WHEN ? = 1 AND (escalated = 0 OR escalated_at IS NULL) THEN ? ELSE escalated_at END, escalated_by = CASE WHEN ? = 1 AND (escalated = 0 OR escalated_by IS NULL) THEN ? ELSE escalated_by END,
           escalation_answered_at = CASE WHEN escalated = 1 AND ? = 0 THEN ? ELSE escalation_answered_at END WHERE id = ?`)
-        .bind(newState, reason, now, saag.status, saag.action, saag.sub_status, saag.bucket, saag.effective, "", text.slice(0, 600), user.id, today, followUp, escalate, now, escalate, now, escalate, user.id, escalate, now, t.id));
+        .bind(newState, reason, now, saag.status, saag.action, saag.sub_status, saag.bucket, saag.effective, "", text.slice(0, NOTE_WHOLE), user.id, today, followUp, escalate, now, escalate, now, escalate, user.id, escalate, now, t.id));
     }
     const lim = saveLimitsStmt(env, user, c.client_id, c.payer, fields, "note");
     if (lim) stmts.push(lim);
@@ -20247,11 +20416,13 @@ const OPS = {
     if (deskOf(user) && !(await canSeeClaim(env, user, c))) throw denied("This claim is not in your queue.");
     if (postedClosed(c)) throw bad("Posting closed this claim (the payment is posted): its notes can no longer be edited.");
     if (n.created_at <= (await postedLockAt(env, c))) throw bad("Posting closed this claim (the payment was posted) before an upload reopened it: the entries from before can no longer be edited.");
-    const saag = validateWork(payload); await postingBucket(env, c.client_id, saag);
+    const saag = validateWork(payload), pms = await postingBucket(env, c.client_id, saag);
     const fields = cleanNoteFields(payload.note, c);
-    const remit = cleanRemit(payload.note && payload.note.remit, saag); if (remit) fields.remit = remit;
+    // nobody posts this client's payments: no remittance and no EOB asked for, only that the account is closed in the PMS (2.297.0)
+    const remit = pms ? null : cleanRemit(payload.note && payload.note.remit, saag); if (remit) fields.remit = remit;
+    if (pms) fields.pms_closed = pmsTick(payload.note);
     let oldRemit = null; try { const was = JSON.parse(n.fields_json || "{}"); oldRemit = was.remit || null; if (was.x) fields.x = was.x; } catch (e) { oldRemit = null; }
-    if (!attachNeeded({ status: n.status, sub_status: n.sub_status, action: n.action }, oldRemit)) {
+    if (!pms && !attachNeeded({ status: n.status, sub_status: n.sub_status, action: n.action }, oldRemit)) {
       const prev = await one(env, "SELECT MAX(created_at) AS at FROM notes WHERE claim_id = ? AND kind = 'work' AND created_at < ?", c.id, n.created_at);
       await requireAttachment(env, c.id, saag, prev && prev.at, remit);
     }
@@ -20280,7 +20451,7 @@ const OPS = {
     if (sets) {
       const newState = held ? c.state : closed ? "closed" : (c.state === "closed" ? "completed" : c.state);
       stmts.push(env.DB.prepare(`UPDATE claims SET state = ?, state_reason = ?, last_status_code = ?, last_action_code = ?, last_sub_status = ?, last_bucket = ?, last_effective = ?, last_note_action = ?, last_note = ?, follow_up_on = ?, updated_at = ? WHERE id = ?`)
-        .bind(newState, held ? c.state_reason : closed ? "Closed: " + saag.effective : "", saag.status, saag.action, saag.sub_status, saag.bucket, saag.effective, "", comment.slice(0, 600), held ? c.follow_up_on : followUp, now, c.id));
+        .bind(newState, held ? c.state_reason : pms ? PMS_CLOSED : closed ? "Closed: " + saag.effective : "", saag.status, saag.action, saag.sub_status, saag.bucket, saag.effective, "", comment.slice(0, NOTE_WHOLE), held ? c.follow_up_on : followUp, now, c.id));
     }
     stmts.push(claimEvent(env, c.id, user, "edited", "", { note_id: n.id }));
     const lim = saveLimitsStmt(env, user, c.client_id, c.payer, fields, "note");
@@ -21139,7 +21310,7 @@ const OPS = {
         // closes its step as "Need assistance from AR", as if it sent it back itself
         pool = kept ? null : await backToPool(env, c, user, "came back to AR from EV");
         const pf = srcOpen ? HO_PREFIX[src.dept] + "_back" : "ev_done";
-        stmts.push(backToAr(pf, ", last_note = ?", !!pool).bind(pf, today, text.slice(0, 600), now, c.id));
+        stmts.push(backToAr(pf, ", last_note = ?", !!pool).bind(pf, today, text.slice(0, NOTE_WHOLE), now, c.id));
         if (pool) stmts.push(...pool.stmts);
         if (srcOpen) stmts.push(env.DB.prepare("UPDATE handoffs SET status = 'back', done_at = ?, done_by = ?, done_by_name = ?, reason = 'EV: needs AR', note = ?, desk_state = '' WHERE id = ? AND status IN ('pending','assigned','client')").bind(now, user.id, user.name, note, src.id));
         const bid = h.biller_id || c.assigned_to;
@@ -21239,7 +21410,7 @@ const OPS = {
           // goes to the client's AR team lead (Needs attention › Sent back by Posting), held off the pool, with the balance left.
           const label = DEPT_LABEL.posting, text = `${label}: posted ${post.paid == null ? "no payment" : "$" + post.paid.toFixed(2)}, balance left $${post.after.toFixed(2)}. ${post.reason} · ${POST_ACTIONS[post.action]}${post.comment ? ": " + post.comment : ""}`;
           stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = 'posting_back', balance = ?, last_note = ?, state = CASE WHEN state = 'in_process' THEN 'in_process' ELSE state END,
-              state_reason = CASE WHEN state = 'in_process' THEN ? ELSE state_reason END, updated_at = ? WHERE id = ?`).bind(post.after, text.slice(0, 600), "Payment posted with a balance left: waiting for the team lead", now, c.id));
+              state_reason = CASE WHEN state = 'in_process' THEN ? ELSE state_reason END, updated_at = ? WHERE id = ?`).bind(post.after, text.slice(0, NOTE_WHOLE), "Payment posted with a balance left: waiting for the team lead", now, c.id));
           stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, assigned_to, assigned_at, done_at, done_by, done_by_name, reason, note, biller_id, from_dept)
               VALUES (?,?,?,'posting','back',?,?,?,?,?,?,?,?,?,?,?,?,?,?,'post_balance')`).bind(uuid(), c.id, h.client_id, now + 1, user.id, user.name, "Posted with a balance left", addWorkingHours(now, ATTN_TAT_HOURS), user.id, user.id, now + 1, now + 1, user.id, user.name,
               post.reason.slice(0, 80), `${POST_ACTIONS[post.action]}. Balance left $${post.after.toFixed(2)} after posting.${post.comment ? " " + post.comment : ""}`.slice(0, 2000), h.biller_id || c.assigned_to || c.last_worked_by || null));
@@ -21290,7 +21461,7 @@ const OPS = {
       if (!reason) throw bad("Pick the rejection reason.");
       if (!commentOk(note)) throw bad("Write what was rejected and why, a few words at least.");
       guard = env.DB.prepare(`UPDATE handoffs SET status = 'rejected', done_at = ?, done_by = ?, done_by_name = ?, reason = ?, note = ? WHERE id = ? AND ${STILL}`).bind(now, user.id, user.name, reason, note, h.id);
-      const cl = await one(env, "SELECT submission_mode, submission_lead, submission_backup, rejection_mode, rejection_lead, rejection_backup, submission_tat_hours FROM clients WHERE id = ?", h.client_id);
+      const cl = await one(env, "SELECT submission_mode, submission_lead, submission_backup, rejection_mode, rejection_lead, rejection_backup, submission_tat_hours, resub_person FROM clients WHERE id = ?", h.client_id);
       // The Rejections person first (their top priority), otherwise the Submission team.
       const rej = await deskPeople(env, cl, "rejection"), sub = await deskPeople(env, cl, "submission");
       const toRej = !!rej, toSub = !!sub;
@@ -21341,8 +21512,8 @@ const OPS = {
       // The third return goes to the AR team lead's Needs attention as well (the department lead sees it on their dashboard).
       stmts.push(bounced
         // "Sent by" for the team lead's review is the AR biller of the claim, not the department person who returned it.
-        ? backToAr(pfx + "_back", ", last_note = ?, escalated = 1, escalated_at = ?, escalated_by = ?", !!pool).bind(pfx + "_back", today, text.slice(0, 600), now, h.biller_id || c.assigned_to || c.last_worked_by || h.created_by || null, now, c.id)
-        : backToAr(pfx + "_back", ", last_note = ?", !!pool).bind(pfx + "_back", today, text.slice(0, 600), now, c.id));
+        ? backToAr(pfx + "_back", ", last_note = ?, escalated = 1, escalated_at = ?, escalated_by = ?", !!pool).bind(pfx + "_back", today, text.slice(0, NOTE_WHOLE), now, h.biller_id || c.assigned_to || c.last_worked_by || h.created_by || null, now, c.id)
+        : backToAr(pfx + "_back", ", last_note = ?", !!pool).bind(pfx + "_back", today, text.slice(0, NOTE_WHOLE), now, c.id));
       if (pool) stmts.push(...pool.stmts);
       stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, user.id, user.name, text, now));
       stmts.push(claimEvent(env, c.id, user, "handoff_back", DEPT_LABEL[h.dept], { dept: h.dept, reason, note, within_tat: now <= h.due_at, returns, bounced, ...(kept ? { kept: c.state } : {}) }));
@@ -21552,7 +21723,7 @@ const OPS = {
   "attention.list": async ({ env, user }) => {
     const rows = await all(env, `SELECT c.id, c.last_worked_on, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.age_days, c.tier, c.state, c.handoff_status, c.follow_up_on,
         c.last_status_code, c.last_sub_status, c.last_action_code, c.last_note, c.escalated_at, c.escalated_by, c.assigned_to, u.name AS assigned_name, e.name AS escalated_by_name, cl.name AS client_name, l.name AS location_name,
-        cl.posting_mode, cl.submission_mode, cl.rejection_mode, cl.ev_mode,
+        cl.posting_mode, cl.submission_mode, cl.resub_person, cl.rejection_mode, cl.ev_mode,
         (SELECT h.dept FROM handoffs h WHERE h.claim_id = c.id AND h.status IN ('back','assistance') ORDER BY h.done_at DESC LIMIT 1) AS last_dept,
         (SELECT hb.dept FROM handoffs hb WHERE hb.claim_id = c.id AND hb.status IN ('assistance','back') AND hb.done_at = c.escalated_at LIMIT 1) AS bounced_dept,
         (SELECT COUNT(*) FROM handoffs hr WHERE hr.claim_id = c.id AND hr.status IN ('assistance','back')) AS returns,
@@ -21683,7 +21854,7 @@ const OPS = {
           state = CASE WHEN state IN ('open','assigned','in_progress','completed','closed','in_process') THEN 'assigned' ELSE state END,
           state_reason = CASE WHEN state IN ('closed','in_process') THEN 'Given for review by the team lead' ELSE state_reason END, follow_up_on = ?, skipped_at = NULL, first_up = 1,
           escalated = 0, reviewed_at = ?, reviewed_by_name = ?, last_note = ?, updated_at = ? WHERE id = ?`)
-        .bind(...urgentMoveArgs(b.id, now), b.id, b.id, now, today, now, user.name, `Review: ${note}`.slice(0, 600), now, c.id));
+        .bind(...urgentMoveArgs(b.id, now), b.id, b.id, now, today, now, user.name, `Review: ${note}`.slice(0, NOTE_WHOLE), now, c.id));
       stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, user.id, user.name, `Given to ${b.name} for review: ${note}`.slice(0, 2000), now));
       stmts.push(claimEvent(env, c.id, user, "review_to_biller", b.name, { why: "Sent back by a department", next: note, bulk: true, reopened: c.state === "closed" }));
       out.given++; nos.push(cno);
@@ -21730,7 +21901,7 @@ const OPS = {
   },
   "attention.fromDesks": async ({ env, user }) => {
     const rows = await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.reason, h.note, h.done_at, h.done_by_name, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.state, c.handoff_status,
-        c.client_id, c.assigned_to, c.assigned_at, c.reviewed_at, c.reviewed_by_name, h.biller_id, h.created_by, cl.posting_mode, cl.submission_mode, cl.rejection_mode, cl.ev_mode,
+        c.client_id, c.assigned_to, c.assigned_at, c.reviewed_at, c.reviewed_by_name, h.biller_id, h.created_by, cl.posting_mode, cl.submission_mode, cl.resub_person, cl.rejection_mode, cl.ev_mode,
         cl.name AS client_name, l.name AS location_name, u.name AS biller_name,
         (SELECT COUNT(*) FROM handoffs r WHERE r.claim_id = h.claim_id AND r.status IN ('back','assistance')) AS returns
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations l ON l.id = c.location_id LEFT JOIN users u ON u.id = c.assigned_to
@@ -22403,7 +22574,7 @@ const OPS = {
     if (r.claim_id) {
       for (const x of await all(env, "SELECT user_name, status, sub_status, action, comment, created_at FROM notes WHERE claim_id = ? ORDER BY created_at DESC LIMIT 50", r.claim_id)) ev(earlier, x.created_at, "ar", "AR: " + ([x.status, x.action].filter(Boolean).join(" › ") || "note"), x.comment, x.user_name);
       const c = await one(env, "SELECT file_comments, last_worked_on, created_at FROM claims WHERE id = ?", r.claim_id);
-      if (c && c.file_comments) ev(earlier, c.created_at, "ar", "Before Brahmastra (from the inventory)", str(c.file_comments, 1500), "");
+      if (c && c.file_comments) ev(earlier, c.created_at, "ar", "Before Brahmastra (from the inventory)", str(c.file_comments, NOTE_WHOLE), "");
     }
     const cols = { ...(lg.kind === "submission" ? (await subledRaws(env, lg.client_id, [ledgerFields("submission", d)]))(ledgerFields("submission", d)) : {}), ...ledgerRowRaw(lg.kind, d) };
     return { earlier: sort(earlier), cols, line: { rid, row_no: r.row_no, claim_id: r.claim_id, claim_no: r.claim_no, patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), dos: xlIso(d.DOS), check_no: xlStr(d["Check / EFT #"]),
@@ -23259,7 +23430,7 @@ const OPS = {
     const note = str(payload.note, 600).trim(), now = Date.now();
     await batchAll(env, [
       env.DB.prepare(`UPDATE claims SET handoff_status = 'posted', state = 'closed', state_reason = 'Payment posted (AR reviewed)', balance = 0, last_effective = 'Posting Closed', last_bucket = 'Closed',
-          closed_at = COALESCE(closed_at, ?), completed_at = ?, last_note = ?, updated_at = ? WHERE id = ?`).bind(now, now, ("Reviewed every CPT and closed. " + note).slice(0, 600), now, c.id),
+          closed_at = COALESCE(closed_at, ?), completed_at = ?, last_note = ?, updated_at = ? WHERE id = ?`).bind(now, now, ("Reviewed every CPT and closed. " + note).slice(0, NOTE_WHOLE), now, c.id),
       env.DB.prepare("UPDATE ledger_reviews SET cleared_at = ?, cleared_by = ?, cleared_name = ?, cleared_how = 'closed', cleared_note = ? WHERE claim_id = ?").bind(now, user.id, user.name, note, c.id),
       env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, user.id, user.name, ("All CPTs paid: closed after the ledger review. " + note).slice(0, 2000), now),
       claimEvent(env, c.id, user, "ledger", "Closed after AR review (all CPTs paid)", { note, changes: { state: [c.state, "closed"] } })]);
@@ -23281,8 +23452,8 @@ const OPS = {
     if (reason === "Other" && !commentOk(note)) throw bad("Write why, a few words at least.");
     const now = Date.now(), text = `Kept open after the ledger review: ${reason}${note ? ". " + note : ""}`;
     await batchAll(env, [
-      env.DB.prepare("UPDATE claims SET follow_up_on = ?, state_reason = ?, last_note = ?, updated_at = ? WHERE id = ?").bind(fu, ("Kept open: " + reason).slice(0, 200), text.slice(0, 600), now, c.id),
-      env.DB.prepare("UPDATE ledger_reviews SET cleared_at = ?, cleared_by = ?, cleared_name = ?, cleared_how = 'kept', cleared_note = ? WHERE claim_id = ?").bind(now, user.id, user.name, text.slice(0, 600), c.id),
+      env.DB.prepare("UPDATE claims SET follow_up_on = ?, state_reason = ?, last_note = ?, updated_at = ? WHERE id = ?").bind(fu, ("Kept open: " + reason).slice(0, 200), text.slice(0, NOTE_WHOLE), now, c.id),
+      env.DB.prepare("UPDATE ledger_reviews SET cleared_at = ?, cleared_by = ?, cleared_name = ?, cleared_how = 'kept', cleared_note = ? WHERE claim_id = ?").bind(now, user.id, user.name, text.slice(0, NOTE_WHOLE), c.id),
       env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), c.id, user.id, user.name, (text + ". Follow up " + mdy(fu)).slice(0, 2000), now),
       claimEvent(env, c.id, user, "ledger", "Kept open after AR review: " + reason, { note, follow_up: fu })]);
     await audit(env, user, "ledger.reviewKeep", c.client_id, `Claim ${c.claim_no}: ${text}`.slice(0, 500));
@@ -23373,11 +23544,11 @@ const OPS = {
       if (!x || typeof x !== "object") { bad1++; continue; }
       const claimNo = str(x.claim_no, 80).trim(), payer = str(x.payer, 160).trim(), ckey = subledKey(claimNo), uid = subledUid(str(x.uid, 200)) || (ckey ? subledUid(claimNo + "-" + payer) : "");
       if (!ckey || !uid) { bad1++; continue; }
-      const old = (Array.isArray(x.old) ? x.old : []).slice(0, 5).map((o) => ({ status: str(o && o.status, 80), note: str(o && o.note, 400), by: str(o && o.by, 80), day: day(o && o.day) }));
+      const old = (Array.isArray(x.old) ? x.old : []).slice(0, 5).map((o) => ({ status: str(o && o.status, 80), note: str(o && o.note, 4000), by: str(o && o.by, 80), day: day(o && o.day) }));
       st.push(env.DB.prepare(`INSERT INTO subled_master (client_id, uid, ckey, payer, ctype, status, note, by_name, day, old_json, at) VALUES (?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(client_id, uid) DO UPDATE SET ckey = excluded.ckey, payer = excluded.payer, ctype = CASE WHEN excluded.ctype <> '' THEN excluded.ctype ELSE subled_master.ctype END, status = excluded.status, note = excluded.note,
         by_name = excluded.by_name, day = excluded.day, old_json = excluded.old_json, at = excluded.at WHERE excluded.day >= subled_master.day`)
-        .bind(cl.id, uid, ckey, payer, subledTypeWord(x.type), str(x.status, 80).trim(), str(x.note, 600).trim(), str(x.by, 80).trim(), day(x.day), JSON.stringify(old), now));
+        .bind(cl.id, uid, ckey, payer, subledTypeWord(x.type), str(x.status, 80).trim(), str(x.note, 4000).trim(), str(x.by, 80).trim(), day(x.day), JSON.stringify(old), now));
     }
     if (st.length) await batchAll(env, st, 40);
     if (payload.last) {
@@ -23561,7 +23732,7 @@ const OPS = {
           inventory_kind, worked_before, last_worked_on, follow_up_on, priority, priority_reason, state, state_reason, raw_json, created_at, updated_at, alt_key, fp_key, handoff_status, last_note, completed_at, closed_at)
         VALUES (?,?,?,NULL,NULL,?,?,?,?,?,?,?,'',?,?,1,'[]',?,'','Medium','unknown','','','','','','fresh',0,'','',0,'',?,?,?,?,?,?,?,?,?,?,?)`).bind(
         cid, cl.id, location_id, key, out.claim_no, str(payload.account_no, 80).trim(), patient, str(payload.payer, 160).trim(), dos || "", str(payload.cpt, 200).trim(),
-        billed, left, age, settled ? "closed" : "open", settled ? "Payment posted" : "", JSON.stringify(raw), now, now, claim_no ? alt : "", fp, settled ? "posted" : "", line.slice(0, 600),
+        billed, left, age, settled ? "closed" : "open", settled ? "Payment posted" : "", JSON.stringify(raw), now, now, claim_no ? alt : "", fp, settled ? "posted" : "", line.slice(0, NOTE_WHOLE),
         settled ? now : null, settled ? now : null),
         env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), cid, user.id, user.name, line.slice(0, 2000), now),
         claimEvent(env, cid, user, "typed", label, { dept, typed: true, added: true })]);
@@ -23660,7 +23831,7 @@ const OPS = {
     const rows = (Array.isArray(payload.claims) ? payload.claims : []).filter((c) => c && typeof c === "object" && !Array.isArray(c));
     if (!rows.length) throw bad("Add at least one claim.");
     if (rows.length > 1000) throw bad("Send at most 1,000 claims at a time.");
-    const reason0 = str(payload.reason, 80).trim(), note0 = str(payload.note, 2000).trim();
+    const reason0 = str(payload.reason, 80).trim(), note0 = str(payload.note, NOTE_WHOLE).trim();
     const now = Date.now(), today = isoDate(payload.today) || isoToday(), pfx = HO_PREFIX[dept], label = DEPT_LABEL[dept];
     const due = addWorkingHours(now, ATTN_TAT_HOURS);
     const out = { added: 0, to_lead: 0, to_biller: 0, skipped: [] };
@@ -23669,7 +23840,7 @@ const OPS = {
     for (const c of rows) {
       i++;
       const claim_no = str(c.claim_no, 80).trim(), patient = str(c.patient, 160).trim(), dos = isoDate(c.dos);
-      const reason = str(c.reason, 80).trim() || reason0, note = str(c.note, 2000).trim() || note0;
+      const reason = str(c.reason, 80).trim() || reason0, note = str(c.note, NOTE_WHOLE).trim() || note0;
       const row = Number(c.row) > 0 ? Math.round(Number(c.row)) : i, name = claim_no || patient || "row " + row;
       const skip = (why) => out.skipped.push({ row, claim_no, why });
       if (!claim_no && !(patient && dos)) { skip("no claim number (or patient and date of service)"); continue; }
@@ -23697,12 +23868,12 @@ const OPS = {
         toLead = !bu;
         if (bu) {
           stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = ?, state = CASE WHEN state = 'in_progress' THEN state ELSE 'assigned' END, state_reason = '', follow_up_on = ?, skipped_at = NULL, first_up = 1, last_note = ?, updated_at = ? WHERE id = ?`)
-            .bind(pfx + "_back", today, text.slice(0, 600), now, ex.id));
+            .bind(pfx + "_back", today, text.slice(0, NOTE_WHOLE), now, ex.id));
           billerNotes.set(ex.assigned_to, [...(billerNotes.get(ex.assigned_to) || []), ex.claim_no || name]);
           out.to_biller++;
         } else {
           stmts.push(env.DB.prepare(`UPDATE claims SET handoff_status = ?, state = ?, state_reason = ?, assigned_to = NULL, assigned_at = NULL, started_at = NULL, follow_up_on = '', skipped_at = NULL, last_note = ?, updated_at = ? WHERE id = ?`)
-            .bind(pfx + "_back", IN_PROCESS, reopened ? `Reopened by the ${label} supervisor: waiting for the team lead` : `${label} needs assistance from AR: waiting for the team lead`, text.slice(0, 600), now, ex.id));
+            .bind(pfx + "_back", IN_PROCESS, reopened ? `Reopened by the ${label} supervisor: waiting for the team lead` : `${label} needs assistance from AR: waiting for the team lead`, text.slice(0, NOTE_WHOLE), now, ex.id));
           out.to_lead++;
         }
       } else {
@@ -23717,7 +23888,7 @@ const OPS = {
           cid, cl.id, str(c.location_id, 60) || null, key, no, str(c.account_no, 80), patient, str(c.payer, 160), dos, str(c.cpt, 200), str(c.provider, 160),
           billed, bal, Math.max(1, Math.round(num(c.lines, 1))), rawText(Array.isArray(c.lines_json) ? c.lines_json : [], "[]"), age, str(c.bucket, 20), str(c.tier, 10) || "Medium",
           str(c.status_class, 20) || "unknown", num(c.priority, 0), str(c.priority_reason, 300), IN_PROCESS, `${label} needs assistance from AR: waiting for the team lead`,
-          rawText(c.raw && typeof c.raw === "object" ? c.raw : {}), now, now, claim_no ? alt : "", fp, pfx + "_back", text.slice(0, 600)));
+          rawText(c.raw && typeof c.raw === "object" ? c.raw : {}), now, now, claim_no ? alt : "", fp, pfx + "_back", text.slice(0, NOTE_WHOLE)));
         out.added++; out.to_lead++;
       }
       // the request itself: a hand-off the desk closed as "needs assistance from AR", so it shows in Needs attention (Sent back) and
@@ -24222,7 +24393,7 @@ const OPS = {
         f.n AS follow_ups, f.last_at, (SELECT n2.comment FROM notes n2 WHERE n2.claim_id = c.id AND n2.kind = 'work' ORDER BY n2.created_at DESC LIMIT 1) AS last_note
       FROM (${FOLLOWUPS3_SQL}) f JOIN claims c ON c.id = f.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN users u ON u.id = c.assigned_to
       WHERE 1 = 1${cid ? " AND c.client_id = ?" : ""}${scopeSql(user, "c.client_id")} ORDER BY f.n DESC, f.last_at ASC LIMIT 1000`, ...(cid ? [cid] : []), ...scopeArgs(user));
-    return { rows: rows.map((r) => ({ ...r, last_note: str(r.last_note, 300) })) };
+    return { rows };
   },
   /* Supervisor review of anything in Needs attention (a biller's escalation, or a claim a department sent back): four notes
      (why it came, what was reviewed, the findings, the next action) go into the claim history, then it goes to the biller who
@@ -24319,6 +24490,9 @@ const OPS = {
       to = b.name; waits = atDesk ? DEPT_LABEL[atDesk.dept] : ""; reopened = c.state === "closed";
     }
     await env.DB.batch(stmts);
+    // REC item 5 (2.298.0): a claim the review sends back to Posting / Submission / Rejections also goes on that desk's ledger this
+    // month, as a biller's entry does (sendToDesk): desks that work from their ledger never saw it before
+    if (route === "dept") await reviewLedger(env, c, payload.dept, `From review (${user.name}): ${next}`);
     await audit(env, user, "attention.review", c.client_id, `${cno}: to ${to}`);
     return { ok: true, to, waits, reopened };
   },
@@ -24370,6 +24544,7 @@ const OPS = {
       st.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), people.lead, now, `${user.name} returned claim ${cno} to ${label} (${label} error). Why: ${reason} To do: ${todo}`.slice(0, 300), "handoffs", c.client_id));
       st.push(claimEvent(env, c.id, user, "returned_to_biller", label, { reason, todo, n: nD, from_state: c.state, reopened: wasPosted || ["closed", "excluded", "completed"].includes(c.state), dept, where, kind: "desk", due_at: due, ...(wasPosted ? { posted_closed: true } : {}) }));
       await env.DB.batch(st);
+      await reviewLedger(env, c, dept, `Returned by ${user.name}: ${todo}`);
       await audit(env, user, "attention.returnToBiller", c.client_id, `${cno}: to ${label} (${nD}, ${label} error)`);
       return { ok: true, to: label, n: nD, reopened: wasPosted, waits: "", kind: "desk", where, score: null, due_at: due };
     }
@@ -25084,9 +25259,9 @@ async function claimBundle(env, user, c, opts = {}) {
   const attachments = files.map((a) => ({ ...a, deletable: !locked && a.created_at > lockAt && !opts.viewOnly && (leadFor(user, c.client_id) || (a.user_id === user.id && now - a.created_at <= EDIT_WINDOW_MS)) }));
   // whether this client has an active Posting / Submission / Rejections person (the same rule as queue.complete): a claim sent
   // there leaves AR with no follow-up date until the desk is done
-  const dc = await one(env, `SELECT ${["posting", "submission", "rejection"].map((d) => `${d}_mode, ${d}_lead, ${d}_backup`).join(", ")}, subcheck_hours FROM clients WHERE id = ?`, c.client_id);
+  const dc = await one(env, `SELECT ${["posting", "submission", "rejection"].map((d) => `${d}_mode, ${d}_lead, ${d}_backup`).join(", ")}, subcheck_hours, pay_close, resub_person FROM clients WHERE id = ?`, c.client_id), rs = await resubTo(env, dc);
   const [dp, ds, dr] = await Promise.all(["posting", "submission", "rejection"].map((d) => deskPeople(env, dc, d)));
-  return { claim: { ...rest, lines, raw, earlier_work: earlier, mine: c.assigned_to === user.id, payer_limits: limits || null, desk_posting: !!dp, desk_submission: !!ds, desk_rejection: !!dr, recheck_hours: subcheckHours(dc), locked, view_only: !!opts.viewOnly, view_share: !!opts.viewShare, returned, returns_count, qa_rework }, notes: shaped, attachments, siblings,
+  return { claim: { ...rest, lines, raw: wholeRaw(raw, c.file_comments), earlier_work: earlier, mine: c.assigned_to === user.id, payer_limits: limits || null, desk_posting: !!dp, desk_submission: !!ds, desk_rejection: !!dr, pay_close: (dc && dc.pay_close) || "", resub_to: rs ? rs.name : "", recheck_hours: subcheckHours(dc), locked, view_only: !!opts.viewOnly, view_share: !!opts.viewShare, returned, returns_count, qa_rework }, notes: shaped, attachments, siblings,
     handoffs: handoffs.map((h) => ({ ...h, proof: jsonObj(h.proof_json), proof_json: undefined, overdue: ["pending", "assigned"].includes(h.status) && Date.now() > h.due_at, recheck_hours: subcheckHours(dc) })), handoff_role: role, payer_limits: limits || null,
     // 2.133.0: the ledger review (posting never closes a claim: the biller checks every CPT and closes)
     ledger: (await one(env, "SELECT 1 AS x FROM ledger_rows WHERE claim_id = ? LIMIT 1", c.id)) ? await ledgerReviewOf(env, c) : null };
@@ -25105,7 +25280,9 @@ const WORKER = {
       // 2.279.0: the claims of someone taken off a client card first (one still to move, and once those from before)
       try { await ensureReady(env); await closedBackOnce(env); } catch (e) { console.log("Closed claims that came back: " + errText(e)); }
       try { await ensureReady(env); await roleLeftBefore(env); await roleLeftRun(env); } catch (e) { console.log("Claims of a removed person: " + errText(e)); }
+      if (!env.DEMO) { try { await ensureReady(env); await hagionWay(env); } catch (e) { console.log("Hagion workflow: " + errText(e)); } }
       try { await ensureReady(env); await postingBucketBefore(env); } catch (e) { console.log("Bucket of claims with Posting: " + errText(e)); }
+      try { await lastNoteWhole(env); } catch (e) { console.log("Latest notes: " + errText(e)); }
       if (!env.DEMO) { try { await ensureReady(env); const r = await deskShareRun(env); if (r.given) console.log(`Desk claims given out: ${r.given}`); } catch (e) { console.log("Desk claims given out: " + errText(e)); } }
       try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + errText(e)); }
       // 2.268.0: report files still to get their client's own columns
@@ -25202,7 +25379,7 @@ async function handleRequest(request, env, ctx, seen = {}) {
       if (!env.DB) throw new ApiError(500, "No D1 database is bound as DB. Add the binding in the Worker settings.");
       await ensureReady(env);
       await loadHolidays(env);
-      if (url.pathname === "/" || url.pathname === "/health") { const dc = env.DB ? await getSetting(env, "demo_client", null).catch(() => null) : null; const dd = dc && dc.state === "done" ? await getSetting(env, "demo_data", null).catch(() => null) : null; return json({ ok: true, app: "brahmastra-api", version: VERSION, ...(dc ? { demo_client: dc.state + (dc.state === "waiting" && dc.missing ? ": " + dc.missing.join(", ") : "") } : {}), ...(dd ? { demo_data: dd.state } : {}), workflow_test: env.DB ? await wftPublic(env).catch(() => null) : null }); }
+      if (url.pathname === "/" || url.pathname === "/health") { const dc = env.DB ? await getSetting(env, "demo_client", null).catch(() => null) : null; const dd = dc && dc.state === "done" ? await getSetting(env, "demo_data", null).catch(() => null) : null; return json({ ok: true, app: "brahmastra-api", version: VERSION, ...(dc ? { demo_client: dc.state + (dc.state === "waiting" && dc.missing ? ": " + dc.missing.join(", ") : "") } : {}), ...(dd ? { demo_data: dd.state } : {}), workflow_test: env.DB ? await wftPublic(env).catch(() => null) : null, hagion_way: env.DB ? await getSetting(env, "hagion_way_result", null).catch(() => null) : null }); }
       if (url.pathname === "/api" && request.method === "POST") {
         let body;
         try { body = await request.json(); } catch { throw bad("Send a JSON body like {op, payload}."); }

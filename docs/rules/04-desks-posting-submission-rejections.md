@@ -255,6 +255,11 @@ claim number saying why (one Submission completes stays Worked with its follow-u
   with EV's note. EV's note goes on the claim's timeline.
 - Someone only on EV opens only claims sent to EV; the desk lists never show EV's steps. (Check: suite172.)
 
+## No payment posting, one person for resubmissions (owner, 30 Dec 2026, 2.297.0)
+
+A client can have its own way (docs/rules/03, "A client's own way"): Need to Post closes the claim after the account is closed in the PMS and
+never reaches Posting, and every AR claim for Submission or Rejections goes to one person instead of being shared.
+
 ## No notes, no desk (owner, 15 Dec 2026, 2.149.0)
 
 - Every hour, and always: an open **Submission** hand-off whose claim has no AR notes, and an open **Payment posting** hand-off whose claim has no AR notes or no EOB attached, goes back to AR by itself.
@@ -395,6 +400,10 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
   - "It's possible that they will receive previously worked claims again": such a claim says *Worked before* with its last status, DOW, who and note, on both tabs and in Update status. The latest of: the client's other Submission rows, the Master Conso, the "Before:" in Comment. The same insurance only. Card *Worked before, to work again*.
   - Submission ledger: two different claim numbers are two claims, also for one patient on one DOS. Patient and DOS (or account # and DOS) only find an AR claim that has no real number of its own.
   - Upload inventory and assign: a DOW column (the day the claim was last worked), a DOW filter (today, weeks, month, custom dates, not worked yet) and Group by DOW, so the supervisor can assign by it.
+- **A claim is never in the Excel twice because a save was cut off** (found by the live workflow test, 30 Dec 2026, 2.299.0). Uploading a submission
+  inventory, and AR's claims going to a ledger, first look for the same row: written by Brahmastra, not touched by anyone. It is not written again;
+  when another person was picked the second time, that row gets the new Emp ID. A row somebody worked is left alone, and a new one is added.
+  (Check: suite284.)
 - **The Master Conso (owner, 29 Dec 2026, 2.251.0 / page 2.297.0: "from master console, which I'll be uploading, it automatically adds category like claim type, medical, vision by mapping at the time of allocation").** Uploaded in the same box (*Upload the Master Conso*; picked with the inventory's button it is recognised too). Columns by name: UID, Claim No, Insurance, Type, Inventory Status, Comment, Worked by, DOW. No patient names leave the page. A console of all clients: only this client's rows.
   - Match: the unique ID (ClaimNo-INSURANCE-LOCATION), else claim # and insurance. A unique ID listed many times: the latest worked row; up to 5 older ones are kept for *Earlier work*. A newer upload adds newer work; an older one never takes newer work out.
   - Inventory Status: Submitted = Submitted already; Client = Pending with client; AR Assistance = Pending with AR; EV / Posting Assistance = With EV or Posting; Pending, Not Submitted, Partially Submitted = Unable to submit; Untouched, Created = Fresh. It counts with the ledgers and AR: the one worked last wins, the same day the ledger or AR. A row not worked yet in a ledger, and a claim closed in AR, stay as they are.

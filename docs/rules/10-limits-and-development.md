@@ -51,6 +51,9 @@ page and missed what breaks between two roles.
 - **The rule:** a workflow added or changed is added to the workflow test in the same change (`WFT_WALK`, `WFT_CLAIMS` in
   worker.js; suite272 runs all of it on a pretend OneDrive). After the merge the live site runs the test by itself. The owner is told "it's
   live" only when that live run says **All right**. When it says something is wrong: fix, merge, and the whole test runs again.
+- **A step can be cut off** (2.299.0): the server may stop in the middle of a step. The step is then done again at the next minute, with the answers
+  it already got (`X.as` keeps them), and a note says so. Suite272 4c cuts off every step once: a new step must pass that too, so write to the
+  database only through `X.as`, or in a way that can be done twice.
 - **What it does:** three test clients (REC way: two sheets; NAEC way: upload and assign; all others: one sheet), made-up people and
   made-up patients called "Testpatient". Real Excel files in OneDrive, the real 5 minute read, and each step done as that person: submitter,
   Submission team lead, AR, Posting, audit. After each step: is the claim with the right person, does everyone see the same count, does a

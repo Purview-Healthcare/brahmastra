@@ -135,6 +135,12 @@ PMS insurance (op inventory.pmsPayer, those who can edit the client). Closed cla
 With no Master Conso or submission file uploaded yet, a short built-in list (PMS_KNOWN, 2.277.0) gives the Carrier of the plans the owner's own files and PMS show: HealthPlus is
 BCBS NY Empire's, Versant Health is Superior Vision's, Con Edison Local 1-2 is Comprehensive Professional Systems', and a few more. An upload always wins. Fidelis is not in it: only an upload says it is Davis Vision's.
 
+**A note is never cut** (owner, 30 Dec 2026, every client, server 2.295.0 / page 2.345.0: "Brahmastra is displaying only partial notes
+instead of the entire content"). A note is saved whole, up to what one Excel cell holds (32,767 letters): the file's comments, the AR
+Comment and other note columns, the claim's latest note, and AR notes sent to the Submission ledger. The claim and its history show all of
+it; a list shows the start and a **Show full note** button. Claims loaded before 29 Dec 2026 kept 200 letters of a column: the whole note
+shows once the claim holds it (its comment, or a later load of the file). (Check: suite276.)
+
 **The charge is the balance when the file has none** (owner, 29 Dec 2026, REC, server 2.265.0 / page 2.310.0: "even after updating the
 charge amount still the balance on all claim is reflecting as $0.00"). A file with a charge column and no Balance column (or an empty one)
 gives each claim its charge as balance. It never goes over a closed or posted claim, or a claim whose balance is no longer its charge (a payment, an
@@ -284,6 +290,12 @@ Four new actions. The owner chose to drop no old action (Need to Resubmit, REPRO
   lead) and a rejected recheck sent to Submission to resubmit are never "by mistake" and never "no notes / no EOB". Before, the
   review's hand-off (action "Returned after supervisor review") came straight back as Sent back by Submission the moment a team
   lead opened Needs attention. Marked from_dept 'review' / 'subcheck' (older ones by their words). (Check: suite168.)
+- **A claim sent to a desk on purpose also goes on that desk's ledger** (REC item 5, owner 30 Dec 2026, server 2.298.0). "After review,
+  claims are not going back to selected scope": Needs attention › Review › Back to the department, and Return to biller › Posting /
+  Submission, made only the desk item, so a desk that works from its ledger never saw the claim. Now the claim also gets a new row on that
+  desk's ledger this month, as a biller's entry does: Posting on the Posting ledger, Submission and Rejections on the Submission ledger
+  (EV has no ledger). The row says "From review (<team lead>): <next action>" or "Returned by <team lead>: <what to do>". No live
+  ledger this month: the desk item is made as before. (Check: suite277.)
 - **The number on Sent back counts only the claims still to review** (2.146.0): a reviewed or given out claim stays in the list
   (Reviewed tab) until a biller saves an entry, but no longer counts.
 - **Left tabs show a number only when something waits** (page 2.160.0): no "0" badges.
