@@ -669,6 +669,8 @@ const EXTRA_COLUMNS = {
     ["mails_off_json", "TEXT NOT NULL DEFAULT '[]'"],
     // 2.278.0 (owner, 30 Dec 2026): show the ledger and production files to the team, a "yes" or "no" for each scope (showOf)
     ["files_show_json", "TEXT NOT NULL DEFAULT ''"],
+    // 2.297.0 (owner, 30 Dec 2026): the client's inventory file has one row per CPT (joinOf): {"on":true,"by":"number","money":"auto"}
+    ["inv_join_json", "TEXT NOT NULL DEFAULT ''"],
     // the client's own way, set on its card (owner, 30 Dec 2026, 2.297.0): a paid claim closes in the PMS with no payment posting ('pms'),
     // and the one person who gets every claim AR sends to be resubmitted
     ["pay_close", "TEXT NOT NULL DEFAULT ''"], ["resub_person", "TEXT"]],
@@ -2125,6 +2127,10 @@ const subCountClient = (c) => !!c && /\bNAEC\b/i.test((c.code || "") + " " + (c.
    should scope wise"): the client card says, for each scope, whether its team sees the ledger and the production files. No: they see their
    claims to work and today's work, earlier days as a count by date (subwork.mine). Not answered: as it always was, and NAEC's Submission is No.
    Rejections not asked follow Submission: the same desk does them. Never for leads, backups, team leads or the admin (showFor). */
+/* 2.297.0 (owner, 30 Dec 2026, "specifically this is the scene for this client"): Hagion's inventory file has one row per CPT, so the upload page
+   joins them into one claim (buildClaims in app.jsx). On for Hagion until someone changes it; any other client can switch it on. */
+const joinOf = (c) => { const j = jsonObj(c && c.inv_join_json), on = typeof j.on === "boolean" ? j.on : /^hagion\b|^hagion_/i.test(String((c && c.name) || "").trim());
+  return { on, by: j.by === "visit" ? "visit" : "number", money: j.money === "add" || j.money === "once" ? j.money : "auto" }; };
 const SHOW_SCOPES = ["ar", "posting", "submission", "rejection"];
 const showOf = (c) => { const m = jsonObj(c && c.files_show_json), v = (k) => (m[k] === "yes" || m[k] === "no" ? m[k] : ""), sub = v("submission") || (subCountClient(c) ? "no" : ""); return { ar: v("ar"), posting: v("posting"), submission: sub, rejection: v("rejection") || sub }; };
 const showScopesOf = (user) => { const d = deskOf(user); return d === "both" ? ["posting", "submission", "rejection"] : d === "submission" ? ["submission", "rejection"] : d ? [d] : ["ar"]; };
@@ -6817,8 +6823,10 @@ async function mayActAs(env, user, targetId) {
    mode "span": their own span only: everyone below them and everyone on their own projects. Only these are theirs as people
      (sign-in codes, password resets, edits, switching off, coaching notes). Holding a share of a client, or putting someone on a
      client's team, never makes a person theirs. */
+/* the workflow test's made-up people are on the site while a test runs: only its own people and clients may see them, never a real list or Excel */
+const testId = (id) => String(id || "").startsWith("wft-"), noTest = (rows, id) => (testId(id) ? rows : rows.filter((u) => !testId(u.id)));
 async function visibleUsers(env, user, mode) {
-  const users = await all(env, "SELECT * FROM users ORDER BY role DESC, name, email");
+  const users = noTest(await all(env, "SELECT * FROM users ORDER BY role DESC, name, email"), user.id);
   if (!user.scope) return users;
   const names = new Set(user.scope_projects.map(projKey));
   const below = new Set([user.id]);
@@ -9638,6 +9646,26 @@ const generatedClaimNo = (fp) => "BR-" + fnv1a(fp).toUpperCase();
    of adding a second claim. Two different real claim numbers are always two claims. */
 const isGeneratedNo = (r) => !!r && !!r.fp_key && r.claim_no === generatedClaimNo(r.fp_key);
 const samePayer = (a, b) => { const x = normText(a), y = normText(b); return !x || !y || x === y; };
+/* One claim number can be several claims (owner, 31 Dec 2026, one row per CPT): one for each insurance and DOS. partOf says which one. */
+const partOf = (c) => normText(c.payer) + "|" + isoDate(c.dos);
+// the same insurance written another way: one name inside the other, or the same first word
+const payerLike = (a, b) => { const x = normText(a), y = normText(b), w = (t) => String(t || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)[0] || ""; return !x || !y || x.includes(y) || y.includes(x) || (w(a).length > 3 && w(a) === w(b)); };
+/* of the claims on file with one number, the one this insurance and DOS is about; null when none is (list: those not taken yet) */
+function pickPart(list, c, sameNo) {
+  const own = partOf(c), hit = list.find((r) => partOf(r) === own);
+  if (hit) return hit;
+  if (sameNo.length < 2 && list.length === 1) return list[0];   // the only one, before and now: refreshed, also when its payer is written another way
+  const others = list.filter((r) => !sameNo.includes(partOf(r)));
+  return others.find((r) => isoDate(r.dos) === isoDate(c.dos) && payerLike(r.payer, c.payer)) || null;
+}
+/* a claim found by its number (its key, else the number alone); when several have it, by the insurance and DOS too */
+async function claimByNo(env, clientId, key, alt, c, cols = "*") {
+  const rows = await all(env, `SELECT ${cols === "*" ? cols : cols + ", match_key, payer, dos"} FROM claims WHERE client_id = ? AND (match_key = ? OR (? <> '' AND alt_key = ?)) ORDER BY created_at`, clientId, key, alt, alt);
+  const exact = rows.find((r) => r.match_key === key) || rows[0] || null;
+  if (rows.length < 2) return exact;
+  const pay = normText(c.payer), dos = isoDate(c.dos), fit = rows.filter((r) => (!pay || normText(r.payer) === pay) && (!dos || isoDate(r.dos) === dos));
+  return (pay || dos) && fit.length && !fit.includes(exact) ? fit[0] : exact;
+}
 /* What one worked-file row said about a claim, kept with that upload. "Worked by" is read from the file's own column when it has one. */
 function fileSnapshot(kind, vals, c, lastWorked, followUp, aliases) {
   const raw = c.raw && typeof c.raw === "object" ? c.raw : {};
@@ -12130,7 +12158,9 @@ function ledgerFind(ix, f) {
   if (f.claim_no) { tries.push(ix.no.get(normText(f.claim_no))); const a = altKeyOf(f.claim_no); if (a) tries.push(ix.alt.get(a)); }
   if (f.account_no && f.dos) tries.push(ix.acct.get(normText(f.account_no) + "|" + f.dos));
   if (f.patient && f.dos) { tries.push(ix.fp.get(fpKeyOf(f.patient, f.dos))); tries.push((ix.nm.get(nameKey(f.patient) + "|" + f.dos) || []).filter((c) => !ledgerNameOff(f, c))); }
-  for (const t0 of tries) { const t = ix.own && t0 ? t0.filter((c) => !ledgerOtherNo(f, c)) : t0; if (t && t.length) { const k = t.length === 1 ? ledgerClash(ix, f, t[0]) : 0; return k ? { clash: k } : t.length === 1 ? { claim: t[0] } : { many: t.length }; } }
+  for (const t0 of tries) { const t = ix.own && t0 ? t0.filter((c) => !ledgerOtherNo(f, c)) : t0; if (t && t.length) { const k = t.length === 1 ? ledgerClash(ix, f, t[0]) : 0; if (k) return { clash: k }; if (t.length === 1) return { claim: t[0] };
+    // one number, several insurances or DOS: the row's own payer and DOS say which claim it is
+    const fit = t.filter((c) => f.payer && normText(c.payer) === normText(f.payer) && (!f.dos || c.dos === f.dos)); return fit.length === 1 ? { claim: fit[0] } : { many: t.length }; } }
   return {};
 }
 /* the key a new claim is stored under, as desk.toAR and an upload make it: the Claim # when it has a digit, else the patient and DOS */
@@ -12314,7 +12344,7 @@ async function ledgerLists(env, tok, lg) {
     const full = await subledFullNames(env, lg.client_id, []), mine = (await all(env, "SELECT carrier AS n FROM subled_names WHERE client_id = ?1 UNION SELECT payer AS n FROM subled_master WHERE client_id = ?1 AND payer <> ''", lg.client_id)).map((r) => full(r.n));
     payers = [...new Set([...mine, ...payers.map((p) => full(p))])].slice(0, 599).sort();
   }
-  const people = (await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> '' ORDER BY emp_id")).map(publicUser);
+  const people = noTest(await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> '' ORDER BY emp_id"), lg.client_id).map(publicUser);
   const pre = await scopePre(env), team = [];
   for (const u of people) {
     const d = userDesk(u);
@@ -14109,7 +14139,7 @@ async function ledgerMorning(env, now = Date.now()) {
 async function ledgerTeam(env, lg) {
   const dept = lg.kind === "posting" ? "posting" : "submission";
   const rows = await all(env, `SELECT id, name, emp_id FROM users WHERE active = 1 AND (lower(department) LIKE ? OR lower(departments_also) LIKE ? OR role = 'supervisor') ORDER BY name LIMIT 400`, "%" + dept + "%", "%" + dept + "%");
-  return rows.map((u) => ({ id: u.id, name: u.name, emp_id: u.emp_id || "" }));
+  return noTest(rows, lg.client_id).map((u) => ({ id: u.id, name: u.name, emp_id: u.emp_id || "" }));
 }
 /* ---- Posting audit, check-wise (owner, 16 Dec 2026) ----
    The posting team audits a whole check / EFT at once: the auditor types the true check amount (from the EOB or the bank), Brahmastra
@@ -14814,6 +14844,24 @@ const WFT_WAY = ["The client's own way: paid closes in the PMS, resubmissions go
   X.cell("d", "sub", mine.length ? "With the one person" : "Not with the one person", mine.length === 1 && !s1.length, "With the person every resubmission goes to"); X.check("The Submission team lead sees it too, with that person's name", sl.some((h) => h.claim_id === d.id && h.assigned_to === wftUid("no")), sl.length);
   if (mine.length) { await X.as("no", "handoffs.close", { id: mine[0].id, outcome: "complete", note: "Test: sent again", proof: { date: X.today, mode: "Electronic" } }); const d2 = ((await X.claims()).d || [])[0] || {}; X.check("That person sends it again, AR follows up", d2.handoff_status === "submitted" && !!d2.follow_up_on, d2.handoff_status); }
 }];
+// one row per CPT (owner, 31 Dec 2026, Hagion): one claim number, one DOS, two insurances with two CPTs each = two claims, as the page sends them
+const wftCptRows = (today) => { const dos = addDays(today, -30), pays = ["Test Medicaid", "Test Molina"], same_no = pays.map((p) => normText(p) + "|" + dos);
+  return pays.map((payer) => ({ match_key: "claim:wft-3001|" + normText(payer) + "|" + dos, same_no, claim_no: "WFT-3001", patient: "Testpatient Cptrows", dos, payer, cpt: "E0143, E0156", billed: 120, balance: 120, lines: 2,
+    lines_json: [{ cpt: "E0143", dos, billed: 100, balance: 100 }, { cpt: "E0156", dos, billed: 20, balance: 20 }], raw: {} })); };
+const WFT_CPT = ["One row per CPT: two insurances on one claim number are two claims", async (X, env) => {
+  const up = (claims) => X.as("al", "inventory.upload", { client_id: X.cid, location_id: X.cid + "-loc", kind: "fresh", file_name: "Test one row per CPT.xlsx", claims, rows_read: 4, final: true, today: X.today });
+  const see = async () => (await X.as("al", "claims.list", { client_id: X.cid, page_size: 100, q: "Testpatient Cptrows", state: "" })).rows, say = (l) => l.map((c) => `${c.payer} $${c.balance}`).join(", ") || "nothing";
+  const n = await X.no("bi", "inventory.joinCpt", { client_id: X.cid, on: true }); X.check("A biller cannot change how the file is joined", !n.ok);
+  await X.as("al", "inventory.joinCpt", { client_id: X.cid, on: true, by: "number", money: "auto" }); X.check("The choice is kept for the client", (((await X.as("al", "clients.list")).clients.find((c) => c.id === X.cid) || {}).inv_join || {}).on === true);
+  const rows = wftCptRows(X.today); await up(rows); const a = await see(); X.check("4 rows are 2 claims, one for each insurance", a.length === 2 && new Set(a.map((c) => c.payer)).size === 2 && a.every((c) => c.balance === 120), say(a));
+  if (a.length !== 2) throw new Error("The joined claims are not in Brahmastra: " + say(a));
+  await up([rows[1], rows[0]]); const b = await see(), is = (l) => l.map((c) => c.id + c.payer).sort().join(); X.check("The same file again: the same two claims", is(b) === is(a), say(b));
+  await X.as("al", "alloc.apply", { client_id: X.cid, assignments: a.map((c) => ({ id: c.id, user_id: wftUid("bi") })) });
+  const q = (await X.mine()).filter((c) => a.some((x) => x.id === c.id)); X.check("Both are on the biller's My day, each with its own insurance", q.length === 2 && new Set(q.map((c) => c.payer)).size === 2, say(q));
+  const [one1, two] = a; await X.as("bi", "queue.open", { id: one1.id }); await X.as("bi", "queue.complete", { id: one1.id, saag: WFT_SAAG.wait, note: { source: "Portal", findings: "Test: this insurance has the claim in process" } });
+  const e = await see(), st = (id) => (e.find((c) => c.id === id) || {}).state; X.check("Work on one insurance leaves the other as it is", st(one1.id) === "completed" && st(two.id) === "assigned", [st(one1.id), st(two.id)]);
+  const d = await X.as("al", "inventory.dedupe", { client_id: X.cid, dry_run: true }); X.check("They are not taken for duplicates", !d.duplicates, d);
+}];
 const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_REWORK_DESK, WFT_AR_ROWS, WFT_CLOSE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_REWORK, WFT_LAST];
 /* a client's own columns, on the real Excel (owner, 30 Dec 2026: a column taken off and two drop downs added did not show in the file) */
 const WFT_COLS = ["A column off, two drop downs added: in the Excel", async (X, env) => {
@@ -14831,10 +14879,36 @@ const WFT_COLS = ["A column off, two drop downs added: in the Excel", async (X, 
   const z = await xlsxGet(tok, `/drives/${encodeURIComponent(lg.drive_id)}/items/${encodeURIComponent(lg.item_id)}`), xml = await zipText(z, await xlsxPart(z, "Ledger")), want = ["Test list", "Test yes no"].map((h, i) => ({ l: L(h), s: colLetter(COLS_SLOT[0] + i) }));
   X.check("Both are real drop downs", colsDropXml(xml, want, top.hi + 2) === null, want);
 }];
+/* the same on every file the client works in: this month's and next month's, one sheet or two. What is asked for is read back from the real Excel */
+const wftColsStep = (title, key, ask, files, sheets, want) => [title, async (X, env) => {
+  if (!X.w[key]) { const f = (await X.as("sl", "columns.get", { client_id: X.cid, file: "submission" })).files[0]; await X.as("sl", "columns.save", { client_id: X.cid, file: "submission", ...ask, seen: f.seen }); X.w[key] = Date.now(); return WFT_WAIT("Waiting for the Excel to have the columns"); }
+  const c = await one(env, "SELECT todo, error FROM client_columns WHERE client_id = ? AND file = 'submission'", X.cid);
+  if (c.todo && Date.now() - X.w[key] < WFT_READ_MS) return WFT_WAIT("Waiting for the Excel to have the columns");
+  X.check("The change reached the Excel", !c.todo, c.error || "still waiting"); if (c.todo) return;
+  const tok = await graphAppToken(env), two = sheets.length > 1;
+  for (const [name, month] of files()) {
+    const lg = await X.lg("submission", month); if (!lg) { X.check(`${name}: the ledger is there`, false); continue; }
+    const li = ledgerSheetBase(lg, "Lists"), slots = await colsSlots(tok, li), z = await xlsxGet(tok, `/drives/${encodeURIComponent(lg.drive_id)}/items/${encodeURIComponent(lg.item_id)}`), wrong = [];
+    for (const [h, o] of Object.entries(want.drops)) { const l = colLetter(COLS_SLOT[0] + slots.indexOf(h)), r = slots.includes(h) ? await graphCall(tok, "GET", li + `/range(address='${l}2:${l}${COLS_SLOT_N}')?$select=values`) : null, got = ((r && r.values) || []).map((x) => xlStr(x[0])).filter(Boolean); if (got.join("|") !== o.join("|")) wrong.push(`${h}: its choices are ${got.join(", ") || "not there"}`); }
+    for (const sh of sheets) {
+      const base = ledgerSheetBase(lg, sh), top = await colsHeads(tok, base, colsLayout("submission", { two })), L = (h) => colLetter(top.at.get(h) + 1);
+      for (const [h, off] of Object.entries(want.cols)) { if (!top.at.has(h)) { wrong.push(`${sh}, ${h}: not in the sheet`); continue; } const r = await graphCall(tok, "GET", base + `/range(address='${L(h)}${top.hi + 1}:${L(h)}${top.hi + 1}')?$select=columnHidden`); if (!r || r.columnHidden !== off) wrong.push(`${sh}, ${h}: ${off ? "still shown" : "still hidden"}`); }
+      const miss = Object.keys(want.drops).filter((h) => !top.at.has(h)); if (miss.length) { wrong.push(`${sh}: no column ${miss.join(", ")}`); continue; }
+      if (colsDropXml(await zipText(z, await xlsxPart(z, sh)), Object.keys(want.drops).filter((h) => slots.includes(h)).map((h) => ({ l: L(h), s: colLetter(COLS_SLOT[0] + slots.indexOf(h)) })), top.hi + 2) !== null) wrong.push(`${sh}: not real drop downs`);
+    }
+    X.check(`${name}: the Excel is as asked`, !wrong.length, wrong);
+  }
+}];
+const WFT_COLS_BACK = wftColsStep("Columns back, other choices: in this month's and next month's Excel", "cols2",
+  { hide: ["Payer ID"], add: [{ h: "Test list", k: "list", o: ["Test three", "Test four"] }, { h: "Test yes no", k: "yesno" }], lists: {} }, () => [["This month's ledger"], ["Next month's ledger", ledgerNextMonth()]], ["Ledger"],
+  { cols: { "Payer ID": true, "Account # / MRN": false, CPT: false, "Claim kind": false }, drops: { "Test list": ["Test three", "Test four"], "Test yes no": ["Yes", "No"] } });
+const WFT_COLS_TWO = wftColsStep("Two sheets: columns off, a drop down added, in both", "cols2",
+  { hide: ["Payer ID", "CPT"], add: [{ h: "Test list", k: "list", o: ["Test one", "Test two"] }], lists: {} }, () => [["This month's ledger"]], [LEDGER_TWO.fresh.name, LEDGER_TWO.ar.name],
+  { cols: { "Payer ID": true, CPT: true, "Account # / MRN": false }, drops: { "Test list": ["Test one", "Test two"] } });
 const WFT_WALK = {
-  rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), ...WFT_AR_PART],
+  rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), ...WFT_AR_PART, WFT_COLS_TWO],
   naec: [...WFT_MAKE, WFT_UPLOAD, wftAutoRead("the first read", WFT_NAEC_WHO), WFT_ASSIGN, wftWorkAll(["s1", "s2"]), ...WFT_AR_PART],
-  one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT, WFT_WAY, WFT_COLS],
+  one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT, WFT_WAY, WFT_CPT, WFT_COLS, WFT_COLS_BACK],
 };
 
 /* the real clients, only read: is each open claim with someone who works that client's desk? Counts, never a patient */
@@ -14850,22 +14924,25 @@ async function wftReal(env) {
   const lost = await by1("SELECT c.client_id, COUNT(DISTINCT c.id) AS n FROM qa_audits a JOIN claims c ON c.id = a.claim_id WHERE a.state = 'submitted' AND a.rework = 1 AND COALESCE(a.rb_state, '') NOT IN ('raised','reviewed') AND (c.state = 'open' OR (c.state IN ('assigned','in_progress') AND c.assigned_to <> a.biller_id)) AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at) GROUP BY c.client_id");
   const cut = await by1("SELECT client_id, COUNT(*) AS n FROM claims WHERE LENGTH(file_comments) IN (200, 4000) GROUP BY client_id");
   const early = await by1("SELECT client_id, COUNT(*) AS n FROM claims WHERE state = 'open' AND (last_bucket = 'Closed' OR COALESCE(follow_up_on, '') > ?) GROUP BY client_id", today);
+  // saved in Brahmastra more than an hour ago and still not in the Excel (owner, 30 Dec 2026: the action was done, the file never changed); ledgers whose last read failed
+  const hour = Date.now() - 3600000, stuck = await by1("SELECT client_id, COUNT(*) AS n FROM (SELECT client_id FROM client_columns WHERE todo = 1 AND at < ? UNION ALL SELECT l.client_id FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.active = 1 AND r.gone = 0 AND r.work_json LIKE '{%' AND json_extract(r.work_json, '$.at') < ?) GROUP BY client_id", hour, hour);
+  const unread = await by1("SELECT client_id, COUNT(*) AS n FROM ledgers WHERE active = 1 AND history = 0 AND month >= ? AND json_extract(sync_json, '$.ok') = 0 GROUP BY client_id", today.slice(0, 7));
   const pre = await scopePre(env), sees = new Map(), byId = new Map(users.map((u) => [u.id, u]));
   const blind = async (id, cid) => { if (!sees.has(id)) sees.set(id, await scopeOf(env, publicUser(byId.get(id)), pre)); const x = sees.get(id); return !!x && !x.includes(cid); };
   for (const c of cls) {
     if (String(c.id).startsWith(WFT_ID)) continue;
-    const r = { id: c.id, name: c.name, open: 0, nobody: 0, left: 0, other: 0, blind: [], lost: lost.get(c.id) || 0, cut: cut.get(c.id) || 0, early: early.get(c.id) || 0 };
+    const r = { id: c.id, name: c.name, open: 0, nobody: 0, left: 0, other: 0, blind: [], lost: lost.get(c.id) || 0, cut: cut.get(c.id) || 0, early: early.get(c.id) || 0, stuck: stuck.get(c.id) || 0, unread: unread.get(c.id) || 0 };
     for (const d of ["posting", "submission"]) if (jsonList(c.scope_json).includes(d)) for (const id of deskResponsible(c, d, users).ids) if (await blind(id, c.id)) r.blind.push(byId.get(id).name);
     for (const h of hs) if (h.client_id === c.id) { r.open += h.n; const ok = new Set([...deskResponsible(c, h.dept, users).ids, ...(h.dept === "rejection" ? deskResponsible(c, "submission", users).ids : []), ...deskSetOn(c, h.dept), ...(h.dept !== "posting" && c.resub_person ? [c.resub_person] : [])]); if (!h.assigned_to) r.nobody += h.n; else if (!act.get(h.assigned_to)) r.left += h.n; else if (ok.size && !ok.has(h.assigned_to)) r.other += h.n; }
     for (const l of ls) if (l.client_id === c.id) { r.open += l.n; if (!l.emp) r.nobody += l.n; else if (!emps.has(l.emp)) r.left += l.n; }
     for (const x of cs) if (x.client_id === c.id) { r.open += x.n; if (!act.get(x.assigned_to)) r.left += x.n; }
-    if (r.open || r.blind.length || r.lost || r.cut || r.early) out.push(r);
+    if (r.open || r.blind.length || r.lost || r.cut || r.early || r.stuck || r.unread) out.push(r);
   }
   return { at: Date.now(), clients: out };
 }
 
 /* once a day (India time): the real clients again, kept for the page; the admins get a bell line when more is wrong than the day before */
-const wftRealBad = (c) => c.nobody + c.left + c.lost + c.early + c.blind.length;
+const wftRealBad = (c) => c.nobody + c.left + c.lost + c.early + c.stuck + c.unread + c.blind.length;
 async function wftDaily(env) {
   const day = isoToday(), old = await getSetting(env, "wft_real", null); if (old && old.day === day) return null;
   if (!changesOf(await run(env, "INSERT INTO settings (key, value_json) VALUES ('wft_real_day', ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json WHERE settings.value_json <> excluded.value_json", JSON.stringify(day)))) return null;
@@ -14880,6 +14957,8 @@ async function wftCron(env0) {
   const cnt = countingDb(env0.DB), env = { ...env0, DB: cnt.db };   // a run of the job may ask the database only so much
   if (!env.MS_CLIENT_SECRET || env.WORKFLOW_TEST === "off") return null;
   let r = await getSetting(env, "wft_run", null); const last = await getSetting(env, "wft_last", null);
+  // 2.303.0, once: the tests of 30 and 31 Dec 2026 left their Emp IDs in the Lists tab of real ledgers; each is written again at its next read
+  if (!r && !(last && last.version === VERSION) && !(await getSetting(env, "wft_lists", 0))) { await run(env, "UPDATE ledgers SET lists_at = NULL WHERE lists_at >= 1798657200000"); await setSetting(env, "wft_lists", 1); }
   if (!r) { if (last && last.version === VERSION) return null; r = wftNew("release"); const left = await wftWipe(env); if (left.length) return { wait: left }; await setSetting(env, "wft_run", r); }
   // one at a time: two runs of the job can overlap
   const now = Date.now(); if (!changesOf(await run(env, "INSERT INTO settings (key, value_json) VALUES ('wft_lock', ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json WHERE CAST(settings.value_json AS INTEGER) < ?", String(now), now - 3 * 60000))) return null;
@@ -15468,7 +15547,7 @@ const OPS = {
     const colsWaiting = (c) => (c.active ? LEDGER_KINDS.filter((k) => jsonList(c.scope_json).includes(k) && ![...colAll, ...hadLg].some((r) => r.client_id === c.id && r.file === k)).map((k) => LEDGER_LABEL[k]) : []);
     // a team that does not see the files gets no link to the client's folders (2.278.0)
     const noLinks = (c) => (cutAny(user, c.id) ? { ...c, od_link: "", od_inventory_link: "", od_production_link: "", od_prod_json: "{}", workbook_link: "" } : c);
-    return { services: SERVICES, wf_reader: await isFeedbackReader(env, user), clients: clients.map(noLinks).map((c) => ({ ...shape(c), files_show: showOf(c), stamp: clientStamp(c), wf_asks: wfAsks.filter((a) => a.client_id === c.id).slice(0, 20), cols_changed: colsChanged(c), cols_wait: colsWaiting(c), locations: locs.filter((l) => l.client_id === c.id).map(shape),
+    return { services: SERVICES, wf_reader: await isFeedbackReader(env, user), clients: clients.map(noLinks).map((c) => ({ ...shape(c), files_show: showOf(c), inv_join: joinOf(c), stamp: clientStamp(c), wf_asks: wfAsks.filter((a) => a.client_id === c.id).slice(0, 20), cols_changed: colsChanged(c), cols_wait: colsWaiting(c), locations: locs.filter((l) => l.client_id === c.id).map(shape),
       scope_of_work: jsonList(c.scope_json), targets: jsonObj(c.targets_json), mails_off: mailsOff(c), od: { name: c.od_name || "", link: c.od_link || "", inventory: c.od_inventory_link || "", production: c.od_production_link || "", status: jsonObj(c.od_status_json),
         scopes: Object.fromEntries(Object.entries(jsonObj(c.od_prod_json)).map(([k, v]) => [k, { link: v.link || "", path: v.path || "" }])) }, resp_names: Object.fromEntries(RESP_PEOPLE.map(([, l]) => [l, c[l] ? nm.get(c[l]) || "someone" : ""])), resub_name: c.resub_person ? nm.get(c.resub_person) || "someone" : "",
       profile_gaps: profileGaps(c, locs.filter((l) => l.client_id === c.id && l.active).length, activeIds), team_names: Object.fromEntries(parseTeam(c.team_json).map((id) => [id, nm.get(id) || ""])), qa_people: jsonList(c.qa_people_json).filter((id) => activeIds.has(id)).map((id) => ({ id, name: nm.get(id) || "" })),
@@ -16091,7 +16170,7 @@ const OPS = {
     return { ok: true, team: after.ids, auto: after.auto, moved };
   },
   /* Every active person, name and designation only: for pickers that must reach outside the caller's own span (shares, RACI). */
-  "users.directory": async ({ env }) => ({ people: (await all(env, "SELECT id, name, designation, department, role FROM users WHERE active = 1 ORDER BY name")).map((u) => ({
+  "users.directory": async ({ env, user }) => ({ people: noTest(await all(env, "SELECT id, name, designation, department, role FROM users WHERE active = 1 ORDER BY name"), user.id).map((u) => ({
     id: u.id, name: u.name, designation: u.designation || (u.role === "user" ? "Biller" : "Supervisor"), department: u.department || "", lead: u.role !== "user" })) }),
 
   /* ---- crossover access: share one client with a person outside its span ---- */
@@ -19350,7 +19429,7 @@ const OPS = {
       c._num = c._gen ? "" : c._alt;                      // the claim number's key; none for a made-up number
     });
     const byMatch = new Map(), byAlt = new Map(), byFp = new Map();
-    const SEL = "SELECT id, match_key, alt_key, fp_key, claim_no, payer, carrier, plan, state, touches, assigned_to, worked_before, last_worked_on, follow_up_on, inventory_kind, handoff_status, state_reason, last_status_code, billed, balance, raw_json FROM claims WHERE client_id = ? AND ";
+    const SEL = "SELECT id, match_key, alt_key, fp_key, claim_no, payer, dos, carrier, plan, state, touches, assigned_to, worked_before, last_worked_on, follow_up_on, inventory_kind, handoff_status, state_reason, last_status_code, billed, balance, raw_json FROM claims WHERE client_id = ? AND ";
     for (const chunk of chunks(rows.map((c) => str(c.match_key, 300)), 80)) (await all(env, SEL + `match_key IN (${chunk.map(() => "?").join(",")})`, client.id, ...chunk)).forEach((r) => byMatch.set(r.match_key, r));
     for (const chunk of chunks([...new Set(rows.map((c) => c._num).filter(Boolean))], 80)) (await all(env, SEL + `alt_key IN (${chunk.map(() => "?").join(",")}) ORDER BY created_at`, client.id, ...chunk)).forEach((r) => { if (isGeneratedNo(r)) return; if (!byAlt.has(r.alt_key)) byAlt.set(r.alt_key, []); byAlt.get(r.alt_key).push(r); });
     // the claim on file with this number: the same letters first, else one where a side has none (sameLetters)
@@ -19370,12 +19449,16 @@ const OPS = {
     const nameStmt = (id, c) => { const raw = namedOf ? str(c.assign_to, 80).trim() : ""; if (!raw) return null; const u = namedOf(raw);
       return env.DB.prepare("UPDATE claims SET named_raw = ?, named_to = ?, named_why = '' WHERE id = ?").bind(raw, u ? u.id : null, id); };
     for (const c of rows) {
-      const key = str(c.match_key, 300);
+      let key = str(c.match_key, 300);
+      const sameNo = Array.isArray(c.same_no) && c._num ? c.same_no.map((x) => str(x, 200)) : null;   // the insurance + DOS pairs of this number in the file
       // Two rows of one file whose claim numbers differ only in format ("D-55555" and "d55555") are one claim: the first row counts
       // (other letters, "E-55555", are another claim).
-      if (c._num && !byMatch.has(key)) { if ((altSeen.get(c._num) || []).some((no) => sameLetters(no, c.claim_no))) { counts.skipped++; continue; } }
+      if (c._num && !byMatch.has(key) && !(sameNo && sameNo.length > 1)) { if ((altSeen.get(c._num) || []).some((no) => sameLetters(no, c.claim_no))) { counts.skipped++; continue; } }
       if (c._num) altSeen.set(c._num, [...(altSeen.get(c._num) || []), c.claim_no]);
-      let ex = byMatch.get(key) || (c._num && altHit(c)) || null;
+      let ex = null;
+      if (sameNo) { const m = byMatch.get(key), list = (byAlt.get(c._num) || []).filter((r) => !taken.has(r.id) && sameLetters(r.claim_no, c.claim_no)); if (m && !taken.has(m.id) && !list.some((r) => r.id === m.id)) list.push(m);
+        ex = pickPart(list, c, sameNo); if (!ex && byMatch.has(key)) key = (key + "|" + partOf(c)).slice(0, 300); }
+      else ex = byMatch.get(key) || (c._num && altHit(c)) || null;
       // Patient + DOS (and the payer, when both have one) only when one side has no claim number of its own.
       if (!ex && c._fp) ex = (byFp.get(c._fp) || []).find((f) => !taken.has(f.id) && (isGeneratedNo(f) || !f.alt_key || !c._num || (f.alt_key === c._num && sameLetters(f.claim_no, c.claim_no))) && (samePayer(f.payer, c.payer) || (pms && samePayer(f.payer, pmsOf(c, str(c.plan, 200)) || c.payer)))) || null;
       if (ex && taken.has(ex.id)) ex = null; // two rows of one file cannot both refresh the same claim
@@ -19517,6 +19600,16 @@ const OPS = {
   /* Closed claims an upload opened again before 2.260.0, still on a list or in the pool with nothing done on them since: the team lead sees
      them on Upload inventory and closes them again (close: true, only the ids shown). Also the claims Posting completed: opened by an upload, or left
      open for AR by a ledger. Never a claim only a file had closed, or one a person sent back (returned, QA rework, review, reopened by hand). */
+  "inventory.joinCpt": async ({ env, user, payload }) => {
+    const c = await one(env, "SELECT id, name, inv_join_json FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!c) throw bad("Pick a client.");
+    editableOr(user, c.id);
+    if (typeof payload.on !== "boolean") throw bad("Say if the file has one row per CPT: on or off.");
+    const was = joinOf(c), j = joinOf({ inv_join_json: JSON.stringify({ on: payload.on, by: payload.by, money: payload.money }) });
+    await run(env, "UPDATE clients SET inv_join_json = ? WHERE id = ?", JSON.stringify(j), c.id);
+    if (JSON.stringify(was) !== JSON.stringify(j)) await audit(env, user, "inventory.joinCpt", c.id, j.on ? `on: ${j.by === "visit" ? "same patient, DOS and payer" : "same claim number"}; amounts ${{ add: "added up", once: "counted once", auto: "read from the file" }[j.money]}` : "off");
+    return { ok: true, inv_join: j };
+  },
   "inventory.cameBack": async ({ env, user, payload }) => {
     const cid = str(payload.client_id, 60);
     if (!cid) throw bad("Pick a client.");
@@ -19622,10 +19715,10 @@ const OPS = {
      conflicting claim number; a made-up BR-... number is no claim number). The oldest row is kept; notes, work history and
      the biller move onto it, and it takes the real claim number when it only had a made-up one. */
   "inventory.dedupe": async ({ env, payload }) => {
-    const client = await one(env, "SELECT id FROM clients WHERE id = ?", payload.client_id);
+    const client = await one(env, "SELECT id, name, inv_join_json FROM clients WHERE id = ?", payload.client_id);
     if (!client) throw bad("Pick a client.");
     await backfillKeys(env);
-    const rows = await all(env, `SELECT id, claim_no, payer, alt_key, fp_key, created_at, state, assigned_to, assigned_at, touches, worked_before, inventory_kind, last_worked_on, follow_up_on,
+    const rows = await all(env, `SELECT id, claim_no, payer, alt_key, fp_key, created_at, state, assigned_to, assigned_at, touches, worked_before, inventory_kind, last_worked_on, follow_up_on, match_key, dos,
         last_status_code, last_action_code, last_sub_status, last_bucket, last_effective, last_note_action, last_note, last_worked_by FROM claims WHERE client_id = ? ORDER BY created_at`, client.id);
     const numOf = (r) => (isGeneratedNo(r) ? "" : r.alt_key);
     // the same claim number written differently (with other letters, MAP-7300001 and MPB-7300001, two claims: sameLetters; one
@@ -19653,7 +19746,10 @@ const OPS = {
       const keep = [...fresh].sort((a, b) => (b.touches - a.touches) || (a.created_at - b.created_at))[0];
       merged.push({ keep, others: fresh.filter((r) => r.id !== keep.id) });
     };
-    groups.forEach(consider); fpGroups.forEach((list) => byPayer(list).forEach(consider));
+    // a number loaded as a claim for each insurance and DOS: only the same insurance and DOS are one claim
+    const join = joinOf(client).on, byPart = (list) => { if (!join && !list.some((r) => /^claim:[^|]*\|/.test(r.match_key))) return [list];
+      const m = new Map(); for (const r of list) { const k = partOf(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); } return [...m.values()]; };
+    groups.forEach((list) => byPart(list).forEach(consider)); fpGroups.forEach((list) => byPayer(list).forEach(consider));
     const total = merged.reduce((n, g) => n + g.others.length, 0);
     if (payload.dry_run) return { groups: merged.length, duplicates: total };
     const stmts = [];
@@ -23671,8 +23767,7 @@ const OPS = {
       if (seen.has(key)) { out.push({ ...base, result: "skip", why: "The same claim twice in the file" }); continue; }
       seen.add(key);
       const alt = claim_no ? altKeyOf(claim_no) : "";
-      const ex = await one(env, "SELECT id, state, assigned_to, handoff_status FROM claims WHERE client_id = ? AND match_key = ?", cl.id, key)
-        || (alt ? await one(env, "SELECT id, state, assigned_to, handoff_status FROM claims WHERE client_id = ? AND alt_key = ? ORDER BY created_at LIMIT 1", cl.id, alt) : null);
+      const ex = await claimByNo(env, cl.id, key, alt, { payer, dos }, "id, state, assigned_to, handoff_status");
       if (ex) { out.push({ ...base, result: "skip", why: "Already in Brahmastra: left as it is (AR sends it to Submission with its own entry)", claim_id: ex.id }); continue; }
       out.push({ ...base, result: "new", to: people.lead, to_name: names.get(people.lead) || "", why: "The client's Submission person" });
       if (apply) {
@@ -23800,8 +23895,7 @@ const OPS = {
       if (seen.has(key)) { out.push({ ...base, result: "skip", why: "The same claim twice in the file" }); continue; }
       seen.add(key);
       const alt = claim_no ? altKeyOf(claim_no) : "";
-      const ex = await one(env, "SELECT id, claim_no, state, handoff_status FROM claims WHERE client_id = ? AND match_key = ?", cl.id, key)
-        || (alt ? await one(env, "SELECT id, claim_no, state, handoff_status FROM claims WHERE client_id = ? AND alt_key = ? ORDER BY created_at LIMIT 1", cl.id, alt) : null)
+      const ex = await claimByNo(env, cl.id, key, alt, { payer: x.payer, dos }, "id, claim_no, state, handoff_status")
         || (fp ? await one(env, "SELECT id, claim_no, state, handoff_status FROM claims WHERE client_id = ? AND fp_key = ? ORDER BY created_at LIMIT 1", cl.id, fp) : null);
       if (what === "exclude") {
         if (!ex) { out.push({ ...base, result: "none", why: "Not in Brahmastra: nothing to exclude, it stays out" }); continue; }
@@ -23862,8 +23956,7 @@ const OPS = {
     const alt = claim_no ? altKeyOf(claim_no) : "", fp = fpKeyOf(patient, dos);
     const key = claim_no && /\d/.test(claim_no) ? "claim:" + claim_no.toLowerCase().replace(/\s+/g, "") : "fp:" + fp;
     if (key === "fp:") throw bad("Type the claim number (or the patient and the date of service).");
-    const ex = await one(env, "SELECT * FROM claims WHERE client_id = ? AND match_key = ?", cl.id, key)
-      || (alt ? await one(env, "SELECT * FROM claims WHERE client_id = ? AND alt_key = ? ORDER BY created_at LIMIT 1", cl.id, alt) : null)
+    const ex = await claimByNo(env, cl.id, key, alt, { payer: payload.payer, dos })
       || (!claim_no && fp ? await one(env, "SELECT * FROM claims WHERE client_id = ? AND fp_key = ? ORDER BY created_at LIMIT 1", cl.id, fp) : null);
     const balance = ex ? Math.round((Number(ex.balance) || 0) * 100) / 100 : given != null ? given : billed != null ? billed : 0;
     let post = null, proof = {}, line;
@@ -24026,8 +24119,7 @@ const OPS = {
       const key = str(c.match_key, 300) || (claim_no && /\d/.test(claim_no) ? "claim:" + claim_no.toLowerCase().replace(/\s+/g, "") : "fp:" + fp);
       if (seen.has(key)) { skip("the same claim is in the list twice"); continue; }
       seen.add(key);
-      const ex = await one(env, "SELECT * FROM claims WHERE client_id = ? AND match_key = ?", cl.id, key)
-        || (alt ? await one(env, "SELECT * FROM claims WHERE client_id = ? AND alt_key = ? ORDER BY created_at LIMIT 1", cl.id, alt) : null)
+      const ex = await claimByNo(env, cl.id, key, alt, { payer: c.payer, dos })
         || (!claim_no && fp ? await one(env, "SELECT * FROM claims WHERE client_id = ? AND fp_key = ? ORDER BY created_at LIMIT 1", cl.id, fp) : null);
       const text = `${label} needs assistance from AR (${reason}): ${note}`;
       let cid, toLead = true, reopened = false;
@@ -24147,7 +24239,7 @@ const OPS = {
       sla = { month: monthLabel(month), target: ESC_SLA_TARGET, n, met: n <= ESC_SLA_TARGET, by_dept: ex.map((x) => ({ dept: x.dept, n: x.n })),
         internal: inn.reduce((t, x) => t + x.n, 0), by_dept_internal: inn.map((x) => ({ dept: x.dept, n: x.n })) };
     }
-    const people = (await all(env, "SELECT id, name, designation, source FROM users WHERE active = 1 AND role IN ('supervisor','admin') ORDER BY name"))
+    const people = noTest(await all(env, "SELECT id, name, designation, source FROM users WHERE active = 1 AND role IN ('supervisor','admin') ORDER BY name"), "")
       .map((u) => ({ id: u.id, name: u.name, tag: isSME(u) ? "SME" : /manager|vice|director|head/i.test(u.designation || "") ? (u.designation || "") : "TL" }));
     return { rows: shown, stats, file, sla_file: slaFile, sla, onedrive: !env.DEMO && !!env.MS_CLIENT_SECRET, people, depts: ESC_DEPTS, kinds: ESC_KINDS, channels: ESC_CHANNELS, can_reason: isTL };
   },
