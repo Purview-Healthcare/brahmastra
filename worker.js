@@ -15207,7 +15207,7 @@ async function wftCron(env0) {
         try { const x = await fn(X, env); if (x && x.wait) { undo(); waits.add(way); w.doing = x.wait; } else { w.on = ""; if (!(x && x.again)) { w.step++; w.doing = ""; w.tried = 0; } } }
         // OneDrive busy for a moment, or the numbers still moving: the step is tried again at the next minute
         catch (e) { if (e.again || (/Graph|OneDrive|timed out|network/i.test(String(e.message)) && (w.tried = (w.tried || 0) + 1) < WFT_RETRY)) { undo(); waits.add(way); w.doing = e.again ? "Waiting for the counts to be the same" : "OneDrive is busy, tried again in a minute"; await setSetting(env, "wft_run", r); continue; }
-          w.checks.push({ name: title, ok: false, note: errText(e) }); w.stopped = title; w.step = WFT_WALK[way].length; w.doing = ""; }
+          w.checks.push({ name: title, ok: false, note: errText(e) }); w.stopped = title; w.stop_at = w.step + 1; w.step = WFT_WALK[way].length; w.doing = ""; }
         finally { await X.done(); }
         await lock.hold(); await setSetting(env, "wft_run", r);
       }
@@ -15235,7 +15235,7 @@ const wftShow = (r) => r && { id: r.id, version: r.version, state: r.state, at: 
 async function wftPublic(env) {
   const run = await getSetting(env, "wft_run", null), r = run || await getSetting(env, "wft_last", null); if (!r) return null;
   const wrong = Object.entries(r.ways).flatMap(([k, w]) => [...w.bad.map((b) => `${k}: ${WFT_ALL[b.claim][1]}, ${b.col}`), ...w.checks.filter((c) => !c.ok).map((c) => `${k}: ${c.name}`)]);
-  return { version: r.version, state: r.state, clean: !!r.clean, wrong: wrong.slice(0, 20), steps: Object.entries(r.ways).map(([k, w]) => `${k} ${w.step}/${WFT_WALK[k].length}`).join(", ") };
+  return { version: r.version, state: r.state, clean: !!r.clean, wrong: wrong.slice(0, 20), steps: Object.entries(r.ways).map(([k, w]) => w.stopped ? `${k} stopped at step ${w.stop_at || 1} of ${WFT_WALK[k].length}` : `${k} ${w.step}/${WFT_WALK[k].length}`).join(", ") };
 }
 const OPS = {
   // signed out, only what the sign-in page needs (whether codes are on); the allowed domains and the sender mailbox only after

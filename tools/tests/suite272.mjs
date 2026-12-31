@@ -179,6 +179,14 @@ S("4e. The minute after comes while the clean-up before a new run is still on (3
   ok("the late clean-up takes nothing of the new run: passed and clean", g.last && g.last.state === "passed" && g.last.clean, [put, g.last && show(g.last)]);
 }
 
+S("4f. A way that breaks off is not shown as finished (31 Dec 2026)");
+{
+  // the last run as it was on the live site: the first step failed, the counter is at the end
+  const r = JSON.parse((await rows("SELECT value_json FROM settings WHERE key = 'wft_last'"))[0].value_json), was = JSON.stringify(r); Object.assign(r.ways.rec, { stopped: "Make the test client and its ledger", stop_at: 1 }); await DB.prepare("UPDATE settings SET value_json = ? WHERE key = 'wft_last'").bind(JSON.stringify(r)).run();
+  const pub = (await (await rig.worker.default.fetch(new Request("https://x.test/health"), { ...rig.backend.env, ...rig.liveEnv, DB })).json()).workflow_test; ok("it says at which step", /^rec stopped at step 1 of \d+, naec (\d+)\/\1,/.test(pub.steps), pub.steps);
+  await DB.prepare("UPDATE settings SET value_json = ? WHERE key = 'wft_last'").bind(was).run();
+}
+
 S("5. The real clients, only read");
 {
   const b0 = await sum(), r = await A("wft.real", {}), b1 = await sum(); ok("counts for each client, no patient", r.clients.length > 0 && r.clients.every((c) => typeof c.open === "number" && !("patient" in c)), r); ok("nothing is written", tables.every((t) => b0[t] === b1[t]));
