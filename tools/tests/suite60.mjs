@@ -1,4 +1,4 @@
-/* Suite 60: three fixes. The Completed box at Submission promises no follow-up (2.306.0); an upload with no location picked and a Location column in the file is split by the
+/* Suite 60: three fixes. The Completed box at Submission promises no follow-up (2.305.0); an upload with no location picked and a Location column in the file is split by the
    file's locations, also when the client was picked first; and the upload's result lines stop showing numbers once that
    upload is undone (Upload history says what is left). Made-up people and data only. */
 import { makeRig } from "./rig.mjs";

@@ -67,7 +67,7 @@ ok("the backup, a posting team lead, gets it too and can edit", pc && pc.can_edi
 r = await T(async () => PA("clients.saveResponsibility", { client_id: sun.id, dept: "submission", mode: "person", lead: U("Mark Sub").id }));
 ok("so a supervisor set on it can change it", r.ok, r);
 ok("the submission person sees it at once", (await has(MK, sun)) && (await has(MK, sun)).responsible_me);
-// no Submission follow-up any more (2.306.0): someone taken off Submission loses the client and is told
+// no Submission follow-up any more (2.305.0): someone taken off Submission loses the client and is told
 r = await T(async () => TI("clients.saveResponsibility", { client_id: sun.id, dept: "subcheck", mode: "person", lead: U("Cara Agent").id }));
 ok("nobody can be set to follow up submitted claims", !r.ok, r);
 await TI("clients.saveResponsibility", { client_id: sun.id, dept: "submission", mode: "person", lead: U("Mark Sub").id, backup: U("Cara Agent").id });

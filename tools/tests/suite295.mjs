@@ -1,4 +1,4 @@
-/* Suite 295 (server 2.306.0; owner, 31 Dec 2026: "we'll be removing submission follow up workflow", "if claims are assigned to anyone for follow up,
+/* Suite 295 (server 2.305.0; owner, 31 Dec 2026: "we'll be removing submission follow up workflow", "if claims are assigned to anyone for follow up,
    submission follow up after 48 hours, remove that", "in client card, do not add timeline for submission follow up ... just keep target of every
    scope"). Made-up people and claims only. */
 import vm from "vm"; import fs from "fs"; import path from "path";

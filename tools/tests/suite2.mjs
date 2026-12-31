@@ -71,7 +71,7 @@ const h3 = (await SN("handoffs.list", {})).rows.find((h) => h.claim_id === c3.id
 r = await T(async () => SN("handoffs.close", { id: h3.id, outcome: "complete", proof: { date: "2026-11-02", ref: "EFT-1" }, note: "Posted in full" })); ok("posted with an optional comment", r.ok, r);
 const cl3 = await claim(c3); ok("claim closes as Payment posted", cl3.state === "closed" && cl3.handoff_status === "posted", [cl3.state, cl3.handoff_status]);
 
-S("Submission: no follow-up for the submitter (2.306.0)");
+S("Submission: no follow-up for the submitter (2.305.0)");
 const h2 = (await MK("handoffs.list", {})).rows.find((h) => h.claim_id === c2.id);
 r = await T(async () => MK("handoffs.close", { id: h2.id, outcome: "complete", proof: { date: "2026-11-02", ref: "BATCH-1" } })); ok("Mark submits", r.ok, r);
 cl2 = await claim(c2); ok("claim back to Worked with a 15-day follow-up, Submitted", cl2.state === "completed" && cl2.handoff_status === "submitted" && cl2.follow_up_on, [cl2.state, cl2.handoff_status, cl2.follow_up_on]);

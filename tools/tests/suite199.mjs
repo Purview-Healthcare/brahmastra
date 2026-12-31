@@ -61,7 +61,7 @@ ok("backup 2, a biller, too", (await on(AR)) === "ar:backup", await on(AR));
 await set({ ar_backup: null, ar_backup2: null });
 ok("taken off the card, it goes", (await on(OM)) === "" && (await on(AR)) === "");
 await set({ submission_check_mode: "person", submission_check_person: id("Omar Acting") });
-ok("a follow-up person kept from before sees nothing (2.306.0)", (await on(OM)) === "", await on(OM));
+ok("a follow-up person kept from before sees nothing (2.305.0)", (await on(OM)) === "", await on(OM));
 { const a = await mineOf(A), n = (await rows("SELECT id FROM clients WHERE active = 1 AND scope_json NOT IN ('', '[]')")).length, c = a.find((x) => x.id === sun.id);
   ok("the admin sees every client and every part of its scope", a.length >= n && c.mine.length === 5, { got: a.length, n, mine: c.mine }); }
 ok("a manager sees the clients of their own projects", (await on(MO)).split(",").length === 5 && (await mineOf(MO)).every((c) => c.id === sun.id), await on(MO));

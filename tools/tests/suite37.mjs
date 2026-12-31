@@ -132,7 +132,7 @@ await part("C-03: a claim submitted, then paid and posted, stays Posting Closed 
   setNow(IST(2026, 11, 12, 12, 0));
   const c = await claim(id), g = await call(AR, "claims.get", { id });
   ok("C-03: Posting Closed, bucket Closed, read only", c.state === "closed" && c.handoff_status === "posted" && c.last_bucket === "Closed" && c.last_effective === "Posting Closed" && g.claim.locked, await brief(id));
-  ok("C-03: ...and no Submission follow-up is waiting (2.306.0)", !(await hos(id)).some((h) => h.dept === "subcheck" || ["pending", "assigned", "client"].includes(h.status)), await hos(id));
+  ok("C-03: ...and no Submission follow-up is waiting (2.305.0)", !(await hos(id)).some((h) => h.dept === "subcheck" || ["pending", "assigned", "client"].includes(h.status)), await hos(id));
 });
 
 await part("C-11: an entry edited into Need to Post or Need to Resubmit sends the claim to the desk, as a first save does", async () => {

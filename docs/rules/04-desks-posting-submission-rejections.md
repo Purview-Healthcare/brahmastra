@@ -10,7 +10,8 @@ to AR, not while the desk still has it; and a claim that is closed or excluded i
 opened again by a later desk step.
 
 **Purview's workflow in the SAAG entry.** These actions set the effective status and the bucket
-themselves (the bucket is locked on the work form, with a "Workflow:" hint):
+themselves. For Need to Post and Need to submit / Resubmit the biller must pick the bucket, Purview or Client; the table is for Purview. Client goes to
+no desk (31 Dec 2026, docs/rules/08 "the bucket decides"). For the others the bucket is locked, with a "Workflow:" hint:
 
 | Action | Effective | Bucket | What happens |
 |---|---|---|---|
@@ -206,7 +207,7 @@ Submission, a first submission or a resubmission, and the Rejections tasks.
 assistance from client, and Other (with a reason and a comment). In process, Pending and Other keep the claim open
 on the desk; the TAT keeps running.
 
-**No Submission follow-up (owner, 31 Dec 2026, server 2.306.0: "we'll be removing submission follow up workflow", "remove those claims from their
+**No Submission follow-up (owner, 31 Dec 2026, server 2.305.0: "we'll be removing submission follow up workflow", "remove those claims from their
 allocation").** There used to be a check 48 working hours after submitting. Now nobody gets one. AR's own 15-day follow-up stays. When AR
 finds the claim rejected, the biller saves **Claim Rejected** and it goes to Rejections (else Submission). The follow-ups that were still open
 left everyone's list by themselves (subcheckOff, every minute; the rows are kept in the table handoffs_off). A claim one of them had put on

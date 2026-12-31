@@ -3,7 +3,7 @@
 Every client has a profile: the **scope of work** Purview does (AR follow-up, Payment posting, Submission,
 Rejections), its **locations**, a daily **target** for each part of the scope, the **production file** (Brahmastra
 keeps it, or the client's own workbook), and the **responsible person** for each part, with an optional backup
-(no Submission follow-up on the client card: owner, 31 Dec 2026, page 2.354.0. The card keeps the target of every scope only: AR and EV
+(no Submission follow-up on the client card: owner, 31 Dec 2026, page 2.353.0. The card keeps the target of every scope only: AR and EV
 a day, Payment posting and Submission by their TAT. See docs/rules/04 "No Submission follow-up").
 
 - **A new client needs all of it.** Manage › Clients & locations › Add client opens the setup; it cannot be

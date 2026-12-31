@@ -89,7 +89,7 @@ await part("R1: nothing opens after submitting; a claim AR finds rejected goes t
   const ids = await give("Arun Agent", 4);
   for (const id of ids) { await save(AR, id, SAAG.resub); await submitIt(QU, id); }
   setNow(IST(2026, 11, 12, 10, 0));
-  ok("no Submission follow-up of any of them, two working days later (2.306.0)", (await Promise.all(ids.map(quiet))).every(Boolean));
+  ok("no Submission follow-up of any of them, two working days later (2.305.0)", (await Promise.all(ids.map(quiet))).every(Boolean));
   ok("...each is with Arun, follow-up in 15 days", (await Promise.all(ids.map(claim))).every((c) => c.state === "completed" && c.handoff_status === "submitted" && c.follow_up_on === "2026-11-24" && c.assigned_to === U("Arun Agent").id), await brief(ids[0]));
   const rejected = (id) => T(() => save(AR, id, SAAG.rej, { rework: true }));
   let r = await rejected(ids[0]);

@@ -70,7 +70,7 @@ S("3. Working one makes it theirs");
 { const two = await Promise.all([0, 1].map(() => T(() => SAM("handoffs.close", { id: "h4", outcome: "complete", proof: { date: day }, seen: "pending" }))));
   const h = await row1("SELECT * FROM handoffs WHERE id = 'h4'"); ok("completed once, in their name", two.filter((x) => x.ok).length === 1 && h.status === "complete" && h.assigned_to === U("Sam Sender").id && h.done_by === U("Sam Sender").id, [two.map((x) => x.ok || x.error || x), h]);
   const no = await T(() => SURI("handoffs.close", { id: "h3", outcome: "complete", proof: { date: day } })); ok("not Responsible: refused, and it stays with nobody", !no.ok && !(await row1("SELECT assigned_to FROM handoffs WHERE id = 'h3'")).assigned_to, no);
-  const s = await L(SAM); ok("off the open list, closed one more (no follow-up of it, 2.306.0)", !ids(s).split(",").includes("h4") && s.rows.length === 5 && s.stats.done_n === 3, [ids(s), s.stats]);
+  const s = await L(SAM); ok("off the open list, closed one more (no follow-up of it, 2.305.0)", !ids(s).split(",").includes("h4") && s.rows.length === 5 && s.stats.done_n === 3, [ids(s), s.stats]);
   await SE("handoffs.assign", { id: "h3", user_id: U("Suri Sender").id }); ok("given to another person: off their list", !ids(await L(SAM)).split(",").includes("h3") && ids(await L(SURI)) === "h3,h6", ids(await L(SAM))); }
 
 S("4. The page");

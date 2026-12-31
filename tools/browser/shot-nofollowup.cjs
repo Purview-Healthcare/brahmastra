@@ -1,4 +1,4 @@
-/* Pictures of Submission with no follow-up, and the client card with targets only (page 2.354.0) (not a check of the build; run by hand). Made-up people and claims only. */
+/* Pictures of Submission with no follow-up, and the client card with targets only (page 2.353.0) (not a check of the build; run by hand). Made-up people and claims only. */
 const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path");
 const { prepareDemo, serve, routeCdn } = require("./demo.cjs");

@@ -246,7 +246,7 @@ await part("D3: Submission and Rejections, no follow-up after submitting", async
   // owner, 30 Dec 2026: the batch or claim ID is optional (Submission and Rejections)
   r = await ASSIST(QU, (await openH(ids[1], "submission")).id, "complete", { proof: { date: "2026-11-10" } });
   ok("Submission Completed with no batch / claim ID is saved", r.ok, r);
-  ok("...and nothing more is open for it: no Submission follow-up (2.306.0)", !(await hos(ids[1])).some((h) => h.dept === "subcheck" || ["pending", "assigned", "client"].includes(h.status)), await hos(ids[1]));
+  ok("...and nothing more is open for it: no Submission follow-up (2.305.0)", !(await hos(ids[1])).some((h) => h.dept === "subcheck" || ["pending", "assigned", "client"].includes(h.status)), await hos(ids[1]));
   const c0 = await claim(ids[0]);
   ok("the claim is back with the biller: Payer bucket, 15-day follow-up (Nov 25), state completed", c0.state === "completed" && c0.last_bucket === "Payer" && c0.follow_up_on === "2026-11-25" && c0.last_effective === "Pending-Collectible Insurance", await brief(ids[0]));
   ok("no follow-up is made for Quin, who submitted it", !(await hos(ids[0])).some((h) => h.dept === "subcheck" || ["pending", "assigned", "client"].includes(h.status)), await hos(ids[0]));

@@ -73,7 +73,7 @@ await ho("p3", pool[3], "posting", now + 2 * 3600000);      // due soon
 await ho("p4", pool[4], "posting", now + 30 * 3600000);     // within
 await ho("s1", pool[5], "submission", now + 3 * 3600000);   // due soon
 await ho("s2", pool[6], "submission", now - 3 * 3600000);   // past
-await ho("s3", pool[7], "subcheck", now - 3 * 3600000, now - 4 * 3600000); // an old Submission follow-up: never counted (2.306.0)
+await ho("s3", pool[7], "subcheck", now - 3 * 3600000, now - 4 * 3600000); // an old Submission follow-up: never counted (2.305.0)
 await ho("r1", pool[8], "rejection", now + 20 * 3600000);
 await sql("UPDATE claims SET state = 'in_process' WHERE id IN (?,?,?,?,?,?,?,?)", ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => pool[i].id));
 // a client request waiting to be sent, from last Wednesday; a claim sent back by Posting on Friday

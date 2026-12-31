@@ -181,7 +181,7 @@ const bell = await TI("notify.list", {}).catch(() => null);
 const crItem = bell && (bell.items || []).find((x) => x.key === "client_requests");
 ok("the bell's client requests open the Client requests tab", !crItem || (crItem.params && crItem.params.tab === "client"), crItem);
 
-S("No Submission follow-up on the desk (2.306.0)");
+S("No Submission follow-up on the desk (2.305.0)");
 ok("nobody can be set to follow up submitted claims", !(await T(() => TI("clients.saveResponsibility", { client_id: sun.id, dept: "subcheck", mode: "biller" }))).ok);
 
 S("An inventory refresh");
@@ -270,7 +270,7 @@ S("A part of the scope of work always has a responsible person");
   ok("a part that is not in the scope can be unset", (await T(() => TI("clients.saveResponsibility", { client_id: sun.id, dept: "rejection", mode: "" }))).ok);
   await sql("UPDATE clients SET scope_json = ? WHERE id = ?", was, sun.id); }
 
-S("The client card has no follow-up time (2.306.0)");
+S("The client card has no follow-up time (2.305.0)");
 { const prof = { scope: ["ar", "submission"], targets: { ar: 40 }, tat: { submission: 24, subcheck: 24 }, resp: { ar: { lead: U("Tina Lead").id }, submission: { lead: U("Quin Submit").id }, subcheck: { mode: "biller" } } };
   const r0 = await T(() => A("clients.save", { name: "Follow Clinic", locations: ["Main"], profile: prof }));
   ok("a page still open from before (it sends the old follow-up fields) saves", r0.ok, r0.e);
