@@ -201,6 +201,9 @@ Owner, 18 Dec 2026: one monthly **Dental QA** sheet for every dental client (Cos
   EV verifier (not supervisors), even with no rows, with clients, production, urgent, audited, sample %, QA score (average
   Final Score), fatal / non fatal, top error. Filters: client, month, team lead, show, search; CSV.
   **Production but no audit = red row "QA not done · no quality score", never 0%.** Listed first. Test: suite173.
+- **Open the QA sheet from the board** (owner, 31 Dec 2026, 2.315.0): Audit › Eligibility Verification has a button that opens the picked
+  month's QA sheet in OneDrive, and next month's when its folder is linked. A sheet shared by several clients shows once. The link comes from
+  the client card's QA folder; a month with no folder says so. It opens only for people the OneDrive folder is shared with. Test: suite173.
 
 ## The raw PMS report into the month's EV sheet (server 2.210.0, page 2.231.0)
 

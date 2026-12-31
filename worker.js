@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.314.0";
+const VERSION = "2.315.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -7025,6 +7025,19 @@ async function evFileLinks(env, client_id) {
     if (out[r.name]) { const k = evFolderFile(r, r.name); if (!out[k]) out[k] = String(r.web_url).replace(/\/+$/, "") + "/" + encodeURIComponent(r.name); }   // the name its rows carry
   }
   return out;
+}
+/* The QA sheets Brahmastra reads for the picked months and the month after (the sheet is made ahead), each once: the dental clients share
+   one sheet, so its clients are listed on it. A linked folder with no sheet in it yet gives the folder itself. (owner, 31 Dec 2026) */
+async function evQaSheets(env, ids, from, to) {
+  if (!ids.length) return [];
+  const out = new Map();
+  for (const r of await all(env, `SELECT f.month, f.web_url, COALESCE(ff.name, '') AS name, c.name AS client FROM ev_folders f JOIN clients c ON c.id = f.client_id LEFT JOIN ev_folder_files ff ON ff.folder_id = f.id
+    WHERE f.kind = 'qa' AND f.web_url LIKE 'https://%' AND f.month >= ? AND f.month <= ? AND f.client_id IN ${IN_LIST} ORDER BY f.month, ff.name, c.name`, from, nextMonthISO(to), listArg(ids))) {
+    const url = String(r.web_url).replace(/\/+$/, "") + (r.name ? "/" + encodeURIComponent(r.name) : ""), k = r.month + "|" + url;
+    if (!out.has(k)) out.set(k, { month: r.month, name: r.name.replace(/\.(xlsx|xlsm|xls|csv)$/i, ""), url, clients: [] });
+    const x = out.get(k); if (!x.clients.includes(r.client)) x.clients.push(r.client);
+  }
+  return [...out.values()];
 }
 /* "Costa - Great Falls" on the QA sheet is client Costa; "Alpha" is Alpha Dental; "Dr Vontela" is Dr Vontela. Words like dr,
    dental and clinic do not count on their own. */
@@ -25563,6 +25576,7 @@ const OPS = {
     const fForm = str(payload.form, 60), fLoc = str(payload.location, 120), fTeam = str(payload.team, 120), fWho = evKey(str(payload.verifier, 120)), fPay = str(payload.payer, 200), fStat = str(payload.status, 60);
     const out = { month, span, clients: dental, client_id: pick, people: [], teams: [], kpis: { prod: 0, audits: 0, qa: null, noqa: 0, people: 0, errors: 0, low95: 0, full100: 0, need: 0 }, errors: [], auditors: [], buckets: { full: 0, ok: 0, mid: 0, low: 0 } };
     if (!ids.length) return out;
+    out.qa_sheets = await evQaSheets(env, ids, span ? span.from.slice(0, 7) : month, month);
     const prod = await all(env, `SELECT client_id, emp_id, verifier, COUNT(*) AS n, SUM(urgent) AS urgent FROM dentalev_rows WHERE ${when} AND issue = '' AND client_id IN ${IN_LIST}${fForm ? " AND form_type = ?" : ""}${fLoc ? " AND location = ?" : ""}${fPay ? " AND payer = ?" : ""}${fStat ? " AND status = ?" : ""} GROUP BY client_id, emp_id, verifier`, ...whenArgs, listArg(ids), ...(fForm ? [fForm] : []), ...(fLoc ? [fLoc] : []), ...(fPay ? [fPay] : []), ...(fStat ? [fStat === "(blank)" ? "" : fStat] : []));
     const qa = await all(env, `SELECT client_id, emp_id, verifier, auditor, score, error, json_remove(row_json, '$.cols') AS row_json FROM dentalev_qa WHERE ${when} AND issue = '' AND client_id IN ${IN_LIST}`, ...whenArgs, listArg(ids));
     const us = await all(env, "SELECT id, emp_id, name, role, roster_status, reports_to_name, department, departments_also FROM users WHERE active = 1");
