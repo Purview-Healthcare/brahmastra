@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.311.0";
+const VERSION = "2.314.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -1593,11 +1593,13 @@ const EXPORT_LAYOUT = {
   rejection: { header: DESK_HEADER, dates: ["Date", "DOS", "Proof date", "Sent at"], depts: ["rejection"], name: "Rejections" },
 };
 // (the Rejections layout already has the status, who sent it and Within TAT: only the time it was sent and the TAT are added)
-// AR SAAG and AR note: the AR entry that sent the claim to the desk (its last SAAG entry up to the hand-off), so the desk's download
-// shows what AR found; "Old status" / "Old Comment" are only the client's inventory file, and "Comment" is the desk's own note.
-const EXPORT_EXTRA = ["Desk status", "Sent by (AR)", "Sent at (IST)", "TAT (working hours)", "TAT due (IST)", "Within TAT", "AR SAAG", "AR note"];
+// AR SAAG, AR note and AR note date: AR's latest SAAG entry, the one the claim shows in Brahmastra (owner, 31 Dec 2026: "In Brahmastra, note
+// is different, and this note is different"; before, only the entry that sent the claim, so a claim AR worked again showed its old note).
+// AR note when sent: the entry that sent it to the desk (the last one up to the hand-off), only when AR has written a newer one since. "Old status" / "Old Comment" are only the client's inventory file, and "Comment" is the desk's own note.
+const EXPORT_EXTRA = ["Desk status", "Sent by (AR)", "Sent at (IST)", "TAT (working hours)", "TAT due (IST)", "Within TAT", "AR SAAG", "AR note", "AR note date (IST)", "AR note when sent"];
 // the AR entry behind a hand-off: the claim's last SAAG entry saved up to two minutes after the hand-off was made (the same save)
 const AR_ENTRY_SQL = (col) => `(SELECT ${col} FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' AND n.created_at <= h.created_at + 120000 ORDER BY n.created_at DESC LIMIT 1)`;
+const AR_LAST_SQL = (col) => `(SELECT ${col} FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' ORDER BY n.created_at DESC LIMIT 1)`;
 /* 2.277.0 (owner, 30 Dec 2026: "still getting insurance name, better to have carrier name & plan name both separately"): in a download the insurance is two
    columns, Carrier and Plan, side by side. The OneDrive files keep their Payer / Insurance title (the team's lookups) and get Plan after the last column. */
 const PLAN_COL = "Plan", CARRIER_COL = "Carrier";
@@ -1637,7 +1639,8 @@ function exportRow(scope, h, n, now) {
   const within = !h.due_at ? "" : (done ? h.done_at : now) <= h.due_at ? "Yes" : "No";
   const extra = { "Desk status": action, "Sent by (AR)": h.created_by_name || "", "Sent at (IST)": istMDYTime(h.created_at),
     "TAT (working hours)": tatHours({ posting_tat_hours: h.cl_posting_tat, submission_tat_hours: h.cl_submission_tat }, h.dept), "TAT due (IST)": istMDYTime(h.due_at), "Within TAT": within,
-    "AR SAAG": [h.ar_status, h.ar_sub_status, h.ar_action].filter(Boolean).join(" > "), "AR note": h.ar_note || "" };
+    "AR SAAG": [h.ar_status, h.ar_sub_status, h.ar_action].filter(Boolean).join(" > "), "AR note": h.ar_note || "",
+    "AR note date (IST)": istMDYTime(h.ar_note_at), "AR note when sent": h.ar_sent_at && h.ar_sent_at !== h.ar_note_at && h.ar_sent_note !== h.ar_note ? h.ar_sent_note : "" };
   return [...out, ...exportExtra(scope).map((k) => extra[k])];
 }
 /* The desk list's filter (handoffs.list), and the desk's Download CSV (handoffs.export) by the same rule: who may see each hand-off,
@@ -14015,6 +14018,23 @@ function ledgerArView(r, lg) {
 /* 2.229.0: a ledger row nobody worked yet (no Next step): the team lead can assign it. On the Posting ledger a row with its Posted date
    or Date worked is a poster's own, left without a Next step: theirs to fix. */
 const ledgerToWork = (r, kind) => !r.gone && !r.next_step && (r.status === "todo" || (r.status === "problem" && (kind !== "posting" || (!r.work_day && !xlStr(jsonObj(r.data_json)["Posted date"])))));
+/* 2.311.0 (owner, 31 Dec 2026: "need one box to inform if anything from last month is pending with submission ... there are chances dec tasks will be
+   unfinished"): what is still open with Submission on a month's ledger row: todo (nobody worked it), fix (needs fixing), ask (waits for the supervisor),
+   notsub (marked not submitted). A claim AR sent is counted with AR claims while it is open there (arOpen), never twice. A submitter: their own rows, as on
+   their Pending list; a supervisor: every row. rows need rid, status, next_step, category, claim_id, emp_id, emp_set, as_user, gone, work_json. rid -> kind */
+const LEDGER_LEFT_MONTHS = 12;
+function ledgerLeftOf(rows, { sup, user, arOpen }) {
+  const out = new Map(), me = String((user && user.emp_id) || "").trim().toUpperCase();
+  for (const r of rows) {
+    if (r.gone || r.work_json) continue;
+    const k = r.status === "problem" ? "fix" : r.status === "todo" ? (r.next_step ? "" : "todo") : !["check", "hold"].includes(r.status) ? "" : r.next_step === LEDGER_ASK_SUP ? "ask" : r.next_step === LEDGER_NOT_SUB ? "notsub" : "fix";
+    if (!k || (/^AR /.test(r.category || "") && (k === "todo" || arOpen.has(r.claim_id)))) continue;
+    if (!sup && (!["todo", "problem"].includes(r.status) || !(r.as_user === user.id || (!!me && String((!r.next_step && r.emp_set) || r.emp_id || "").trim().toUpperCase() === me)))) continue;
+    out.set(r.rid, k);
+  }
+  return out;
+}
+const ledgerArOpen = async (env, ids) => new Set((await all(env, `SELECT DISTINCT claim_id FROM handoffs WHERE client_id IN ${IN_LIST} AND dept IN ('submission','rejection') AND status IN ('pending','assigned','client')`, listArg(ids))).map((h) => h.claim_id));
 /* who assigns them: the desk's supervisor, a team lead, the admin, and the client card's person and backups of the desk (a backup has the lead's access) */
 /* 2.252.0 (owner, 29 Dec 2026: "they need to add status, submitted, need AR or client assistance or supervisor assistance with comment"): a Submission
    ledger row the person may set the status of in Brahmastra: their own (or any, for who assigns), until Brahmastra has acted on it. */
@@ -14491,9 +14511,13 @@ async function ledgerCron(env) {
   // an older month's Fax entry ledger is still read, every half hour for 3 months, while a row waits on the desk, the client or a fix:
   // the claim is often worked after the month ends, and its status is written back into the month's own file
   const back3 = addDays(month + "-01", -80).slice(0, 7);
+  // 2.311.0 (owner, 31 Dec 2026): every client's earlier Submission ledger too, while a row is still open, as long as the box on top shows it (ledger.left).
+  // Before, a one-sheet ledger was not read any more after the 5th: a claim finished late never left the list
+  const left12 = Array.from({ length: LEDGER_LEFT_MONTHS }).reduce((m) => prevMonthISO(m), month);
   const list = await all(env, `SELECT * FROM ledgers WHERE active = 1 AND item_id <> '' AND client_id IN (SELECT id FROM clients) AND (((month IN (${months.map(() => "?").join(",")}) OR history = 1) AND (last_sync_at IS NULL OR last_sync_at < CASE WHEN history = 1 THEN ? ELSE ? END))
-      OR ((kind = 'fax' OR layout = 'two') AND history = 0 AND month >= ? AND month < ? AND COALESCE(last_sync_at, 0) < ? AND EXISTS (SELECT 1 FROM ledger_rows r WHERE r.ledger_id = ledgers.id AND r.gone = 0 AND r.status <> 'submitted')))
-    ORDER BY COALESCE(last_sync_at, 0) LIMIT ${LEDGER_CRON_N}`, ...months, Date.now() - LEDGER_PAST_MS, Date.now() - LEDGER_SYNC_MS, back3, month, Date.now() - 1800000);
+      OR ((kind = 'fax' OR layout = 'two') AND history = 0 AND month >= ? AND month < ? AND COALESCE(last_sync_at, 0) < ? AND EXISTS (SELECT 1 FROM ledger_rows r WHERE r.ledger_id = ledgers.id AND r.gone = 0 AND r.status <> 'submitted'))
+      OR (kind = 'submission' AND history = 0 AND month >= ? AND month < ? AND COALESCE(last_sync_at, 0) < ? AND EXISTS (SELECT 1 FROM ledger_rows r WHERE r.ledger_id = ledgers.id AND r.gone = 0 AND (r.work_json <> '' OR r.status IN ('todo','problem','check','hold')))))
+    ORDER BY COALESCE(last_sync_at, 0) LIMIT ${LEDGER_CRON_N}`, ...months, Date.now() - LEDGER_PAST_MS, Date.now() - LEDGER_SYNC_MS, back3, month, Date.now() - 1800000, left12, month, Date.now() - 1800000);
   if (list.length) {
     const tok = await graphAppToken(env);
     for (const lg of list) {
@@ -14931,7 +14955,13 @@ const WFT_WAY = ["The client's own way: paid closes in the PMS, resubmissions go
   X.cell("c", "ar", c2.state === "closed" ? "Paid, closed in the PMS" : `Paid, but the claim is ${c2.state}`, c2.state === "closed" && c2.last_bucket === "Closed", "The claim is closed"); X.cell("c", "post", posts ? "Went to Posting" : "Never goes there", !posts, "Nothing goes to Payment posting"); X.check("The poster has nothing to post", !po.ok || !po.r.rows.length, po.ok ? po.r.rows.length : "");
   const mine = (await wftDesk(X, "no", "submission")).filter((h) => h.claim_id === d.id && h.assigned_to === wftUid("no")), s1 = (await wftDesk(X, "s1", "submission")).filter((h) => h.claim_id === d.id && h.assigned_to === wftUid("s1")), sl = await wftDesk(X, "sl", "submission");
   X.cell("d", "sub", mine.length ? "With the one person" : "Not with the one person", mine.length === 1 && !s1.length, "With the person every resubmission goes to"); X.check("The Submission team lead sees it too, with that person's name", sl.some((h) => h.claim_id === d.id && h.assigned_to === wftUid("no")), sl.length);
-  if (mine.length) { await X.as("no", "handoffs.close", { id: mine[0].id, outcome: "complete", note: "Test: sent again", proof: { date: X.today, mode: "Electronic" } }); const d2 = ((await X.claims()).d || [])[0] || {}; X.check("That person sends it again, AR follows up", d2.handoff_status === "submitted" && !!d2.follow_up_on, d2.handoff_status); }
+  if (mine.length) { await X.as("no", "handoffs.close", { id: mine[0].id, outcome: "complete", note: "Test: sent again", proof: { date: X.today, mode: "Electronic" } }); const d2 = ((await X.claims()).d || [])[0] || {}; X.check("That person sends it again, AR follows up", d2.handoff_status === "submitted" && !!d2.follow_up_on, d2.handoff_status);
+    // owner, 31 Dec 2026: the desk's Excel had the note of the day AR sent the claim, Brahmastra AR's newer one. The entry is put back two days, as in real life
+    for (const [tb, w] of [["notes", "claim_id"], ["handoffs", "claim_id"]]) await run(env, `UPDATE ${tb} SET created_at = created_at - 172800000 WHERE ${w} = ?`, d.id);
+    await run(env, "UPDATE claims SET follow_up_on = ? WHERE id = ? AND client_id = ?", X.today, d.id, X.cid); await X.as("al", "alloc.apply", { client_id: X.cid, assignments: [{ id: d.id, user_id: wftUid("bi") }] });
+    await X.as("bi", "queue.open", { id: d.id }); await X.as("bi", "queue.complete", { id: d.id, saag: WFT_SAAG.wait, note: { source: "Portal", findings: "Test: received, the claim is in process" } });
+    const ex = await X.as("sl", "handoffs.export", { client_id: X.cid, scope: "submission", view: "all" }), at = (h) => ex.header.indexOf(h), row = ex.rows.find((r) => String(r[at("AR note when sent")]).includes("Test: corrected, send it again")), note = String((await X.as("al", "claims.get", { id: d.id })).claim.last_note || "");
+    X.check("The Submission Excel has the same AR note as Brahmastra, and the one it was sent with beside it", !!row && !!note && row[at("AR note")] === note && note.includes("Test: received"), row ? row[at("AR note")] : "the row or its two notes are not there"); }
 }];
 // one row per CPT (owner, 31 Dec 2026, Hagion): one claim number, one DOS, two insurances with two CPTs each = two claims, as the page sends them
 const wftCptRows = (today) => { const dos = addDays(today, -30), pays = ["Test Medicaid", "Test Molina"], same_no = pays.map((p) => normText(p) + "|" + dos);
@@ -15008,6 +15038,15 @@ const WFT_COLS_BACK = wftColsStep("Columns back, other choices: in this month's 
 const WFT_COLS_TWO = wftColsStep("Two sheets: columns off, a drop down added, in both", "cols2",
   { hide: ["Payer ID", "CPT"], add: [{ h: "Test list", k: "list", o: ["Test one", "Test two"] }], lists: {} }, () => [["This month's ledger"]], [LEDGER_TWO.fresh.name, LEDGER_TWO.ar.name],
   { cols: { "Payer ID": true, CPT: true, "Account # / MRN": false }, drops: { "Test list": ["Test one", "Test two"] } });
+// 2.311.0: what this month leaves open, asked as if it were the next month: the box has each person's own number, and it goes down when they work
+const wftLeft = (after) => [after ? "The box of last month's open claims goes down" : "The box of last month's open claims", async (X) => {
+  const lg = await X.lg(), month = ledgerNextMonth(lg.month + "-01"), of = async (p) => { const c = (await X.as(p, "ledger.left", { month })).clients.find((x) => x.client_id === X.cid), l = c && c.ledgers.find((x) => x.id === lg.id); return l ? l.n : 0; };
+  const list = async (p) => ((await X.as(p, "ledger.list", { client_id: X.cid })).ledgers.find((x) => x.id === lg.id) || {}).mine_n || 0, was = X.w.left || {}, now = {};
+  for (const p of ["s1", "s2"]) { now[p] = await of(p); const n = await list(p); X.check(`${WFT_PEOPLE[p][0]}: the box has the number of their tab`, now[p] === n, `box ${now[p]}, tab ${n}`); }
+  now.sl = await of("sl"); now.sb = await of("sb"); X.check("The team lead and the backup see the same number, the whole team's", now.sl === now.sb && now.sl >= now.s1 + now.s2, now);
+  const o = await X.no("no", "ledger.left", { month }); X.check("Someone not on the client sees nothing in the box", !o.ok || !o.r.clients.some((x) => x.client_id === X.cid));
+  if (after) X.check("Worked claims are out of the box", now.sl < was.sl && now.s1 < was.s1, { was, now }); else { X.check("Open claims are in the box", now.sl > 0, now); X.w.left = now; }
+}];
 // 2.309.0 (owner, 31 Dec 2026: the claim number comes after the claim is submitted): the one submitted without a number gets it later
 const WFT_NO_LATER = ["The claim number comes after the claim is submitted", async (X, env) => {
   const lg = await X.lg(), no = "WFT-LATER-1004", row = (await X.rows("s1", lg)).d, ar = (await X.claims()).d || [];
@@ -15019,8 +15058,8 @@ const WFT_NO_LATER = ["The claim number comes after the claim is submitted", asy
   X.check("The row stays submitted", row.status === "submitted" && !row.problem, row.status + ": " + row.result);
 }];
 const WFT_WALK = {
-  rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), WFT_AFTER_WORK, WFT_NO_LATER, ...WFT_AR_PART.slice(1), WFT_COLS_TWO],
-  naec: [...WFT_MAKE, WFT_UPLOAD, wftAutoRead("the first read", WFT_NAEC_WHO), WFT_ASSIGN, wftWorkAll(["s1", "s2"]), ...WFT_AR_PART],
+  rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), wftLeft(false), WFT_TEST_MODE, wftWorkAll(["s1"]), wftLeft(true), WFT_AFTER_WORK, WFT_NO_LATER, ...WFT_AR_PART.slice(1), WFT_COLS_TWO],
+  naec: [...WFT_MAKE, WFT_UPLOAD, wftAutoRead("the first read", WFT_NAEC_WHO), WFT_ASSIGN, wftLeft(false), wftWorkAll(["s1", "s2"]), wftLeft(true), ...WFT_AR_PART],
   one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT, WFT_WAY, WFT_CPT, WFT_COLS, WFT_COLS_BACK],
 };
 
@@ -21390,8 +21429,9 @@ const OPS = {
     const kept = keptInView(keptShown(user, await keptForList(env, user, payload, F), F), F.view).filter((k) => k.scope === scope), total = totalH + kept.length;
     const hs = await all(env, `SELECT h.*, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.billed, c.cpt, c.file_status, c.file_comments, c.file_bucket, c.raw_json,
         cl.name AS client_name, cl.code AS client_code, lo.name AS location_name, cl.posting_tat_hours AS cl_posting_tat, cl.submission_tat_hours AS cl_submission_tat,
-        d.name AS done_name, d.emp_id AS done_emp, u.name AS assigned_name, ${AR_ENTRY_SQL("n.status")} AS ar_status, ${AR_ENTRY_SQL("n.sub_status")} AS ar_sub_status,
-        ${AR_ENTRY_SQL("n.action")} AS ar_action, ${AR_ENTRY_SQL("n.comment")} AS ar_note
+        d.name AS done_name, d.emp_id AS done_emp, u.name AS assigned_name, ${AR_LAST_SQL("n.status")} AS ar_status, ${AR_LAST_SQL("n.sub_status")} AS ar_sub_status,
+        ${AR_LAST_SQL("n.action")} AS ar_action, ${AR_LAST_SQL("n.comment")} AS ar_note, ${AR_LAST_SQL("n.created_at")} AS ar_note_at,
+        ${AR_ENTRY_SQL("n.comment")} AS ar_sent_note, ${AR_ENTRY_SQL("n.created_at")} AS ar_sent_at
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations lo ON lo.id = c.location_id
       LEFT JOIN users d ON d.id = h.done_by LEFT JOIN users u ON u.id = h.assigned_to
       WHERE ${W} ORDER BY CASE WHEN h.dept = 'rejection' AND h.status IN ('pending','assigned') THEN 0 WHEN h.status IN ('pending','assigned','client') THEN 1 ELSE 2 END, CASE WHEN h.status IN ('pending','assigned') THEN h.due_at WHEN h.status = 'client' THEN h.paused_at ELSE -h.done_at END, h.rowid LIMIT ? OFFSET ?`,
@@ -23434,6 +23474,8 @@ const OPS = {
     // NAEC: a plan's name in the sheet (HealthPlus) shows as its Carrier with the Plan beside it, as on the claim; the sheet's own cell is not changed
     const pms = lg.kind === "submission" && subCountClient(await one(env, "SELECT code, name FROM clients WHERE id = ?", lg.client_id)) ? await pmsNames(env, lg.client_id, rs.map((r) => str(r.claim_no, 80))) : null;
     const waits = hasCat ? await ledgerWaits(env, lg, rs.filter((r) => ledgerToWork(r, lg.kind))) : new Map();
+    // 2.311.0: an earlier month's rows still open with Submission, the same ones the box on top counts (ledger.left)
+    const left = lg.kind === "submission" && !lg.history && lg.month < isoToday().slice(0, 7) ? ledgerLeftOf(rs, { sup: ledgerSupervisorOk(user, lg.client_id, lg.kind), user, arOpen: await ledgerArOpen(env, [lg.client_id]) }) : new Map();
     const workTeam = mayWork ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : [], empName = new Map((mayWork ? workTeam : rs.some((r) => r.emp_set) ? await ledgerWorkTeam(env, lg.client_id, lg.kind) : []).map((u) => [u.emp_id, u.name]));
     const myEmp = String(user.emp_id || "").trim().toUpperCase();
     return { counts_only: cut, can_assign: mayWork, work_team: workTeam.map(({ user: _u, ...u }) => ({ ...u, open: rs.filter((r) => !r.gone && !r.next_step && r.status !== "recorded" && (r.emp_set || r.emp_id) === u.emp_id).length })),
@@ -23455,7 +23497,7 @@ const OPS = {
         const wk = r.work_json ? jsonObj(r.work_json) : null; rr.work_json = undefined;
         if (wk && wk.had) for (const h of Object.keys(wk.had)) { d[h] = wk.set[h]; if (pick.includes(h)) o[h] = wk.set[h]; }
         if (wk) { rr.next_step = wk.step; rr.result = "Saved, going into the sheet"; rr.problem = ""; for (const k of ["Reason", "Comment", "Status", "Mode"]) if (wk.set && wk.set[k] !== undefined) o[k] = wk.set[k]; }
-        return { ...rr, own: own.length ? ownOf(d, wk) : undefined, mine, before: before.get(r.rid) || null, can_set: ledgerCanSet(r, user, lg, mayWork), can_fix: ledgerCanFix(r, user, lg), can_no: ledgerCanNo(r, user, lg), work_wait: !!wk, emp_wait: !!rr.emp_set && !rr.next_step, emp_set: undefined, can_work: mayWork && !wk && ledgerToWork(r, lg.kind), wait: waits.get(r.rid) || null, first_at: undefined, data_json: undefined, data: o, ...(ledgerIsTwo(lg) ? { more: twoOf(d), sheet_key: d.Sheet === LEDGER_TWO.ar.name ? "ar" : "fresh" } : {}), dos: xlIso(d.DOS), patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), ar: ledgerArView(r, lg),
+        return { ...rr, own: own.length ? ownOf(d, wk) : undefined, mine, left: left.get(r.rid) || undefined, before: before.get(r.rid) || null, can_set: ledgerCanSet(r, user, lg, mayWork), can_fix: ledgerCanFix(r, user, lg), can_no: ledgerCanNo(r, user, lg), work_wait: !!wk, emp_wait: !!rr.emp_set && !rr.next_step, emp_set: undefined, can_work: mayWork && !wk && ledgerToWork(r, lg.kind), wait: waits.get(r.rid) || null, first_at: undefined, data_json: undefined, data: o, ...(ledgerIsTwo(lg) ? { more: twoOf(d), sheet_key: d.Sheet === LEDGER_TWO.ar.name ? "ar" : "fresh" } : {}), dos: xlIso(d.DOS), patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), ar: ledgerArView(r, lg),
           eobs: eobBy.get(r.rid) || [], eob_need: lg.kind === "posting" && r.next_step === "Denial",
           chargeback: cb ? { saag: bil || fil, from: bil ? "biller" : fil ? "file" : "" } : null }; }),
       // who a flagged row can be given to: the client's desk people (Posting or Submission) who are in Brahmastra
@@ -23693,6 +23735,37 @@ const OPS = {
   /* 2.290.0 (owner, 30 Dec 2026: "it should be highlighted if anything is missing or any issue in red in supervisor's account as soon as they open"):
      the rows of the Submission and Posting ledgers (last month's on, no past ledger) with something wrong, by what is wrong, for who can fix them:
      the desk's supervisor, a team lead of the client, the admin. n: the claim cannot be worked or finished until fixed; soft_n: only something missing. */
+  /* 2.311.0 (owner, 31 Dec 2026): what earlier months left open with Submission, a line for each client: the rows of each earlier month's Submission ledger
+     (ledgerLeftOf) and the claims AR sent before this month (the desk list's own rule). A supervisor and the admin: the team's; a submitter: their
+     own. Anyone else: nothing. month: before which month (the live workflow test asks as if it were the next one). */
+  "ledger.left": async ({ env, user, payload }) => {
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(payload.month || "")) ? payload.month : isoToday().slice(0, 7), desk = deskOf(user), start = qaDayStart(month + "-01"), out = { month, n: 0, months: [], clients: [] };
+    if (evOnly(user) || !(user.is_admin || user.role === "supervisor" || ["submission", "both"].includes(desk)) || desk === "posting") return out;
+    const may = (cid) => ledgerSupervisorOk(user, cid, "submission") || ["submission", "both"].includes(desk), by = new Map(), months = new Set();
+    const C = (id, name) => { if (!by.has(id)) by.set(id, { client_id: id, client_name: name, n: 0, ledgers: [], ar: null }); return by.get(id); };
+    const from = Array.from({ length: LEDGER_LEFT_MONTHS }).reduce((m) => prevMonthISO(m), month);
+    const ls = (await all(env, "SELECT l.*, c.name AS client_name FROM ledgers l JOIN clients c ON c.id = l.client_id WHERE l.active = 1 AND l.history = 0 AND c.active = 1 AND l.kind = 'submission' AND l.month >= ? AND l.month < ? ORDER BY c.name, l.month", from, month))
+      .filter((l) => may(l.client_id) && ledgerKindsFor(user, l.client_id).includes("submission"));
+    if (ls.length) {
+      const rs = await all(env, `SELECT r.ledger_id, r.rid, r.status, r.next_step, r.category, r.claim_id, r.emp_id, r.emp_set, r.gone, r.work_json, la.user_id AS as_user FROM ledger_rows r LEFT JOIN ledger_assign la ON la.ledger_id = r.ledger_id AND la.rid = r.rid
+          WHERE r.ledger_id IN ${IN_LIST} AND r.gone = 0 AND r.work_json = '' AND r.status IN ('todo','problem','check','hold')`, listArg(ls.map((l) => l.id)));
+      const arOpen = rs.some((r) => /^AR /.test(r.category || "")) ? await ledgerArOpen(env, ls.map((l) => l.client_id)) : new Set(), of = new Map(); for (const r of rs) { if (!of.has(r.ledger_id)) of.set(r.ledger_id, []); of.get(r.ledger_id).push(r); }
+      for (const l of ls) {
+        const mine = of.get(l.id) || [], sup = ledgerSupervisorOk(user, l.client_id, "submission"), left = ledgerLeftOf(mine, { sup, user, arOpen }); if (!left.size) continue;
+        const c = C(l.client_id, l.client_name), k = { todo: 0, fix: 0, ask: 0, notsub: 0 }; for (const v of left.values()) k[v]++;
+        c.ledgers.push({ id: l.id, title: l.title, month: l.month, n: left.size, ...k, nobody: sup ? mine.filter((r) => left.get(r.rid) === "todo" && !r.emp_set && !r.emp_id).length : 0 }); c.n += left.size; months.add(l.month);
+      }
+    }
+    user.desk_set = await deskSetFor(env, user); user.free_set = await deskFreeSet(env, user); user.left_set = await deskLeftSet(env, user);
+    const F = handoffFilter(user, { dept: "submission", view: "openall", to_ms: start - 1 });
+    for (const h of await all(env, `SELECT h.client_id, cl.name AS client_name, COUNT(*) AS n, SUM(CASE WHEN h.status = 'client' THEN 1 ELSE 0 END) AS client_n, MIN(h.created_at) AS a, MAX(h.created_at) AS b FROM handoffs h JOIN claims c ON c.id = h.claim_id JOIN clients cl ON cl.id = h.client_id
+        WHERE cl.active = 1 AND ${F.base}${F.vw} GROUP BY h.client_id`, ...F.bargs, ...F.vwArgs)) {
+      if (!may(h.client_id)) continue;
+      const c = C(h.client_id, h.client_name), a = istISO(h.a), b = istISO(h.b); c.ar = { n: h.n, client_n: h.client_n, from: a, to: addDays(month + "-01", -1) }; c.n += h.n; months.add(a.slice(0, 7)); months.add(b.slice(0, 7));
+    }
+    out.clients = [...by.values()].sort((a, b) => b.n - a.n || a.client_name.localeCompare(b.client_name)); out.n = out.clients.reduce((x, c) => x + c.n, 0); out.months = [...months].sort();
+    return out;
+  },
   "ledger.issues": async ({ env, user }) => {
     if (user.role !== "supervisor" && !user.is_admin) return { ledgers: [] };
     const d = isoToday(), from = new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7), out = [];

@@ -460,7 +460,7 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     const txt = fs.readFileSync(f, "utf8").replace(/^\uFEFF/, ""), head = txt.split(/\r?\n/)[0];
     ok("the posting desk's Download CSV: the Payment posting file's columns in order, then the status, who sent it, when and the TAT",
       head.startsWith("Client,UID,Date,Patient,Invoice,Carrier,Plan,Location,CPT,Billed,Balance,Check / EFT #,Check / EFT date,Payment type,Posted date,Allowed,Paid,Adjustment,Adjustment reason,Deductible,Co-insurance,Co-pay,Patient responsibility,Write-off,Balance after posting,")
-      && /,Posted by,Status,Comment,Desk status,Sent by \(AR\),Sent at \(IST\),TAT \(working hours\),TAT due \(IST\),Within TAT,AR SAAG,AR note$/.test(head), head);
+      && /,Posted by,Status,Comment,Desk status,Sent by \(AR\),Sent at \(IST\),TAT \(working hours\),TAT due \(IST\),Within TAT,AR SAAG,AR note,AR note date \(IST\),AR note when sent$/.test(head), head);
     ok("...with the claim just posted: its check number, Posted, Completed: payment posted, sent by Arun Agent", txt.includes(c.claim_no) && /,Posted,/.test(txt) && /Completed: payment posted/.test(txt) && /Arun Agent/.test(txt), txt.slice(0, 600));
     ok("...named after the desk and the tab", /^Payment posting - Completed - \d{4}-\d{2}-\d{2}\.csv$/.test(path.basename(f)), path.basename(f));
   });
