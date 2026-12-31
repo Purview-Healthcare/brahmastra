@@ -133,23 +133,25 @@ function FollowUpDue({ c }) {
 /* Purview's workflow for the actions that go to a desk (the server applies the same rule, ROUTED_EFFECTIVE in worker.js): sending a
    claim for posting closes it for AR, and Posting closes it when the payment is posted; sending it for submission does not close it. */
 const ROUTED_EFFECTIVE = (action) => /^Need to Post\/Posting Correction$/i.test(action || "") ? "AR Closed-Pending Posting"
-  : /^(Need to submit|Need to Resubmit)$/i.test(action || "") ? "Pending-Submission" : /^(Client to refile|Need to submit by client|Need to Submit Paper Claim)$/i.test(action || "") ? "Pending-Client Assistance" : "";
+  : /^(Need to submit|Need to Resubmit)$/i.test(action || "") ? "Pending-Submission" : /^(Client to refile|Need to submit by client|Need to post by client|Need to Submit Paper Claim)$/i.test(action || "") ? "Pending-Client Assistance" : "";
 /* Says where the claim goes before the biller saves (every place the SAAG is picked shares WorkForm: My day, the claim, editing an
    entry, the team lead's Review). desk: the Submission desk's name for this claim (Rejections first for a rejected claim). */
-/* Need to submit: by whom? (owner, 31 Dec 2026, page 2.352.0). Purview team = the Submission desk; Client = "Need to submit by client" (bucket Client, no
-   desk). A must before saving. before: the claim is already marked the client's, or submitted, in the client's Submission ledgers or Master Conso. */
+/* By whom (owner, 31 Dec 2026, page 2.352.0: "need to submit but by whom? By Purview team or by client", "bucket is must, depending on bucket claim
+   will go", the same for payment posting). For these actions the bucket starts empty and decides: Purview = our desk; Client = the client does it, saved
+   as the "by client" action (bucket Client, no desk). The Action box shows one action; the "by client" ones are not listed. */
 const SUBMIT_ASK = /^(Need to submit|Need to Resubmit|Need to submit by client)$/i, SUBMIT_CLIENT = "Need to submit by client";
-const submitByOf = (action, note) => (action === SUBMIT_CLIENT ? "Client" : SUBMIT_ASK.test(action || "") ? (note && note.submit_by === "Purview team" ? "Purview team" : "") : "");
-function SubmitBy({ status, value, onPick, before }) {
+const POST_ASK = /^(Need to Post\/Posting Correction|Need to post by client)$/i, POST_CLIENT = "Need to post by client", POST_OURS = "Need to Post/Posting Correction";
+const BY_CLIENT = /^Need to (submit|post) by client$/i, oursOf = (a) => (a === SUBMIT_CLIENT ? "Need to submit" : a === POST_CLIENT ? POST_OURS : a);
+/* before: the claim is already marked the client's, or submitted, in the client's Submission ledgers or Master Conso. */
+function ByWhom({ post, status, picked, before, poster }) {
   // a denied, rejected or paid claim was submitted, of course: "already submitted" is news only for the others
-  const warn = before && (before.g === "client" || !/denied|reject|paid/i.test(status || "")) ? before : null, client = warn && warn.g === "client";
-  return <div className="submit-by mt8">
-    {warn && <div className="alert warn mb" role="alert"><div><b>{client ? "Check first: this claim is marked as the client's to submit." : "Check first: this claim is already submitted."}</b>{" "}
+  const warn = !post && before && (before.g === "client" || !/denied|reject|paid/i.test(status || "")) ? before : null, client = warn && warn.g === "client";
+  return <div className="by-whom">
+    {warn && <div className="alert warn mt8" role="alert"><div><b>{client ? "Check first: this claim is marked as the client's to submit." : "Check first: this claim is already submitted."}</b>{" "}
       {warn.from}{warn.day ? ", " + fmtDate(warn.day) : ""}: <b>{warn.label || (client ? "Client" : "Submitted")}</b>{warn.note ? <> · "{warn.note}"</> : null}{warn.by ? " · " + warn.by : ""}.{" "}
-      {client ? "If that is still right, pick Client." : "If the payer still has no claim, write in your note what you checked. If not, it needs a follow-up, not a new submission."}</div></div>}
-    <div className="row" style={{ gap: 10, flexWrap: "wrap" }}><span className="b small">Who submits this claim? <Star /></span>
-      <div className="seg2" role="radiogroup" aria-label="Who submits this claim">{["Purview team", "Client"].map((k) => <button key={k} type="button" role="radio" aria-checked={value === k} className={value === k ? "on" : ""} onClick={() => onPick(k)}>{k}</button>)}</div>
-      {!value && <span className="tiny muted">Purview team: it goes to Submission. Client: it goes in the bucket Client, not to Submission.</span>}</div>
+      {client ? "If that is still right, pick the bucket Client." : "If the payer still has no claim, write in your note what you checked. If not, it needs a follow-up, not a new submission."}</div></div>}
+    {!picked && <div className="alert info mt8" role="note"><div><b>Pick the bucket: who {post ? "posts this payment" : "submits this claim"}?</b> The claim goes by the bucket.<br />
+      <b>Purview:</b> {post ? (poster ? "our team posts it. It goes to Payment posting." : "our team posts it. This client has no Posting person yet, so it closes here.") : "our team submits it. It goes to Submission."}<br /><b>Client:</b> {post ? "the client posts it. It does not go to Payment posting." : "the client submits it. It does not go to Submission."}</div></div>}
   </div>;
 }
 function DeskNote({ action, desk, noEob, pms, resub }) {
@@ -157,6 +159,7 @@ function DeskNote({ action, desk, noEob, pms, resub }) {
   if (pms) return <div className="alert desk-note post" role="note"><span className="dn-ic">✓</span><div><b>No payment posting for this client.</b> Close the account in the PMS, tick the box below and save. The claim closes here too: Payment-Cash In Bank · bucket Closed.</div></div>;
   if (r === "Pending-Submission") return <div className="alert desk-note sub" role="note"><span className="dn-ic">→</span><div><b>This claim goes to {resub ? resub : `the ${desk || "Submission"} desk`} when you save.</b> Pending-Submission · bucket Purview. Write clearly what to resubmit and why: the desk works from your note.</div></div>;
   if (r === "AR Closed-Pending Posting") return <div className="alert desk-note post" role="note"><span className="dn-ic">→</span><div><b>This claim goes to the Payment posting desk when you save.</b> {noEob ? "Without EOB: Posting posts from the remittance you typed above. Write what to post." : "Attach the EOB (a must) and write what to post. Without them it comes back to AR."} Bucket Purview until the payment is posted, then Closed.</div></div>;
+  if (action === POST_CLIENT) return <div className="alert warn desk-note" role="note"><span className="dn-ic">!</span><div><b>The client posts this payment. It does not go to Payment posting.</b> Bucket Client · Pending-Client Assistance. It stays with you; follow up with the client.</div></div>;
   if (action === SUBMIT_CLIENT) return <div className="alert warn desk-note" role="note"><span className="dn-ic">!</span><div><b>The client submits this claim. It does not go to Submission.</b> Bucket Client · Pending-Client Assistance. It stays with you; follow up with the client.</div></div>;
   if (r === "Pending-Client Assistance") return <div className="alert warn desk-note" role="note"><span className="dn-ic">!</span><div><b>No desk: the client refiles or sends this claim.</b> Bucket Client · Pending-Client Assistance. It stays with you; follow up with the client.</div></div>;
   return null;
@@ -167,7 +170,7 @@ const PRECHECKS = ["Eligibility active on DOS", "Claim status with payer", "Time
 /* SAAG choices that must carry the document (EOB, appeal or reconsideration). Keep in step with attachNeeded() in worker.js. */
 const ATTACH_RULE = {
   subs: /^(EOB Available|Claim Applied Towards Offset\(EOB Available\)|POTF available)$/i,
-  actions: /^(Need to Post\/Posting Correction|Need to Appeal|Need to Appeal Mail|Appeal Sent|Paper Appeal|PLSAPPEAL|Recon\/Appeal In Process)$/i,
+  actions: /^(Need to Post\/Posting Correction|Need to post by client|Need to Appeal|Need to Appeal Mail|Appeal Sent|Paper Appeal|PLSAPPEAL|Recon\/Appeal In Process)$/i,
 };
 /* Claim Paid: the biller says how the payment is known (owner, 15 Dec 2026). With EOB: the EOB must be attached (as before).
    Without EOB (the payer gives no EOB by call, portal or fax, and the client agreed to post from the line details): the biller
@@ -255,7 +258,7 @@ function composeNote(fields, saag, followUp) {
     ...(/^\d{4}-\d{2}-\d{2}$/.test(fields.denial_date || "") ? [`DENIAL DATE: ${mmdd(fields.denial_date)}`] : []),
     ...(limDays(fields.tfl) ? [`TFL: ${limDays(fields.tfl)} days`] : []), ...(limDays(fields.afl) ? [`AFL: ${limDays(fields.afl)} days`] : []),
     ...(fields.remit && fields.remit.mode ? [remitText(fields.remit)] : []), ...(fields.pms_closed ? ["PMS: account closed, payment received"] : []),
-    ...(fields.submit_by ? ["SUBMIT BY: " + fields.submit_by] : []),
+    ...(fields.submit_by ? ["SUBMIT BY: " + fields.submit_by] : []), ...(fields.post_by ? ["POST BY: " + fields.post_by] : []),
     ...(saag ? [`SAAG: ${t(saag.status) || "-"} > ${t(saag.sub_status) || "-"} > ${t(saag.action) || "-"}`, `BUCKET: ${t(saag.bucket) || "-"}`, `EFFECTIVE: ${t(saag.effective) || "-"}`] : []),
   ];
   if (followUp) parts.push(`FOLLOW-UP: ${mmdd(followUp)}`);
@@ -2431,7 +2434,7 @@ const HELP_TOPICS = [
   { id: "mydaycolors", t: "What the colours on My day mean", k: "colour color green yellow white rows my day list filter", who: "Billers", f: "b",
     s: ["Green: your entry closed the claim.", "Yellow: worked today with another status.", "White: not worked yet.", "Use the filters (claim #, patient, payer, status and more) to find a claim."], to: [["queue"]] },
   { id: "saag", t: "Fill the SAAG entry and the note", k: "saag status sub-status action note rca findings denial source ref pre call check bucket entry template", who: "Billers", f: "b",
-    s: ["Pick the SAAG Status, then Sub-status, then Action. Only valid choices are offered.", "The bucket fills in by itself. You can change it, except for the desk actions.",
+    s: ["Pick the SAAG Status, then Sub-status, then Action. Only valid choices are offered.", "The bucket fills in by itself. For Need to submit and Need to Post you pick it: Purview or Client.",
       "Fill the note boxes: DOS, CLM#, DENIAL, SOURCE and REF (a call needs its reference), PRE CALL CHECK and RCA / FINDINGS.",
       "Use Insert a template above the RCA box to add ready text.", "Check the note preview, then save."], to: [["queue"]] },
   { id: "skip", t: "Skip a claim", k: "skip later pass not now come back postpone", who: "Billers", f: "b",
@@ -2451,8 +2454,10 @@ const HELP_TOPICS = [
     s: ["Every follow-up is due 15 days after the date worked.", "If that day is a weekend or a holiday, it moves to the next working day.", "The work form shows the date and why.",
       "Pick another date only when the payer gave you one.", "On the due date the claim comes back to the pool."], to: [["queue"]] },
   { id: "senddesk", t: "Send a claim to Payment posting or Submission", k: "send posting submission resubmit paper claim need to post correction desk hand off handoff rejected", who: "Billers", f: "b",
-    s: ["Pick the SAAG action. The action decides where the claim goes.", "Need to Post or Posting Correction goes to Payment posting.",
-      "Need to submit (and the older Need to Resubmit) asks who submits it. Purview team: it goes to Submission. Client: it goes in the bucket Client, not to Submission. A warning shows when the claim is already marked the client's, or submitted.", "Client to refile and Need to Submit Paper Claim are the client's (bucket Client): Purview does not refile or send paper claims for them. Sent to reprocess and Resubmission Completed by AR stay with you, with a 15-day follow-up.", "A Claim Rejected entry goes to the Rejections person first.",
+    s: ["Pick the SAAG action, then the Bucket. For Need to submit and Need to Post the bucket is a must: the claim goes by the bucket.",
+      "Need to submit (and the older Need to Resubmit). Bucket Purview: our team submits it, it goes to Submission. Bucket Client: the client submits it, it stays with you.",
+      "Need to Post/Posting Correction. Bucket Purview: our team posts it, it goes to Payment posting. Bucket Client: the client posts it, it stays with you.",
+      "A warning shows when the claim is already marked the client's to submit, or submitted.", "Client to refile and Need to Submit Paper Claim are the client's (bucket Client): Purview does not refile or send paper claims for them. Sent to reprocess and Resubmission Completed by AR stay with you, with a 15-day follow-up.", "A Claim Rejected entry goes to the Rejections person first.",
       "While the desk has it, the claim is In process and leaves your list."], to: [["queue"]] },
   { id: "postingdesk", t: "Payment posting desk", k: "posting payment post desk complete completed era eob hand off handoff", who: "Payment posting people", f: "d dl",
     s: ["Open your desk tab (Payment posting, or Posting & submission).", "Open a claim from the Open list.", "Choose Completed (with proof), In process, Pending, Need assistance from AR, Need assistance from client or Other.",
@@ -13483,9 +13488,15 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
   const pickStatus = (v) => { setSaag({ status: v, sub_status: "", action: "", effective: "", bucket: "" }); if (v !== REMIT_PAID) setNote((n) => (n.remit ? { ...n, remit: null } : n)); };
   const pickSub = (v) => { setSaag((s) => ({ ...s, sub_status: v, action: "", effective: "", bucket: "" })); if (REMIT_EOB_SUBS.test(v)) setNote((n) => (n.remit && n.remit.mode === "no_eob" ? { ...n, remit: { ...n.remit, mode: "eob" } } : n)); setNote((n) => ({ ...n, denial: (!n.denial || SAAG.subStatuses.includes(n.denial)) ? v : n.denial })); };
   const bucketOf = (eff) => (eff === "AR Closed-Pending Posting" && !claim.desk_posting ? "Closed" : EFFECTIVE_BUCKET[eff]);
-  const by = submitByOf(saag.action, note);
-  const pickBy = (k) => { if (k === "Client") pickAction(SUBMIT_CLIENT); else { if (saag.action === SUBMIT_CLIENT) pickAction("Need to submit"); setNote((n) => ({ ...n, submit_by: "Purview team" })); } };
-  const pickAction = (v) => { const a = acts.find((x) => x.action === v); const eff = effOf(v, a && a.effective); setNote((n) => (n.pms_closed || n.submit_by ? { ...n, pms_closed: false, submit_by: "" } : n)); setSaag((s) => ({ ...s, action: v, effective: eff, bucket: bucketOf(eff) || s.bucket || "" })); };
+  // Need to submit / Need to Post: the bucket is a must and says who does it (Purview or Client); it is never filled in by itself
+  const isAsk = (a) => SUBMIT_ASK.test(a || "") || (POST_ASK.test(a || "") && !pmsWay), ask = isAsk(saag.action), askPost = ask && POST_ASK.test(saag.action);
+  const by = !ask || !saag.bucket ? "" : BY_CLIENT.test(saag.action) ? "Client" : "Purview team";
+  const bucketFor = (a, eff, old) => (isAsk(a) && !BY_CLIENT.test(a) ? "" : bucketOf(eff) || old || "");
+  const pickBucket = (v) => setSaag((s) => { if (!isAsk(s.action)) return { ...s, bucket: v }; if (!v) return { ...s, bucket: "" };
+    const a = v === "Client" ? (POST_ASK.test(s.action) ? POST_CLIENT : SUBMIT_CLIENT) : oursOf(s.action), eff = effOf(a, ""); return { ...s, action: a, effective: eff, bucket: bucketOf(eff) }; });
+  const pickAction = (v) => { const a = acts.find((x) => x.action === v); const eff = effOf(v, a && a.effective); setNote((n) => (n.pms_closed ? { ...n, pms_closed: false } : n)); setSaag((s) => ({ ...s, action: v, effective: eff, bucket: bucketFor(v, eff, s.bucket) })); };
+  // what is saved with the note: who submits or posts it, read off the bucket
+  const noteOut = { ...note, submit_by: askPost ? "" : by, post_by: askPost ? by : "" };
   const togglePre = (p) => setNote((n) => ({ ...n, precheck: n.precheck.includes(p) ? n.precheck.filter((x) => x !== p) : [...n.precheck, p] }));
   // what the team picked most for this payer, and the team's note templates
   const sug = useRpc("saag.suggest", { client_id: claim.client_id, payer: claim.payer }, [claim.id], !!claim.client_id);
@@ -13495,14 +13506,13 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
   const pickSug = (x) => {
     const a = saagActions(x.status, x.sub_status).find((y) => y.action === x.action);
     const eff = effOf(x.action, a && a.effective);
-    setSaag({ status: x.status, sub_status: x.sub_status, action: x.action, effective: eff, bucket: bucketOf(eff) || x.bucket || "" });
-    setNote((n) => ({ ...n, submit_by: "", remit: x.status === REMIT_PAID ? n.remit || null : null, denial: (!n.denial || SAAG.subStatuses.includes(n.denial)) ? x.sub_status : n.denial }));
+    setSaag({ status: x.status, sub_status: x.sub_status, action: x.action, effective: eff, bucket: bucketFor(x.action, eff, x.bucket) });
+    setNote((n) => ({ ...n, remit: x.status === REMIT_PAID ? n.remit || null : null, denial: (!n.denial || SAAG.subStatuses.includes(n.denial)) ? x.sub_status : n.denial }));
   };
   const insertTpl = (id) => { const tt = ((tpl.data && tpl.data.rows) || []).find((x) => x.id === id); if (tt) setNote((n) => ({ ...n, findings: (n.findings ? n.findings.replace(/\s+$/, "") + " " : "") + tt.text })); };
   const missing = [];
   if (!saag.status || !saag.sub_status || !saag.action) missing.push("SAAG status, sub-status and action");
-  if (SUBMIT_ASK.test(saag.action) && !by) missing.push("who submits it: Purview team or Client");
-  if (!saag.bucket) missing.push("bucket");
+  if (!saag.bucket) missing.push(ask ? `the bucket: Purview or Client (who ${askPost ? "posts" : "submits"} it)` : "bucket");
   if (!findingsOk(note.findings)) missing.push("RCA / findings");
   if (String(note.findings || "").length > FINDINGS_MAX) missing.push(`RCA / findings shorter than ${fmtInt(FINDINGS_MAX)} characters`);
   if (note.source === "Call" && !String(note.ref || "").trim()) missing.push("call REF");
@@ -13520,8 +13530,8 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
   const noteMissing = missing.filter((m) => m === "RCA / findings" || m === "call REF");
   // only "Add as note" offered (a claim not on a biller's list): ask only for what a note needs
   const onlyNote = !!buttons && buttons.length > 0 && buttons.every((b) => b.noSaag), shownMissing = onlyNote ? noteMissing : missing;
-  const preview = composeNote({ ...note, dos: mmdd(note.dos) || note.dos, ...(pms ? { remit: null } : { pms_closed: false }), submit_by: by }, saag, fu);
-  const submit = async (key) => { setBusy(key); setErr(null); try { await onSave({ saag, note, follow_up_on: fu, escalate }, key); } catch (e) { setErr(e.message); } setBusy(null); };
+  const preview = composeNote({ ...noteOut, dos: mmdd(note.dos) || note.dos, ...(pms ? { remit: null } : { pms_closed: false }) }, saag, fu);
+  const submit = async (key) => { setBusy(key); setErr(null); try { await onSave({ saag, note: noteOut, follow_up_on: fu, escalate }, key); } catch (e) { setErr(e.message); } setBusy(null); };
   const sel = (v, on, list, ph, dis) => <Combo value={v} onChange={on} disabled={dis} placeholder={ph} options={[{ id: "", label: ph }, ...list.map((x) => ({ id: x, label: x }))]} />;
   const setN = (k) => (v) => setNote((n) => ({ ...n, [k]: v }));
   return (
@@ -13533,12 +13543,14 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
         <div className="grid g4">
           <Field label="Status">{sel(saag.status, pickStatus, SAAG.statuses, "Pick a status…")}</Field>
           <Field label="Sub-status">{sel(saag.sub_status, pickSub, subs, saag.status ? "Pick a sub-status…" : "Pick a status first", !saag.status)}</Field>
-          <Field label="Action">{sel(saag.action, pickAction, acts.map((a) => a.action), saag.sub_status ? "Pick an action…" : "Pick a sub-status first", !saag.sub_status)}</Field>
-          <Field label="Bucket" hint={ROUTED_EFFECTIVE(saag.action) ? "Workflow: " + saag.effective : saag.effective ? "Effective matrix: " + saag.effective : "set from the action; change it if needed"}><Combo value={saag.bucket} disabled={!!ROUTED_EFFECTIVE(saag.action)} onChange={(v) => setSaag((s) => ({ ...s, bucket: v }))} placeholder="Pick…" options={BUCKETS4.map((b) => ({ id: b, label: b }))} /></Field>
+          <Field label="Action">{sel(oursOf(saag.action), pickAction, acts.map((a) => a.action).filter((a) => !BY_CLIENT.test(a)), saag.sub_status ? "Pick an action…" : "Pick a sub-status first", !saag.sub_status)}</Field>
+          <Field label={ask ? "Bucket *" : "Bucket"} hint={ask && !saag.bucket ? "a must: the claim goes by the bucket" : ROUTED_EFFECTIVE(saag.action) ? "Workflow: " + saag.effective : saag.effective ? "Effective matrix: " + saag.effective : "set from the action; change it if needed"}>
+            {ask ? <Combo value={!by ? "" : by === "Client" ? "Client" : "Purview"} onChange={pickBucket} placeholder="Purview or Client?" options={["Purview", "Client"].map((b) => ({ id: b, label: b }))} />
+              : <Combo value={saag.bucket} disabled={!!ROUTED_EFFECTIVE(saag.action)} onChange={pickBucket} placeholder="Pick…" options={BUCKETS4.map((b) => ({ id: b, label: b }))} />}</Field>
         </div>
         {paid && <RemitBox claim={claim} remit={remit} setRemit={(v) => setNote((n) => ({ ...n, remit: v }))} eobOnly={REMIT_EOB_SUBS.test(saag.sub_status || "")} />}
-        {SUBMIT_ASK.test(saag.action) && <SubmitBy status={saag.status} value={by} onPick={pickBy} before={claim.submitted_before} />}
-        {(!SUBMIT_ASK.test(saag.action) || by) && <DeskNote action={saag.action} desk={subDesk} noEob={!!(remit && remit.mode === "no_eob")} pms={pms} resub={subDesk ? claim.resub_to : ""} />}
+        {ask && <ByWhom post={askPost} status={saag.status} picked={!!by} before={claim.submitted_before} poster={!!claim.desk_posting} />}
+        {(!ask || by) && <DeskNote action={saag.action} desk={subDesk} noEob={!!(remit && remit.mode === "no_eob")} pms={pms} resub={subDesk ? claim.resub_to : ""} />}
         {pms && <label className="check mt8"><input type="checkbox" checked={!!note.pms_closed} onChange={(e) => setN("pms_closed")(e.target.checked)} /> <b>I closed this account in the PMS</b> <Star /></label>}
         <ClaimTips claim={claim} saag={saag} onUseDate={closed ? undefined : (d) => setFollowUp(d)} />
       </div>
@@ -13558,7 +13570,7 @@ function WorkForm({ claim, initial, buttons, onSave, onCancel, onChange, compact
         <div className="gt row" style={{ gap: 8 }}><span className="stepn">3</span>Follow-up</div>
         <div className="row" style={{ gap: 18, alignItems: "flex-end", flexWrap: "wrap" }}>
           {!closed && !toDesk && <Field label="Follow-up due" hint={autoFollow ? <>{pastFu ? <span className="amber-ink">{fmtDate(followUp)} is in the past, so the usual date is used. </span> : null}Due {fmtDate(autoFollow)}: <b>date worked + 15 days</b>{autoFollow !== addDaysISO(today, FOLLOW_UP_DAYS) ? ` (moved off ${movedOffWhy(addDaysISO(today, FOLLOW_UP_DAYS), autoFollow)})` : ""}. Change it only if the payer gave a date.</> : "set once you pick the action"}><input className="input" type="date" style={{ width: 190 }} value={fu} min={today} onChange={(e) => setFollowUp(e.target.value)} /></Field>}
-          {saag.effective === "AR Closed-Pending Posting" ? <div className="alert info"><b>AR closed, posting pending.</b> {claim.desk_posting ? "It goes to Posting and leaves your list; Posting closes it when the payment is posted (then only QA is left)." : "This client's profile has no active Posting person yet: the claim closes for AR, ask your team lead to set one so the payment gets posted."}</div>
+          {ask && !by ? null : saag.effective === "AR Closed-Pending Posting" ? <div className="alert info"><b>AR closed, posting pending.</b> {claim.desk_posting ? "It goes to Posting and leaves your list; Posting closes it when the payment is posted (then only QA is left)." : "This client's profile has no active Posting person yet: the claim closes for AR, ask your team lead to set one so the payment gets posted."}</div>
             : saag.effective === "Pending-Submission" ? <div className="alert info"><b>Pending submission, not closed.</b> {subDesk ? `It goes to ${claim.resub_to || subDesk}; once it is submitted it comes back to AR for its follow-up (15 days), with the recheck ${claim.recheck_hours || 48} working hours after submitting and any rejection.` : "This client's profile has no active Submission person yet: it stays on your list with a follow-up in 15 days."}</div>
             : closed && saag.status && <div className="alert info">{pms ? <b>Payment received, account closed in the PMS. </b> : null}This entry closes the claim: it leaves the desk and the follow-up list.</div>}
           {!compact && <label className="check" style={{ paddingBottom: 8 }}><input type="checkbox" checked={escalate} onChange={(e) => setEscalate(e.target.checked)} /> Flag for my team lead (escalate)</label>}

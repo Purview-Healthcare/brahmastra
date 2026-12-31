@@ -1,5 +1,5 @@
-/* Suite 287 (owner, 31 Dec 2026, server 2.304.0 / page 2.352.0): "need to submit but by whom? By Purview team or by client". Purview team goes to
-   Submission, Client never reaches a desk (bucket Client); a claim already marked the client's, or submitted, says so before the biller saves.
+/* Suite 287 (owner, 31 Dec 2026, server 2.304.0 / page 2.352.0): "need to submit but by whom? By Purview team or by client", "bucket is must, depending
+   on bucket claim will go", the same for payment posting. Purview goes to our desk, Client never reaches one; a claim already marked the client's, or submitted, says so before the biller saves.
    Made-up people and claims only. */
 import { makeRig } from "./rig.mjs";
 const results = []; let section = "";
@@ -104,6 +104,24 @@ await part("Where it goes", async () => {
   await call(TI, "notes.update", { id: n1.id, saag: SAAG.pur, note: { ...NOTE(), submit_by: "Purview team" } }).catch(async (e) => ok("edit op", false, e.message));
   ok("edited from Client to Purview team: goes to Submission", !!(await openH(ids[1], "submission")), await brief(ids[1]));
 });
+ok("Need to post by client is offered wherever Need to Post is, always the client's", at("Need to Post/Posting Correction") === at("Need to post by client") && M.rows.filter((r) => M.actions[r[2]] === "Need to post by client").every((r) => M.effective[r[3]] === "Pending-Client Assistance"));
+await part("The bucket decides", async () => {
+  const ids = await give("Arun Agent", 5), pay = (b, by) => ({ saag: { ...SAAG0.post, bucket: b }, note: { ...NOTE("Paid per the EOB, to post"), remit: { mode: "eob" }, ...(by ? { post_by: by } : {}) }, desk: true });
+  const go = async (id, p) => { await call(AR, "queue.open", { id }); await call(AR, "attachments.add", { claim_id: id, name: "eob.pdf", type: "application/pdf", data: PDF }); await call(AR, "queue.complete", { id, ...p }); return [await claim(id), await last(id)]; };
+  const [c0, n0] = await go(ids[0], pay("Client"));
+  ok("Need to Post, bucket Client: no desk", !(await hos(ids[0])).length, await hos(ids[0]));
+  ok("it stays open with AR: completed, bucket Client, a follow-up date", c0.state === "completed" && c0.last_bucket === "Client" && c0.last_effective === "Pending-Client Assistance" && !!c0.follow_up_on, await brief(ids[0]));
+  ok("saved as Need to post by client, and the note says POST BY: Client", n0.action === "Need to post by client" && /\| POST BY: Client \| SAAG: /.test(n0.comment) && !/SUBMIT BY/.test(n0.comment), n0.comment);
+  const [c1, n1] = await go(ids[1], pay("Purview", "Purview team")); ok("bucket Purview: at Payment posting", !!(await openH(ids[1], "posting")) && c1.last_bucket === "Purview" && /POST BY: Purview team/.test(n1.comment), n1.comment);
+  const [, n2] = await go(ids[2], pay("Closed")); ok("a page opened before the change still saves, to Payment posting", !!(await openH(ids[2], "posting")) && !/POST BY/.test(n2.comment));
+  await call(TI, "notes.update", { id: n0.id, saag: { ...SAAG0.post, bucket: "Purview" }, note: { ...NOTE("Paid per the EOB, to post"), remit: { mode: "eob" }, post_by: "Purview team" } });
+  ok("edited from Client to Purview: goes to Payment posting", !!(await openH(ids[0], "posting")), await brief(ids[0]));
+  await call(AR, "queue.open", { id: ids[3] }); await call(AR, "queue.complete", { id: ids[3], saag: { ...SAAG.old, bucket: "Client" }, note: NOTE(), desk: true }); const n3 = await last(ids[3]);
+  ok("Need to Resubmit, bucket Client: no desk, saved as Need to submit by client", !(await hos(ids[3])).length && n3.action === "Need to submit by client" && /SUBMIT BY: Client/.test(n3.comment), n3.comment);
+  await call(AR, "queue.open", { id: ids[4] }); await sql("UPDATE clients SET pay_close = 'pms' WHERE id = ?", sun.id);
+  await call(AR, "queue.complete", { id: ids[4], saag: { ...SAAG0.post, bucket: "Client" }, note: { ...NOTE(), pms_closed: true }, desk: true }); const c4 = await claim(ids[4]), n4 = await last(ids[4]); await sql("UPDATE clients SET pay_close = '' WHERE id = ?", sun.id);
+  ok("a client closed in the PMS: closes as before, no by whom", c4.state === "closed" && n4.action === "Need to Post/Posting Correction" && !/POST BY/.test(n4.comment), n4.comment);
+});
 await part("The warning", async () => {
   const ids = await give("Bela Agent", 5), cs = []; for (const id of ids) cs.push(await claim(id));
   const m = (c, status, day, payer = c.payer) => sql("INSERT INTO subled_master (client_id, uid, ckey, payer, ctype, status, note, by_name, day, at) VALUES (?,?,?,?,'Medical',?,?,?,?,1)", sun.id, c.claim_no + "-" + payer + day, "claim:" + String(c.claim_no).toLowerCase().replace(/\s+/g, ""), payer, status, "Glasses claim", "Test Submitter", day);
@@ -118,7 +136,7 @@ await part("The warning", async () => {
   await led("r2", cs[0], "Submitted", "MBC responsibility", "2026-11-05"); const f = await see(ids[0]); ok("the one worked last says it", f && f.g === "sent" && f.day === "2026-11-05", f);
 });
 const src = fs.readFileSync(new URL("../../app/app.jsx", import.meta.url), "utf8");
-S("The page"); ok("a must before saving", /missing\.push\("who submits it: Purview team or Client"\)/.test(src));
+S("The page"); ok("a must before saving", /if \(!saag\.bucket\) missing\.push\(ask \? `the bucket: Purview or Client/.test(src)); ok("the bucket is never filled in by itself for these", /isAsk\(a\) && !BY_CLIENT\.test\(a\) \? ""/.test(src));
 const fails = results.filter((r) => !r.pass);
 console.log(`\n==== ${results.length - fails.length} passed, ${fails.length} failed of ${results.length}`);
 if (fails.length) { console.log("FAILED:"); fails.forEach((f) => console.log(" - [" + f.section + "] " + f.name)); process.exit(1); }

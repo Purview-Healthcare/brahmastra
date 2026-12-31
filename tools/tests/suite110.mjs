@@ -132,7 +132,7 @@ S("The page and the rules");
 {
   const src = fs.readFileSync(new URL("../../app/app.jsx", import.meta.url), "utf8"), W = fs.readFileSync(new URL("../../worker.js", import.meta.url), "utf8");
   const rules = fs.readdirSync(new URL("../../docs/rules/", import.meta.url)).map((f) => fs.readFileSync(new URL("../../docs/rules/" + f, import.meta.url), "utf8")).join("\n");
-  ok("routes: only Need to submit (old word Need to Resubmit) to Submission (server and page)", /\[\/\^\(Need to submit\|Need to Resubmit\)\$\/i, "submission"\]/.test(W) && /\/\^\(Need to submit\|Need to Resubmit\)\$\/i\.test\(action \|\| ""\) \? "Pending-Submission" : \/\^\(Client to refile\|Need to submit by client\|Need to Submit Paper Claim\)\$\/i\.test\(action \|\| ""\) \? "Pending-Client Assistance"/.test(src));
+  ok("routes: only Need to submit (old word Need to Resubmit) to Submission (server and page)", /\[\/\^\(Need to submit\|Need to Resubmit\)\$\/i, "submission"\]/.test(W) && /\/\^\(Need to submit\|Need to Resubmit\)\$\/i\.test\(action \|\| ""\) \? "Pending-Submission" : \/\^\(Client to refile\|Need to submit by client\|Need to post by client\|Need to Submit Paper Claim\)\$\/i\.test\(action \|\| ""\) \? "Pending-Client Assistance"/.test(src));
   ok("the bucket is locked for routed actions (paper claim: Client)", /disabled=\{!!ROUTED_EFFECTIVE\(saag\.action\)\}/.test(src) && /"Pending-Client Assistance": "Client"/.test(W));
   ok("Needs attention: no At Submission by mistake list (owner, 16 Dec 2026): a team lead's look moves them into Sent back to AR › By Submission", !/At Submission by mistake"\]/.test(src) && !/function MisroutedView\(/.test(src));
   ok("old words still read in client files", /"recentally billed": "Recently Billed"/.test(src));

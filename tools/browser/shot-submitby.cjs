@@ -6,7 +6,7 @@ const OUT = process.env.OUT || "/tmp/shots", PORT = Number(process.env.PORT || 8
 const P = (o) => Object.assign({ emp_id: "", name: "", position: "Agent", function: "Operations", department: "AR", also_in_departments: "", status: "Working", project: "", also_on_projects: "", reports_to: "", shift: "", location: "Pune", doj: "2026-01-05", email: "" }, o);
 const SUN = "Sunrise Eye Care";
 const FEED = [P({ emp_id: "T1", name: "Tina Lead", position: "Team Lead", project: SUN, email: "tina@purview-healthcare.com" }), P({ emp_id: "A1", name: "Arun Agent", project: SUN, reports_to: "Tina Lead", email: "arun@purview-healthcare.com" }),
-  P({ emp_id: "D1", name: "Mira Submit", department: "Submission", project: SUN, reports_to: "Tina Lead", email: "mira@purview-healthcare.com" })];
+  P({ emp_id: "D1", name: "Mira Submit", department: "Submission", project: SUN, reports_to: "Tina Lead", email: "mira@purview-healthcare.com" }), P({ emp_id: "D2", name: "Pia Post", department: "Payment Posting", project: SUN, reports_to: "Tina Lead", email: "pia@purview-healthcare.com" })];
 (async () => {
   fs.mkdirSync(OUT, { recursive: true }); await serve(PORT); const url = prepareDemo({ base: "http://localhost:" + PORT });
   const b = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
@@ -19,7 +19,7 @@ const FEED = [P({ emp_id: "T1", name: "Tina Lead", position: "Team Lead", projec
     const rpc = window.__rpc, sha = window.__sha; await rpc("roster.syncShastra"); const tk = {}, us = (await rpc("users.list")).users, U = (n) => us.find((u) => u.name === n).id;
     for (const f of FEED) { await rpc("auth.firstPassword", { user_id: U(f.name), passHash: await sha("pw-demo-1") }).catch(() => {}); tk[f.emp_id] = (await rpc("auth.login", { email: f.email, passHash: await sha("pw-demo-1") })).token; }
     const sun = (await rpc("clients.list")).clients.find((c) => /Sunrise/.test(c.name));
-    await rpc("clients.save", { id: sun.id, name: sun.name, profile: { scope: ["ar", "submission"], targets: { ar: 25, submission: 25 }, tat: {}, resp: { ar: { mode: "person", lead: U("Tina Lead") }, submission: { mode: "person", lead: U("Mira Submit") } } } });
+    await rpc("clients.save", { id: sun.id, name: sun.name, profile: { scope: ["ar", "submission", "posting"], targets: { ar: 25, submission: 25, posting: 25 }, tat: {}, resp: { ar: { mode: "person", lead: U("Tina Lead") }, submission: { mode: "person", lead: U("Mira Submit") }, posting: { mode: "person", lead: U("Pia Post") } } } });
     const cs = (await rpc("claims.list", { client_id: sun.id, state: "open", page_size: 60 })).rows.filter((c) => c.claim_no && !c.assigned_to).slice(0, 5);
     await rpc("alloc.apply", { client_id: sun.id, assignments: cs.map((c) => ({ id: c.id, user_id: U("Arun Agent") })) }); const C = (c, status, note, day, by) => ({ claim_no: c.claim_no, payer: c.payer, type: "Medical", status, note, day, by });
     await rpc("subledger.master", { client_id: sun.id, claims: [C(cs[0], "Client Responsibility", "Glasses claim", "2026-08-26", "Test Submitter"), C(cs[1], "Submitted", "Claim submitted through clearing house.", "2026-10-28", "Test Submitter")], last: true, rows_n: 2, file: "demo.xlsx" });
@@ -30,11 +30,12 @@ const FEED = [P({ emp_id: "T1", name: "Tina Lead", position: "Team Lead", projec
   const open = async (i) => { await p.evaluate(() => { location.hash = "#/myday"; }); await t(1500); await p.locator(`.main tr:has-text("${d.cs[i].claim_no}")`).first().click(); await t(2500); };
   const top = () => p.evaluate(() => { const x = [...document.querySelectorAll("h2,h3,.gt")].find((e) => /SAAG entry/i.test(e.textContent)); if (x) x.scrollIntoView({ block: "start" }); window.scrollBy(0, -110); });
   const fill = async (i) => { await open(i); await pick("Status", "Claim Not On File"); await pick("Sub-status", "Exam & Material"); await pick("Action", "Need to submit"); await p.locator("textarea.textarea").first().fill("Payer portal and IVR checked, no claim on file"); await top(); await t(400); };
-  const who = (k) => p.locator(`.submit-by button:has-text("${k}")`).click();
-  await fill(2); await shot("1-who-submits"); await who("Purview team"); await t(400); await shot("2-purview-team"); await who("Client"); await t(400); await shot("3-client");
-  await as("A1", "#/myday"); await fill(0); await shot("4-warning-client"); await as("A1", "#/myday"); await fill(1); await shot("5-warning-submitted");
-  await p.setViewportSize({ width: 390, height: 850 }); await t(600); await p.locator(".submit-by").scrollIntoViewIfNeeded(); await shot("6-phone"); await p.setViewportSize({ width: 1440, height: 950 });
-  await as("A1", "#/myday"); await fill(0); await who("Client"); await t(300); const sv = p.locator(".wf-bar button.primary"); console.log("save:", await sv.innerText(), await sv.isEnabled()); await sv.click(); await t(2500);
+  const pay = async (i) => { await open(i); await pick("Status", "Claim Paid"); await pick("Sub-status", "EOB Available"); await pick("Action", "Need to Post"); await p.locator('button:has-text("With EOB")').first().click().catch(() => {}); await p.locator("textarea.textarea").first().fill("Paid per the EOB, to post"); await top(); await t(400); };
+  const who = (k) => pick("Bucket", k), fresh = () => as("A1", "#/myday");
+  await fill(2); await p.locator('.field:has-text("Bucket") .combo-ctl').first().click(); await t(400); await shot("1-submit-pick-bucket"); await p.keyboard.press("Escape"); await who("Purview"); await shot("2-submit-purview"); await who("Client"); await shot("3-submit-client");
+  await fresh(); await pay(3); await shot("4-post-pick-bucket"); await who("Purview"); await shot("5-post-purview"); await who("Client"); await shot("6-post-client");
+  await fresh(); await fill(0); await shot("7-warning-client"); await p.setViewportSize({ width: 390, height: 850 }); await t(600); await p.locator(".by-whom").scrollIntoViewIfNeeded(); await shot("8-phone"); await p.setViewportSize({ width: 1440, height: 950 });
+  await fresh(); await fill(0); await who("Client"); await t(300); const sv = p.locator(".wf-bar button.primary"); console.log("save:", await sv.innerText(), await sv.isEnabled()); await sv.click(); await t(2500);
   console.log(JSON.stringify(await p.evaluate(async (id) => { const c = await window.__rpc("claims.get", { id }); return [c.claim.last_action_code, c.claim.last_bucket, c.handoffs.length, c.notes[0].comment]; }, d.cs[0].id)));
   console.log("errors:", errs); await b.close(); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
