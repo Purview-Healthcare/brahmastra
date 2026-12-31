@@ -117,6 +117,14 @@ the file should be updated".
   open, to check. Not changed here: Location, Payer, Emp ID (filled by themselves) and AR's Status, Sub Status, Action (SAAG, the same for
   every client). A day's EV sheet made before 30 Dec 2026, and REC's January 2027 ledger for Type, Mode and Status, keep their old choices
   in the Excel. (Check: suite270, shot-cols.cjs ONLY=choices.)
+- **In the Excel soon, and a real drop down** (owner, 30 Dec 2026, on a real client: "it didn't get updated in the excel file"; server 2.300.0):
+  the run right after a save has 30 seconds (Cloudflare); cut off, it left the ledger locked for 5 minutes. Now the lock ends with it, the
+  every-minute job goes on with it before it reads the ledgers, all writes of a file go in one Graph session (`graphSession`), two files at a
+  time, the choices first, then one column at a time: a refused one never stops the rest, and the page says why. An added List or Yes / No column gets its drop down in the file itself (`colsDropsToFile`): choices on the Lists tab from column O, the
+  rule in the .xlsx, only when nobody changed the file for a minute and only over the version that was read. A header's filter arrow never
+  shows the choices: they are in the cells. (Checks: suite278; live: the workflow test's last step, `WFT_COLS`.)
+  **Never change a whole column ("B:B") with a range call**, only through one of its cells, or its `/format`: OneDrive answers with the million cells and the run dies
+  without an error (31 Dec 2026: the first column was hidden, the sheet stayed unprotected, nothing after it was done, at every try). The live test may take 100 minutes.
 - **New columns go after the last one.** The people who work the claim get a box for each: AR's work form, the desks' close box, the
   ledger's Update status box. Never a must. Typed in the ledger's Excel, they show on the Ledger page. A List is a dropdown in
   Brahmastra only, not in Excel.
@@ -249,6 +257,12 @@ what they need.
   stays there). A **Needs fixing** list (each error with the auditor's note, then the QA note and How to fix it) shows on the
   audit screen, on top of the claim for the biller ("QA rework: fix all N of these"), with a "QA rework" badge on My day, and
   on the claim timeline. Done once the biller saves an entry on the claim after the audit. Test: suite155.
+- **Every rework shows on the biller's My day (owner, 30 Dec 2026: "14 claims were assigned to the user for rework, Brahmastra is displaying
+  only 6"; server 2.301.0 / page 2.349.0).** The box **QA rework to do** lists all of them with what to fix and where the claim is now. On their
+  list: *Open and fix*, done once an entry is saved. Somewhere else (a desk has it, Posting closed it, someone else holds it): the claim does not
+  move; the biller corrects the work and presses **Fixed it** with a note, which the auditor sees on Audit › Rework. A take-back to the pool
+  leaves claims with rework still to do on their biller's list and says how many stayed; one found in the pool goes back to that biller within
+  the hour (reworkHome). Test: suite280, shot-myrework.cjs.
 - **Quality everywhere** (client card, Team status, stack ranking, SLA, emails, digest) counts these audits, by the month they
   were submitted. Each audit is also **written into the client's monthly QA tracker** (Audit Data: its typed columns, the error
   columns by name; formula columns untouched), so Sasha's Third Eye reads it as before; a changed audit is written again in its

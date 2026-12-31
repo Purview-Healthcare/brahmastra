@@ -39,7 +39,7 @@ jobs:
   workflow-test:
     needs: live
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 130
     concurrency:
       group: live-workflow-test
       cancel-in-progress: true
@@ -50,7 +50,7 @@ jobs:
           API=$(grep -oE 'API_BASE: "[^"]+"' index.html | cut -d'"' -f2)
           WANT=$(grep -oE '^const VERSION = "[^"]+"' worker.js | cut -d'"' -f2)
           OLD=""
-          for i in $(seq 1 95); do
+          for i in $(seq 1 125); do
             S=$(curl -s --max-time 20 "$API/health" | jq -c '.workflow_test // {}' 2>/dev/null || echo '{}')
             [ "$S" != "$OLD" ] && echo "minute $i: $S"; OLD="$S"
             if [ "$(echo "$S" | jq -r '.version // ""')" = "$WANT" ]; then

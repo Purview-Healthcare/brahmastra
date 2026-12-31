@@ -2,6 +2,7 @@
    everything away again. Here with a fake OneDrive and the every-minute job; on the live site it runs by itself after every release.
    Also: when something is really wrong, the test says so. Made-up people and patients only. */
 import fs from "fs"; import path from "path";
+import XLSX from "xlsx";
 import { makeRig, REPO } from "./rig.mjs";
 const results = []; let section = "";
 const S = (n) => { section = n; console.log("\n## " + n); };
@@ -20,6 +21,10 @@ const child = (parent, name) => [...OD.items.values()].find((x) => x.parent === 
 const out = (it) => ({ id: it.id, name: it.name, webUrl: it.webUrl, parentReference: { driveId: "d1" }, ...(it.kind === "folder" ? { folder: {} } : { file: {} }) });
 const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } });
 const colNum = (s) => [...s].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0), colL = (n) => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+// the .xlsx itself, for a drop down of the client's own (server 2.296.0): the made file with the header cells written since
+const fileOf = (b) => { const z = XLSX.CFB.read(Buffer.from(b.bytes), { type: "buffer" }), n = XLSX.CFB.find(z, "/xl/worksheets/sheet2.xml"); let x = Buffer.from(n.content).toString("utf8");
+  const more = b.sheets.Ledger[1].map((v, c) => [v, colL(c + 1) + "2"]).filter(([v, a]) => v && !x.includes(` r="${a}"`)).map(([v, a]) => `<c r="${a}" t="inlineStr"><is><t>${v}</t></is></c>`).join("");
+  if (!more) return Buffer.from(b.bytes); x = x.replace(/(<row [^>]*r="2"[^>]*>[\s\S]*?)<\/row>/, (m, y) => y + more + "</row>"); n.content = Buffer.from(x); n.size = n.content.length; return XLSX.CFB.write(z, { type: "buffer", fileType: "zip", compression: true }); };
 const graph = async (url, init) => {
   const m = (init && init.method) || "GET"; const u = new URL(url); const pth = decodeURIComponent(u.pathname.replace(/^\/v1\.0/, ""));
   OD.calls.push(m + " " + pth);
@@ -32,6 +37,10 @@ const graph = async (url, init) => {
   if (m === "PUT" && (r = pth.match(/^\/drives\/d1\/items\/([^/:]+):\/(.+):\/content$/))) { if (child(r[1], r[2])) return J({}, 409); const it = mk(r[2], r[1], "file"); const bk = OD.books.get(it.id); bk.bytes = init.body;
     // the two-sheet template, known by its bytes: the two sheets, their headers in row 2
     if (Buffer.from(init.body).toString("base64") === TPL2 && bk.kind === "submission") { bk.two = true; bk.sheets = { [TWO.fresh.name]: [["group"], TWO.fresh.cols.map((c) => c.h + (c.need ? " *" : ""))], [TWO.ar.name]: [["group"], TWO.ar.cols.map((c) => c.h + (c.need ? " *" : ""))], Lists: [] }; } return J(out(it), 201); }
+  if ((r = pth.match(/^\/drives\/d1\/items\/([^/:]+)\/content$/))) { const b = OD.books.get(r[1]); if (m === "GET") return new Response(fileOf(b)); b.bytes = Buffer.from(init.body); b.at = NOW; return J(out(OD.items.get(r[1]))); }
+  if ((r = pth.match(/^\/drives\/d1\/items\/([^/]+)\/workbook\/worksheets\/([^/]+)\/range\(address='([A-Z]+)(\d*):([A-Z]+)(\d*)'\)(\/format.*)?$/)) && (m === "GET" || (!r[7] && /columnHidden/.test(String(init.body))) || (r[7] && r[7] !== "/format/protection"))) {
+    const b = OD.books.get(r[1]), c0 = colNum(r[3]) - 1, c1 = colNum(r[5]) - 1, off = (b.off = b.off || new Set()); if (!r[7] && (m === "GET" ? /select=columnHidden/.test(String(u)) : true)) { if (!r[4]) return J({ error: { message: "a whole column: the answer is too big" } }, 500); if (m === "GET") return J({ columnHidden: off.has(r[2] + c0) }); const h = JSON.parse(init.body).columnHidden; for (let c = c0; c <= c1; c++) h ? off.add(r[2] + c) : off.delete(r[2] + c); return J({ columnHidden: h }); }
+    if (r[7]) return J({}); const rows = b.sheets[r[2]] || []; return J({ values: Array.from({ length: Number(r[6]) - Number(r[4]) + 1 }, (_, i) => Array.from({ length: c1 - c0 + 1 }, (_x, k) => { const v = (rows[Number(r[4]) - 1 + i] || [])[c0 + k]; return v == null ? "" : v; })) }); }
   if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/:]+):\/(.+?):?$/))) { const it = child(r[1], r[2].replace(/:$/, "")); return it ? J(out(it)) : J({}, 404); }
   if (m === "GET" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)$/))) { const it = OD.items.get(r[1]); return it ? J(out(it)) : J({}, 404); }
   if (m === "DELETE" && (r = pth.match(/^\/drives\/d1\/items\/([^/]+)$/))) { if (!OD.items.has(r[1])) return J({}, 404); if (OD.busyDelete) { OD.busyDelete--; return J({}, 423); } const gone = [r[1]]; while (gone.length) { const id = gone.pop(); for (const x of OD.items.values()) if (x.parent === id) gone.push(x.id); OD.items.delete(id); OD.books.delete(id); } return new Response(null, { status: 204 }); }
@@ -50,7 +59,7 @@ const graph = async (url, init) => {
     if (b.two && r[2] !== "Lists") { const S0 = r[2] === TWO.ar.name ? TWO.ar : TWO.fresh, w = (body.values || body.formulas)[0].length, hit = S0.cols.slice(c0, c0 + w); if (hit.some((c) => c.kind === "next")) { OD.formulaHit = (OD.formulaHit || 0) + 1; }
       if (b.protected && hit.some((c) => c.g === "back" || c.g === "sup")) return J({ error: { message: "protected" } }, 400); }
     if (r[2] === "Ledger" && b.protected) { const w = (body.values || body.formulas)[0].length; if (LAYOUT[b.kind].some((c, i) => i >= c0 && i < c0 + w && (c.g === "back" || c.g === "sup" || c.kind === "formula"))) return J({ error: { message: "The cell you are trying to change is protected" } }, 400); }
-    (body.values || body.formulas).forEach((row, i) => { const cur = rows[at + i] || []; row.forEach((v, k) => { cur[c0 + k] = v; }); rows[at + i] = cur; }); return J({}); }
+    (body.values || body.formulas).forEach((row, i) => { const cur = rows[at + i] || []; row.forEach((v, k) => { cur[c0 + k] = v; }); rows[at + i] = cur; }); if (OD.cut && body.values && body.values.length > 5 && !OD.cut.has(r[1] + r[2])) { OD.cut.add(r[1] + r[2]); OD.dead = true; throw new Error("stopped"); } return J({}); }
   return J({ error: "fake graph: no route " + m + " " + pth }, 404);
 };
 const mails = [], fetchMock = async (url, init) => {
@@ -81,7 +90,7 @@ const before = await sum(); let mid = null;
   for (let i = 0; process.env.WFT_DUMP && i < 4; i++) { await cron(); NOW += 60000; } if (process.env.WFT_DUMP) await dump("wft_run", "running");
   const { g, n } = await walk(); await dump("wft_last", "passed"); ok("it ends, in under 40 minutes", !g.run && g.last && n < 40, [n, g.run]);
   for (const w of g.last.ways) { ok(`${w.label}: all steps, nothing wrong`, !w.stopped && w.step === w.steps.length && !w.bad.length && w.checks.length > 15 && w.checks.every((c) => c.ok), [w.stopped, w.bad, w.checks.filter((c) => !c.ok)]);
-    const a = w.claims.find((c) => c.key === "a").cells; ok(`${w.label}: the first claim is typed, submitted, worked, posted and audited`, ["typed", "sub", "lead", "ar", "post", "audit"].every((k) => a[k] && a[k].ok) && a.post.t === "Posted, closed" && a.audit.t === "Audited", a); ok(`${w.label}: Excel, team lead and backup counts are the same`, w.counts.excel === w.counts.lead && w.counts.lead === w.counts.backup && w.counts.excel >= 8, w.counts); }
+    const a = w.claims.find((c) => c.key === "a").cells; ok(`${w.label}: the first claim is typed, submitted, worked, posted and audited`, ["typed", "sub", "lead", "ar", "post", "audit"].every((k) => a[k] && a[k].ok) && a.post.t === "Posted, closed" && /^(Audited|Rework, on)/.test(a.audit.t), a); ok(`${w.label}: Excel, team lead and backup counts are the same`, w.counts.excel === w.counts.lead && w.counts.lead === w.counts.backup && w.counts.excel >= 8, w.counts); }
   ok("the result: passed and clean", g.last.state === "passed" && g.last.clean === true && g.last.failed === 0 && g.hist.length === 1, g.last.state);
 }
 
@@ -114,6 +123,26 @@ S("4. When something is wrong, it says so, and still cleans up");
   ok("the other ways are not blamed", !naec.bad.length && naec.checks.every((c) => c.ok), naec.bad); ok("a busy OneDrive folder: tried again until it is gone", g.last.clean && ![...OD.items.values()].some((x) => /Test client/.test(x.name)), g.last.left);
   const bell = await rows("SELECT text FROM user_notices WHERE text LIKE 'Workflow test of%'"); ok("the admin gets a bell line", bell.length >= 1 && /wrong/.test(bell[0].text), bell); await DB.prepare("DELETE FROM user_notices WHERE text LIKE 'Workflow test of%'").run();
   const after = await sum(), diff = tables.filter((t) => before4[t] !== after[t]); ok("everything is as it was before", !diff.length, diff);
+}
+
+S("4b. The server is stopped after the rows are in the Excel, before Brahmastra keeps it (30 Dec 2026, on the live site)");
+{
+  OD.cut = new Set(); await A("wft.start", {}); let g = await A("wft.get"), kills = 0;
+  // stopped: from that moment nothing more reaches the database, until the next minute
+  const prep = DB.prepare; DB.prepare = function (...a) { if (OD.dead) throw new Error("stopped"); return prep.apply(DB, a); };
+  for (let n = 0; n < 120 && g.run; n++) { await cron().catch(() => {}); if (OD.dead) { OD.dead = false; kills++; } NOW += 60000; g = await A("wft.get"); }
+  ok("cut off in all three ways, and no claim is in an Excel twice: passed", kills >= 3 && g.last.state === "passed" && g.last.clean, [kills, show(g.last)]);
+  OD.cut = null; DB.prepare = prep;
+}
+
+S("4c. The server is stopped after a step's work, before the step is kept (30 Dec 2026, on the live site): every step, once");
+for (const way of ["rec", "naec", "one"]) {
+  await A("wft.start", {}); let g = await A("wft.get"), dead = false, kills = []; const prep = DB.prepare, seen = new Map();
+  // the write that keeps a finished step is the one that does not get through, the first time
+  DB.prepare = function (sql) { if (dead) throw new Error("stopped"); const st = prep.call(DB, sql); if (!/INTO settings/.test(sql)) return st;
+    const bind = st.bind.bind(st); return { ...st, bind: (...a) => { if (a[0] === "wft_run") { const w = JSON.parse(a[1]).ways[way], at = w.step + "." + (w.step_n || 0); if (!w.on && seen.has("on") && seen.get("on") !== at && !seen.has(at)) { seen.set(at, 1); kills.push(at); dead = true; throw new Error("stopped"); } if (w.on) seen.set("on", w.on); } return bind(...a); } }; };
+  for (let n = 0; n < 150 && g.run; n++) { await cron().catch(() => {}); if (dead) { dead = false; await prep.call(DB, "DELETE FROM settings WHERE key = 'wft_lock'").run(); } NOW += 60000; g = await A("wft.get"); }
+  DB.prepare = prep; ok(`${way}: every step cut off once and done again: passed`, kills.length >= 12 && g.last.state === "passed" && g.last.clean, [kills, show(g.last)]);
 }
 
 S("5. The real clients, only read");

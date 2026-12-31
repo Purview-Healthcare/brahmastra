@@ -2811,7 +2811,7 @@ const HELP_FRESH = [
       "Urgent claims come on top of it."], to: [["queue"]] },
   { id: "myscore", t: "Where do I see my quality score?", k: "my score quality score audit marks errors feedback auditor my audit percentage qa result", who: "Billers", f: "b",
     s: ["Open Audit, then My quality.", "Each audited claim shows the score and the errors the auditor found.",
-      "Agree? Accept and do the rework. Do not agree? Rebut with a reason."], to: [["qaaudit"]], p: ["My quality"] },
+      "Agree? Accept and do the rework: it is under QA rework to do on My day. Do not agree? Rebut with a reason."], to: [["qaaudit"]], p: ["My quality"] },
   { id: "signout", t: "Sign out (log out)", k: "sign out log out logout signout exit close session leave brahmastra", who: "Everyone", f: "b l d dl",
     s: ["Press your name at the top right.", "Press Sign out.", "Brahmastra also signs you out after 30 minutes with no activity."], to: [] },
 ];
@@ -6827,7 +6827,7 @@ function ReportColumns({ clientId, scope, draft, onDraft, evOwn, start, seen, on
     <div className="cols-steps" role="tablist" aria-label="Report files">{files.map((f, j) => { const v = valOf(f), ch = colsChanged(v), wl = !isNew && f.wait_ledger; return <button key={f.file} type="button" role="tab" aria-selected={f === x} className={f === x ? "on" : ""} onClick={() => go(j)}>
       <span className={"stepn" + (isNew && seen[f.file] ? " ok" : "")}>{isNew && seen[f.file] ? "✓" : j + 1}</span><span><b>{f.scope_name}</b><span className="tiny muted">{f.label.replace(/^Payment posting |^Submission |^Rejections |^AR |^Posting /, "").replace(/^./, (c) => c.toUpperCase())}</span><span className={"tiny " + (wl ? "amber-ink b" : ch ? "teal-ink b" : "muted")}>{f.own ? "Own sheet" : wl ? "Not made yet" : isNew && !seen[f.file] && !ch ? "To go through" : colsNote(v)}{!isNew && !colsSame(v, saved(f)) ? " · not saved" : ""}</span></span></button>; })}</div>
     <div className="card tight cols-body"><div className="row between top" style={{ gap: 8 }}><div><b>{x.label}</b><div className="tiny muted">{x.what}</div></div>
-      {!isNew && x.at && <div className="tiny muted" style={{ textAlign: "right" }}>Last changed by {x.by}, {fmtWhen(x.at)}<div className={x.error ? "amber-ink" : x.waiting ? "" : "green-ink"} title={x.error || undefined}>{x.error ? "An Excel file is busy: Brahmastra tries again by itself" : x.waiting ? "Going into the Excel files…" : x.done_at ? "✓ In the Excel files" : ""}</div></div>}</div>
+      {!isNew && x.at && <div className="tiny muted" style={{ textAlign: "right" }}>Last changed by {x.by}, {fmtWhen(x.at)}<div className={x.error ? "amber-ink" : x.waiting ? "" : "green-ink"} title={x.error || undefined}>{x.error ? "An Excel file is busy: Brahmastra tries again by itself" : x.waiting ? "Going into the Excel files… up to 5 minutes" : x.done_at ? "✓ In the Excel files" : ""}</div>{x.error && <div className="tiny muted" style={{ maxWidth: 420, marginLeft: "auto", overflowWrap: "anywhere" }}>Why: {x.error}</div>}</div>}</div>
       {!isNew && !x.can_edit && !x.own && <div className="alert info small mt8">You can look. The client's team lead, or the lead of {x.scope_name}, changes these columns.</div>}
       {!isNew && x.wait_ledger && <div className="alert warn small mt8"><b>This ledger is not made yet.</b> Go through its columns and choices, then press the button below. The sheet is made with your changes in it.</div>}
       <div className="mt8"><ColumnsFile key={x.file} x={x} val={val} onChange={set} max={q.data.max} /></div>
@@ -8700,7 +8700,7 @@ function ClaimsView({ ctx, params, me, initialTab }) {
   const bulk = async (label, fn) => {
     if (!sel.size) return;
     setBusy(true);
-    try { const r = await fn([...sel]); toast(`${label}: ${plural(r.changed || r.applied || 0, "claim")}.` + (r.at_desk ? ` ${plural(r.at_desk, "claim is", "claims are")} with a desk and stayed as ${r.at_desk === 1 ? "it is" : "they are"}.` : "") + (r.posted ? ` ${plural(r.posted, "claim was", "claims were")} closed by Posting (read only) and stayed as ${r.posted === 1 ? "it is" : "they are"}.` : "")); setSel(new Set()); q.reload(); } catch (e) { toast(e.message, "err"); }
+    try { const r = await fn([...sel]); toast(`${label}: ${plural(r.changed || r.applied || 0, "claim")}.` + (r.at_desk ? ` ${plural(r.at_desk, "claim is", "claims are")} with a desk and stayed as ${r.at_desk === 1 ? "it is" : "they are"}.` : "") + (r.posted ? ` ${plural(r.posted, "claim was", "claims were")} closed by Posting (read only) and stayed as ${r.posted === 1 ? "it is" : "they are"}.` : "") + keptRework(r)); setSel(new Set()); q.reload(); } catch (e) { toast(e.message, "err"); }
     setBusy(false);
   };
   const sortBy = (k) => { if (f.sort === k) set("dir", f.dir === "asc" ? "desc" : "asc"); else setF((x) => ({ ...x, sort: k, dir: k === "patient" || k === "payer" ? "asc" : "desc", page: 1 })); };
@@ -10884,7 +10884,7 @@ function HistEvent({ it, onEdit, onFile }) {
     case "handoff_assist": dot = D("#FDEAEA", "⚑"); title = (it.text || "Department") + " needs assistance" + who; body = <><div className="x"><b>{it.data && it.data.reason}</b>{it.data && it.data.note ? ": " + it.data.note : ""}</div><div className="m">back on the biller's list · in the team lead's Needs attention</div></>; break;
     case "pqa_audit": case "pqa_fixed": case "pqa_rebut": case "pqa_verdict": { const d = it.data || {}; dot = D(it.kind === "pqa_audit" ? "var(--red-soft)" : "#E3F4E8", it.kind === "pqa_audit" ? "✗" : "✓"); title = (it.text || "Posting audit") + who;
       body = <div className="x">{d.check_no ? <div>Check / EFT {d.check_no}{d.poster ? " · posted by " + d.poster : ""}</div> : null}{(d.errors || []).map((e, i) => <div key={i}><b>{e.name}:</b> {e.note}</div>)}{d.note || d.reason ? <div>{d.note || d.reason}</div> : null}</div>; break; }
-    case "sqa_audit": case "sqa_fixed": case "sqa_rebut": case "sqa_verdict": { const d = it.data || {}; dot = D(it.kind === "sqa_audit" ? "var(--red-soft)" : "#E3F4E8", it.kind === "sqa_audit" ? "✗" : "✓"); title = (it.text || "Submission audit") + who;
+    case "qa_fixed": case "sqa_audit": case "sqa_fixed": case "sqa_rebut": case "sqa_verdict": { const d = it.data || {}; dot = D(it.kind === "sqa_audit" ? "var(--red-soft)" : "#E3F4E8", it.kind === "sqa_audit" ? "✗" : "✓"); title = (it.text || "Submission audit") + who;
       body = d.note || d.reason ? <div className="x">{d.note || d.reason}</div> : null; break; }
     default: dot = D("#EEF1F0", "•"); title = it.kind + who; body = it.text ? <div className="x">{it.text}</div> : null;
   }
@@ -10893,7 +10893,7 @@ function HistEvent({ it, onEdit, onFile }) {
 const HIST_ORDER_KEY = "brahmastra:history-order";
 /* Owner, 16 Dec 2026: the timeline is split in two so it does not get messy. Audit = QA audits, rework, rebuttals, verdicts and
    supervisor returns marked as an error. Operations = everything else. An error return shows in both: it moved the claim too. */
-const HIST_AUDIT_KINDS = new Set(["qa_audit", "qa_rework", "qa_rebut", "qa_verdict", "pqa_audit", "pqa_fixed", "pqa_rebut", "pqa_verdict", "sqa_audit", "sqa_fixed", "sqa_rebut", "sqa_verdict"]);
+const HIST_AUDIT_KINDS = new Set(["qa_audit", "qa_rework", "qa_rebut", "qa_verdict", "pqa_audit", "pqa_fixed", "pqa_rebut", "pqa_verdict", "sqa_audit", "sqa_fixed", "sqa_rebut", "sqa_verdict", "qa_fixed"]);
 const histIsAudit = (it) => HIST_AUDIT_KINDS.has(it.kind) || (it.kind === "returned_to_biller" && it.data && it.data.kind === "error");
 const histIsOps = (it) => !HIST_AUDIT_KINDS.has(it.kind);
 function ClaimHistory({ claimId, claim, me, version, audit }) {
@@ -10959,6 +10959,8 @@ const fmtDue = (h) => { const ms = h.due_at - Date.now(); const a = Math.abs(ms)
 /* Client profile: who does payment posting and submission for this client. */
 const isSmeUI = (u) => /\bsme\b|subject matter/i.test((u && u.designation) || "");
 /* A share taken back or made view only: the client's claims on that person's list went back to the pool (the server says how many). */
+/* a take-back leaves the claims whose biller still owes the QA rework (2.349.0) */
+const keptRework = (r) => (r && r.kept ? ` ${plural(r.kept, "claim")} stayed: QA rework still to do.` : "");
 const backToPool = (r) => (r && r.returned ? ` ${plural(r.returned, "claim")} on their list went back to the pool.` : "");
 /* Who else a client is shared with (crossover spans): chips with view / edit, and the share form for team leads and up. */
 function AccessRow({ c, ctx, me, onSaved, dir }) {
@@ -13316,7 +13318,7 @@ function ClaimDrawer({ id, ctx, me, onClose, onChanged }) {
                 <span className="cv-sec" style={{ margin: 0 }}>Team lead actions</span>
                 <Combo sm width={220} value={user} onChange={setUser} placeholder="Assign to…" options={ctx.users.filter((u) => u.active && (u.role === "user" || u.id === me.id)).map((u) => ({ id: u.id, label: u.name, sub: u.designation || undefined }))} />
                 <button className="btn sm primary" disabled={!user || busy} onClick={() => act("Assigned.", () => rpc("alloc.reassign", { ids: [id], user_id: user }), c.state === "closed" || c.state === "excluded" ? `Not assigned: this claim is ${c.state === "closed" ? "closed" : "excluded from the inventory"}. Reopen it first, then assign it.` : c.state === "in_process" ? "Not assigned: this claim is with Payment posting or Submission now." : c.assigned_to === user && (c.state === "assigned" || c.state === "in_progress") ? `Nothing changed: this claim is already on ${(ctx.users.find((u) => u.id === user) || {}).name || "that person"}'s list.` : "")}>Assign</button>
-                {(c.state === "assigned" || c.state === "in_progress") && <button className="btn sm" disabled={busy} onClick={() => act("Unassigned.", () => rpc("alloc.unassign", { ids: [id] }), "Nothing to unassign: the claim is no longer on anyone's list.")}>Unassign</button>}
+                {(c.state === "assigned" || c.state === "in_progress") && <button className="btn sm" disabled={busy} onClick={() => act("Unassigned.", () => rpc("alloc.unassign", { ids: [id] }), "Nothing to unassign: the claim is on nobody's list, or its biller still has QA rework to do on it.")}>Unassign</button>}
                 {!atDesk && !c.locked && (c.state === "closed" || c.state === "excluded" || c.state === "completed") && <button className="btn sm" disabled={busy} onClick={() => act("Reopened.", () => rpc("claims.setState", { ids: [id], state: "open" }))}>Reopen</button>}
                 {!atDesk && c.state !== "closed" && <button className="btn sm danger" disabled={busy} onClick={() => act("Closed.", () => rpc("claims.setState", { ids: [id], state: "closed" }))}>Close</button>}
                 {!atDesk && c.state !== "excluded" && c.state !== "closed" && <button className="btn sm" disabled={busy} onClick={() => act("Excluded.", () => rpc("claims.setState", { ids: [id], state: "excluded" }))}>Exclude</button>}
@@ -13936,7 +13938,7 @@ function AllocateView({ ctx, params, go, embedded }) {
     } catch (e) { toast(e.message, "err"); }
     setApplying(false);
   };
-  const unassignUser = async (u) => { try { const r = await rpc("alloc.unassign", { user_id: u.user_id, client_id: clientId }); toast(`Returned ${fmtInt(r.changed)} unworked claims from ${u.name} to the pool.`); stats.reload(); loadPool(); setTeamTick((t) => t + 1); } catch (e) { toast(e.message, "err"); } };
+  const unassignUser = async (u) => { try { const r = await rpc("alloc.unassign", { user_id: u.user_id, client_id: clientId }); toast(`Returned ${fmtInt(r.changed)} unworked claims from ${u.name} to the pool.` + keptRework(r)); stats.reload(); loadPool(); setTeamTick((t) => t + 1); } catch (e) { toast(e.message, "err"); } };
   const ToggleSet = ({ obj, keyName, label, onChange }) => <label className="check small"><input type="checkbox" checked={obj[keyName] !== false} onChange={(e) => onChange(keyName, e.target.checked)} /> {label}</label>;
   const sel = filtered;
   return (
@@ -16339,7 +16341,7 @@ const istDay = (ms) => new Date(ms + 330 * 60000).toISOString().slice(0, 10);
 function MyQuality({ onChanged, onOpen }) {
   const q = useRpc("qaa.mine", {}, []);
   const d = q.data, [rb, setRb] = useState(null);
-  const accept = async (id) => { try { await rpc("qaa.accept", { id }); toast("Accepted. Fix the claim: it is first on your list."); q.reload(); onChanged(); } catch (e) { toast(e.message, "err"); } };
+  const accept = async (id) => { try { await rpc("qaa.accept", { id }); toast("Accepted. The claim is under QA rework to do on My day."); q.reload(); onChanged(); } catch (e) { toast(e.message, "err"); } };
   return <div className="stack">
     <ErrorBox error={q.error} />{q.loading && !d && <Loading />}
     {d && <>
@@ -16348,7 +16350,7 @@ function MyQuality({ onChanged, onOpen }) {
         <Kpi label="Last 7 days" value={qaPctUi(d.week.score)} sub={plural(d.week.audits, "audit")} />
         <Kpi label="Fatal / Major / Non-fatal" value={d.month.fatal + " / " + d.month.major + " / " + d.month.nonfatal} sub="this month" />
         <Kpi label="My top error" value={d.month.top_error || "–"} sub={d.month.errors[0] ? d.month.errors[0].n + " times" : ""} />
-        <Kpi label="Rework to do" value={fmtInt(d.rework_open)} tone={d.rework_open ? "bad" : ""} sub="first on my list" />
+        <Kpi label="Rework to do" value={fmtInt(d.rework_open)} tone={d.rework_open ? "bad" : ""} sub="on My day" />
       </div>
       <div className="card tight"><div className="row" style={{ gap: 8 }}><b>My audited claims</b>
         <CsvBtn rows={d.rows} name="My audited claims" style={{ marginLeft: "auto" }} make={(a) => ({ "Claim #": a.claim_no || "", Client: a.client_name || "", Worked: a.worked_at ? istDay(a.worked_at) : "", ...audScoreCsv(a.score, a.errors), "Error notes": (a.errors || []).map((e) => e.name + ": " + (e.note || "")).join(" | "), "QA note": a.qa_note || "", Suggestion: a.suggestion || "",
@@ -16404,11 +16406,11 @@ function AuditRework({ onOpen }) {
   const q = useRpc("qaa.rework", {}, []), rows = (q.data && q.data.rows) || [];
   const open = rows.filter((r) => !r.done_at).length;
   return <div className="card tight"><ErrorBox error={q.error} />{q.loading && !q.data && <Loading />}
-    <div className="row" style={{ gap: 8 }}><div className="small muted">{plural(open, "rework")} open · {plural(rows.length - open, "done")}. Done once the biller saves an entry on the claim after the audit.</div>
-      <CsvBtn rows={rows} name="Audit rework" style={{ marginLeft: "auto" }} make={(r) => ({ "Claim #": r.claim_no || "", Biller: r.biller_name || "", Client: r.client_name || "", Audited: fmtWhen(r.submitted_at), Auditor: r.auditor_name || "", ...audScoreCsv(r.score, r.errors), ...audSayCsv(r.errors, r.qa_note, r.suggestion), State: r.done_at ? "Done " + fmtWhen(r.done_at) : "Open" })} /></div>
+    <div className="row" style={{ gap: 8 }}><div className="small muted">{plural(open, "rework")} open · {plural(rows.length - open, "done")}. Done once the biller saves an entry on the claim after the audit, or marks it fixed when a desk has it.</div>
+      <CsvBtn rows={rows} name="Audit rework" style={{ marginLeft: "auto" }} make={(r) => ({ "Claim #": r.claim_no || "", Biller: r.biller_name || "", Client: r.client_name || "", Audited: fmtWhen(r.submitted_at), Auditor: r.auditor_name || "", ...audScoreCsv(r.score, r.errors), ...audSayCsv(r.errors, r.qa_note, r.suggestion), State: r.done_at ? "Done " + fmtWhen(r.done_at) : "Open", "What was fixed": r.fixed_note || "" })} /></div>
     <div className="table-wrap mt8"><table className="t"><thead><tr><th>Claim #</th><th>Biller</th><th>Client</th><th>Audited</th><th>Score</th><th>State</th><th></th></tr></thead>
       <tbody>{rows.map((r) => <tr key={r.id}><td className="mono small">{r.claim_no}</td><td>{r.biller_name}</td><td className="small">{r.client_name}</td><td className="small">{fmtWhen(r.submitted_at)}</td><td>{qaPctUi(r.score)}</td>
-        <td>{r.done_at ? <span className="badge green">Done {fmtWhen(r.done_at)}</span> : <span className="badge red">Open</span>}</td><td><button className="btn sm link" onClick={() => onOpen(r.note_id)}>Audit</button></td></tr>)}
+        <td>{r.done_at ? <><span className="badge green">Done {fmtWhen(r.done_at)}</span>{r.fixed_note && <div className="tiny muted">{r.fixed_note}</div>}</> : <span className="badge red">Open</span>}</td><td><button className="btn sm link" onClick={() => onOpen(r.note_id)}>Audit</button></td></tr>)}
         {q.data && !rows.length && <tr><td colSpan={7}><Empty>No rework asked.</Empty></td></tr>}</tbody></table></div></div>;
 }
 function AuditReports({ meta }) {
@@ -20259,6 +20261,30 @@ function MyRechecks({ ctx, me }) {
     </div>
   );
 }
+/* My day: every claim QA sent back for rework, with where it is now (owner, 30 Dec 2026: 14 in rework, only 6 on the user's list). On
+   the list: Open and fix (an entry saved closes the rework). With a desk, closed or with someone else: Fixed it, with a note. */
+function MyRework({ ctx, me, onOpen, tick }) {
+  const q = useRpc("qaa.myRework", {}, [tick]);
+  const [say, setSay] = useState(null), [view, setView] = useState(null);
+  const rows = (q.data && q.data.rows) || [], away = rows.filter((r) => !r.on_list).length;
+  if (q.error) return <ErrorBox error={q.error} />;
+  if (!rows.length) return null;
+  return (
+    <div className="card tight" data-tour="my-rework">
+      <h3 style={{ margin: 0 }}>↺ QA rework to do <span className="badge red" style={{ marginLeft: 6 }}>{rows.length}</span></h3>
+      <div className="sub">Every claim the audit sent back to you. {rows.length - away} on your list{away ? <>, {away} somewhere else: correct your work, then press <b>Fixed it</b></> : null}.</div>
+      <div className="table-wrap mt8"><table className="t"><thead><tr><th>Claim #</th><th>Patient</th><th>Carrier / Plan</th><th>What to fix</th><th>Audited</th><th>Where it is</th><th></th></tr></thead>
+        <tbody>{rows.map((r) => <tr key={r.id}><td className="mono small">{r.claim_no || "–"}</td><td>{r.patient}<div className="tiny muted">{[r.client_name, r.location_name].filter(Boolean).join(" · ")}</div></td><td className="small"><Ins r={r} /></td>
+          <td className="small" style={{ maxWidth: 340 }}><QaErrBadges errors={r.errors} />{r.qa_note && <div className="tiny muted">{r.qa_note}</div>}</td>
+          <td className="small">{r.auditor_name}<div className="tiny muted">{fmtWhen(r.submitted_at)}</div></td>
+          <td><span className={"badge " + (r.on_list ? "teal" : "amber")}>{r.where}</span></td>
+          <td className="r" style={{ whiteSpace: "nowrap" }}>{r.on_list ? <button className="btn sm primary" onClick={() => onOpen(r.claim_id)}>Open and fix</button>
+            : <><button className="btn sm" onClick={() => setView(r.claim_id)}>Open claim</button> <button className="btn sm primary" onClick={() => setSay(r)}>Fixed it</button></>}</td></tr>)}</tbody></table></div>
+      {say && <PqaSayModal title={"Fixed · claim " + say.claim_no} sub="Correct your work first. The claim stays where it is." label="What you fixed" onClose={() => setSay(null)} onSay={async (note) => { await rpc("qaa.fixed", { id: say.id, note }); toast("Rework done."); q.reload(); }} />}
+      {view && <ClaimDrawer id={view} ctx={ctx} me={me} onClose={() => { setView(null); q.reload(); }} onChanged={() => q.reload()} />}
+    </div>
+  );
+}
 /* The working day My day counts: it starts at 05:00 IST, so a night shift (18:30 to 03:30) is one day and "Worked today" does
    not drop to 0 at midnight. A night shift that ends later (22:30 to 07:30) keeps its day to an hour and a half after it ends,
    as Team status and Live status count it. */
@@ -20330,6 +20356,7 @@ function QueueView({ ctx, me, go, refreshTasks }) {
       {emptyMsg && <div className="card"><Empty>{emptyMsg}</Empty></div>}
       {me.role !== "supervisor" && <MyStackCard />}
       <MyTasksPanel ctx={ctx} me={me} go={go} refreshTasks={refreshTasks} />
+      <MyRework ctx={ctx} me={me} onOpen={open} tick={list.data} />
       <MyRechecks ctx={ctx} me={me} />
       {patientOf && <PatientModal id={patientOf} ctx={ctx} me={me} onClose={() => setPatientOf(null)} onOpenClaim={(r) => { if (r.mine && ["assigned", "in_progress", "completed"].includes(r.state)) { setPatientOf(null); open(r.id); } }} />}
       {bundle && <WorkPanel key={bundle.claim.id} bundle={bundle} ctx={ctx} me={me} onPatient={() => setPatientOf(bundle.claim.id)} onDone={(mode) => { if (mode === null) return refreshBundle(); setBundle(null); refreshAll(); if (mode) next(); }} />}
