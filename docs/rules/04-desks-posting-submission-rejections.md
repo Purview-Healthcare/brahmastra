@@ -225,6 +225,18 @@ sent it (with the client's TAT). A claim still with a desk stays there: when Sub
 goes on that biller's list, first (Payment posting closes it instead), and the desk's notices go to
 that biller.
 
+**Client assistance from the review (owner, 31 Dec 2026, 2.310.0 / page 2.357.0: "in Sent it to tab give option to send this to client
+assistance").** A claim Payment posting, Submission or Rejections sent back also has **Client assistance** under Send it to. One line, why the
+client is needed, is a must (the four notes are optional then: owner, "directly to client assistance in mentioning one liner note"). When the
+submitter or poster picked Need client assistance in the ledger, Client assistance is picked and their words are in the line. The **claim page**
+gives the supervisor the same choices (Your review: what happens next?). The claim goes to **Client requests to send**, leaves
+Sent back to AR, and waits as "Waiting on client" on the desk that sent it back: that desk chases the client 3 working days after it is marked
+sent and works the claim when the client answers. Its ledger row comes then, not before. A claim a biller flagged that no desk sent back does
+not have it.
+**Who sent it (REC, 31 Dec 2026, 2.310.0).** "The biller who sent it" is only an active AR biller. A claim a desk sent to AR itself (from its ledger)
+has none: the box then shows **The person who sent it**, with their name and desk, picked by default, and the claim goes back on that person's list
+(to the desk's Responsible when that person no longer works the desk). A biller who left the client is shown as such and cannot be picked. (Checks: suite296, shot-reviewclient.cjs, WFT_REVIEW_CLIENT.)
+
 **Sent back to AR.** Need assistance from AR goes straight to the biller, first on their list with a notice, and also lands in the client's AR team leads' (and managers') **Needs attention →
 Sent back by Posting / Submission**: when, who sent it, the department, the reason and comment, the biller, and how many
 times the claim has come back. It counts on the Needs attention badge, turns red after 48 working hours, and leaves the
