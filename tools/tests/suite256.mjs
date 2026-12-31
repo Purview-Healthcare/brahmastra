@@ -47,7 +47,7 @@ const graph = async (url, init) => {
   if (m === "GET") return J({ values: Array.from({ length: Number(a[4]) - r0 }, (_, i) => Array.from({ length: c1 - c0 + 1 }, (_x, k) => { const v = (s.rows[r0 + i] || [])[c0 + k]; return v == null ? "" : v; })) });
   if (a[5] === "/format/protection") { if (s.prot) return J({ error: { message: "The sheet is protected" } }, 400); for (let c = c0; c <= c1; c++) body.locked ? s.unlocked.delete(c) : s.unlocked.add(c); return J({}); }
   if (a[5]) return J({});
-  if (body.columnHidden !== undefined) { if (OD.noHide) return J({ error: { message: "not now" } }, 503); if (r0 != null) return J({ error: { message: "whole columns only" } }, 400); if (s.prot) return J({ error: { message: "protected" } }, 400); for (let c = c0; c <= c1; c++) body.columnHidden ? s.hidden.add(c) : s.hidden.delete(c); return J({}); }
+  if (body.columnHidden !== undefined) { if (OD.noHide) return J({ error: { message: "not now" } }, 503); if (r0 == null) { OD.whole = (OD.whole || 0) + 1; return J({ error: { message: "a whole column: the answer is too big" } }, 500); } if (s.prot) return J({ error: { message: "protected" } }, 400); for (let c = c0; c <= c1; c++) body.columnHidden ? s.hidden.add(c) : s.hidden.delete(c); return J({}); }
   if (!body.values || body.values.some((x) => x.length !== c1 - c0 + 1) || (body.numberFormat && body.numberFormat.some((x) => x.length !== c1 - c0 + 1))) return J({ error: { message: "The range and the values do not match" } }, 400);
   body.values.forEach((row, i) => { const cur = s.rows[r0 + i] || []; row.forEach((v, k) => { if (typeof v === "object" && v !== null) throw new Error("an object in a cell"); cur[c0 + k] = v; }); s.rows[r0 + i] = Array.from(cur, (v) => (v == null ? "" : v)); });
   return J({});
