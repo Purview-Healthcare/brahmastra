@@ -337,7 +337,7 @@ payment posting". 14 glasses claims the client submits had gone to Submission.
   Submission, made only the desk item, so a desk that works from its ledger never saw the claim. Now the claim also gets a new row on that
   desk's ledger this month, as a biller's entry does: Posting on the Posting ledger, Submission and Rejections on the Submission ledger
   (EV has no ledger). The row says "From review (<team lead>): <next action>" or "Returned by <team lead>: <what to do>". No live
-  ledger this month: the desk item is made as before. (Check: suite277. Live workflow test, 2.311.0: the AR team lead sends a test
+  ledger this month: the desk item is made as before. (Check: suite277. Live workflow test, 2.314.0: the AR team lead sends a test
   claim back to Submission; it must be on the desk and a new row of the Submission ledger, in all three test clients; suite272.)
 - **The number on Sent back counts only the claims still to review** (2.146.0): a reviewed or given out claim stays in the list
   (Reviewed tab) until a biller saves an entry, but no longer counts.
