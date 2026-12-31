@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.300.0";
+const VERSION = "2.301.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -840,7 +840,7 @@ async function graphAppToken(env) {
   return (await tr.json()).access_token;
 }
 async function graphCall(tok, method, path, body) {
-  const r = await fetchT("https://graph.microsoft.com/v1.0" + path, { method, headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: body == null ? undefined : JSON.stringify(body) });
+  const r = await fetchT("https://graph.microsoft.com/v1.0" + path, { method, headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json", ...(tok && tok.session ? { "workbook-session-id": tok.session } : {}) }, body: body == null ? undefined : JSON.stringify(body) });
   if (!r.ok) { let t = ""; try { t = (await r.text()).slice(0, 240); } catch {} throw new ApiError(502, `Microsoft Graph ${method} ${path.split("?")[0].slice(0, 80)} failed (${r.status}${t ? ": " + t : ""})`); }
   if (r.status === 204) return null;
   return r.json();
@@ -1371,7 +1371,7 @@ const qaAuditOut = (a) => a && ({ id: a.id, note_id: a.note_id, claim_id: a.clai
 const reworkOnList = (a, user) => a.assigned_to === user.id && ["assigned", "in_progress", "completed"].includes(a.claim_state);
 const reworkWhere = (a) => a.claim_state === "in_process" ? (/^With /.test(a.state_reason || "") ? a.state_reason : /_back$/.test(a.handoff_status || "") ? "With the team lead (" + (DEPT_LABEL[a.handoff_status.replace(/_back$/, "")] || "desk") + ")" : "With a desk")
   : a.claim_state === "closed" ? (a.handoff_status === "posted" ? "Payment posted, closed" : "Closed") : a.claim_state === "open" || !a.assigned_to ? "In the pool: comes back to you" : a.holder ? "With " + a.holder : a.claim_state;
-/* An audit's rework is still to do (2.296.0, owner, 30 Dec 2026: 14 claims in rework, 6 on the user's list): asked, no rebuttal waiting,
+/* An audit's rework is still to do (2.301.0, owner, 30 Dec 2026: 14 claims in rework, 6 on the user's list): asked, no rebuttal waiting,
    not marked fixed, and no entry of that biller on the claim since. a: the qa_audits row. */
 const REWORK_OPEN = (a = "a") => `${a}.state = 'submitted' AND ${a}.rework = 1 AND ${a}.fixed_at IS NULL AND COALESCE(${a}.rb_state, '') NOT IN ('raised','reviewed')
   AND NOT EXISTS (SELECT 1 FROM notes rwn WHERE rwn.claim_id = ${a}.claim_id AND rwn.user_id = ${a}.biller_id AND rwn.kind = 'work' AND rwn.created_at > ${a}.submitted_at)`;
@@ -7987,7 +7987,7 @@ const COLS_FILES = {
 };
 const COLS_PROD = { ar: "ar", posting: "posting_prod", submission: "submission_prod", rejection: "rejection" };   // a scope's Production file
 const COLS_KIND = { text: "Text", number: "Number", money: "Amount ($)", date: "Date", list: "List", yesno: "Yes / No" };
-const COLS_MAX = 15, COLS_TRY_MS = 5 * 60000;
+const COLS_MAX = 15, COLS_TRY_MS = 5 * 60000, COLS_HOLD_MS = 40000;
 /* what Brahmastra uses a column for. 2.286.0 (owner, 30 Dec 2026: "No locks has to be there"): only said, every column can be taken off. It is hidden, so
    Brahmastra still reads and fills it; a ledger row is not asked for what is in a hidden column (colsQuiet). A ledger's come from its layout */
 const COLS_ID = "It says which claim the row is.", COLS_COUNT = "Brahmastra counts the work from it.", COLS_AUTO = "Brahmastra fills it.", COLS_NEED = "Brahmastra needs it to work the row.";
@@ -8177,12 +8177,17 @@ async function colsMay(env, user, clientId, file) {
 }
 /* ---- the Excel files */
 const colsTodo = async (env, clientId, files) => { try { await run(env, `UPDATE client_columns SET todo = 1, next_at = 0, tries = 0 WHERE client_id = ? AND file IN ${IN_LIST}`, clientId, listArg(files.filter(Boolean))); } catch (e) { console.log("Report columns: " + errText(e)); } };
-/* one sheet: hidden and shown columns, and the new headers after the last one. Safe to run again: only what differs is new */
-async function colsToSheet(tok, base, cfg, layout, isLedger) {
+/* a sheet's header row: its number (from 0), its keys and where each one is */
+async function colsHeads(tok, base, layout) {
   const top = await graphCall(tok, "GET", base + "/range(address='A1:CZ8')?$select=values"), vals = (top && top.values) || [], known = new Set(layout.map((c) => c.k));
   let hi = -1, best = 2; vals.forEach((r, i) => { const n = colsKeys(r).filter((k) => known.has(k)).length; if (n > best) { best = n; hi = i; } });
   if (hi < 0) throw new ApiError(409, "Its header row was not found.");
   const keys = colsKeys(vals[hi]), at = new Map(keys.map((k, i) => [k, i]).filter(([k]) => k));
+  return { hi, keys, at };
+}
+/* one sheet: hidden and shown columns, and the new headers after the last one. Safe to run again: only what differs is new */
+async function colsToSheet(tok, base, cfg, layout, isLedger) {
+  const { hi, keys, at } = await colsHeads(tok, base, layout);
   let w = keys.length; while (w > 0 && !keys[w - 1]) w--;
   const fresh = cfg.add.filter((a) => !at.has(a.h)), want = new Map();
   for (const k of new Set([...cfg.hid, ...cfg.hide])) if (at.has(k)) want.set(at.get(k), cfg.hide.has(k));
@@ -8199,12 +8204,115 @@ async function colsToSheet(tok, base, cfg, layout, isLedger) {
       try { await graphCall(tok, "PATCH", base + `/range(address='${one1}')/format/font`, { bold: true, color: "#FFFFFF" }); await graphCall(tok, "PATCH", base + `/range(address='${one1}')/format/fill`, { color: "#111B4D" });
         await graphCall(tok, "PATCH", base + `/range(address='${whole}')/format`, { columnWidth: 96 }); } catch (e) {}
     }
-    const cols = [...want.keys()].sort((a, b) => a - b), runs = [];
-    for (const c of cols) { const l = runs[runs.length - 1]; if (l && l.b === c - 1 && l.hide === want.get(c)) l.b = c; else runs.push({ a: c, b: c, hide: want.get(c) }); }
-    for (const x of runs) await graphCall(tok, "PATCH", base + `/range(address='${colLetter(x.a + 1)}:${colLetter(x.b + 1)}')`, { columnHidden: x.hide });
+    // one column at a time, and through ONE cell of it (its header), never "B:B" (31 Dec 2026, a real client's ledger): OneDrive answers a change of a whole
+    // column with the million cells in it, which is more than the server can hold, so the run died there without an error, the sheet stayed unprotected
+    // and nothing after the first column was done, at every try. Hiding one cell's column hides the whole column. One that is refused, or did not take,
+    // never stops the rest: its width goes to nothing, which looks the same in Excel. What still fails is tried again
+    let bad1 = null;
+    for (const c of [...want.keys()].sort((x, y) => x - y)) {
+      const l = colLetter(c + 1), hide = want.get(c);
+      try { const r = await graphCall(tok, "PATCH", base + `/range(address='${l}${hi + 1}:${l}${hi + 1}')`, { columnHidden: hide }); if (r && r.columnHidden === !hide) throw new ApiError(502, `Excel did not ${hide ? "hide" : "show"} column ${l}.`); }
+      catch (e) { try { await graphCall(tok, "PATCH", base + `/range(address='${l}:${l}')/format`, { columnWidth: hide ? 0 : 84 }); } catch (e2) { bad1 = bad1 || e; } }
+    }
+    if (bad1) throw bad1;
   } finally { if (isLedger) await ledgerProtect(tok, base, true); }
 }
 const colsBook = (t) => `/drives/${encodeURIComponent(t.driveId)}/items/${encodeURIComponent(t.itemId)}/workbook/worksheets`;
+/* ---- a client's own List and Yes / No columns are real drop downs in the Excel (2.300.0; owner, 30 Dec 2026, on a real client: "i removed cpt column and added
+   dropdown test 1 and dropdown test 2": only the title went in). Microsoft Graph cannot make a drop down, so the file itself gets it: the choices go on the hidden Lists
+   tab (COLS_SLOT columns, the column's name on top), and the sheet's own part of the .xlsx gets the rule that reads them. Later choices need the Lists tab only.
+   Never over somebody's typing: only when the file was still for a minute, only on the very version that was read (If-Match), and never while it is locked. */
+const COLS_SLOT = [15, 50], COLS_SLOT_N = 31, COLS_STILL_MS = 60000, COLS_FILE_MAX = 12e6;
+const colsDrops = (cfg) => cfg.add.filter((a) => a.k === "list" || a.k === "yesno").map((a) => ({ h: a.h, o: a.k === "yesno" ? ["Yes", "No"] : a.o || [] }));
+const colsSlotRef = (l) => `Lists!$${l}$2:$${l}$${COLS_SLOT_N}`;
+const colsSlots = async (tok, li) => { const a = colLetter(COLS_SLOT[0]), b = colLetter(COLS_SLOT[1]), r = await graphCall(tok, "GET", li + `/range(address='${a}1:${b}1')?$select=values`); return (((r && r.values) || [])[0] || []).map(xlStr); };
+async function colsSlotsToFile(tok, li, drops) {
+  if (!drops.length) return;
+  const have = await colsSlots(tok, li), names = new Set(drops.map((d) => d.h));
+  for (const d of drops) {
+    let i = have.indexOf(d.h); if (i < 0) i = have.findIndex((x) => !x); if (i < 0) i = have.findIndex((x) => !names.has(x)); if (i < 0) continue;
+    have[i] = d.h; const l = colLetter(COLS_SLOT[0] + i);
+    await writeRange(tok, li + `/range(address='${l}1:${l}${COLS_SLOT_N}')`, [[d.h], ...Array.from({ length: COLS_SLOT_N - 1 }, (_, k) => [d.o[k] || ""])]);
+  }
+}
+/* an .xlsx is a zip: its parts, and the same zip again with some parts changed (the others are copied as they are) */
+const ZIP_CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const zipCrc = (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = ZIP_CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+const zipPipe = async (b, stream) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(stream)).arrayBuffer());
+function zipOpen(b) {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), bad1 = () => new ApiError(502, "The Excel file could not be opened."); let e = b.length - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw bad1();
+  const n = v.getUint16(e + 10, true), out = []; let p = v.getUint32(e + 16, true); if (n === 0xffff || p === 0xffffffff) throw bad1();
+  for (let i = 0; i < n; i++) {
+    if (v.getUint32(p, true) !== 0x02014b50) throw bad1();
+    const nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), at = v.getUint32(p + 42, true), size = v.getUint32(p + 20, true), from = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), name = b.slice(p + 46, p + 46 + nl);
+    if (size === 0xffffffff || at === 0xffffffff || (v.getUint16(p + 8, true) & 1)) throw bad1();
+    out.push({ name: new TextDecoder().decode(name), raw: name, flag: v.getUint16(p + 8, true) & 0x800, how: v.getUint16(p + 10, true), time: v.getUint32(p + 12, true), crc: v.getUint32(p + 16, true), full: v.getUint32(p + 24, true), data: b.subarray(from, from + size) });
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+const zipText = async (z, name) => { const x = z.find((y) => y.name.toLowerCase() === name.toLowerCase()); if (!x) throw new ApiError(502, "The Excel file has no " + name + "."); return new TextDecoder().decode(x.how === 8 ? await zipPipe(x.data, new DecompressionStream("deflate-raw")) : x.data); };
+async function zipSet(z, name, text) { const x = z.find((y) => y.name.toLowerCase() === name.toLowerCase()), b = new TextEncoder().encode(text); x.crc = zipCrc(b); x.full = b.length; x.how = 8; x.data = await zipPipe(b, new CompressionStream("deflate-raw")); }
+function zipMake(z) {
+  const size = z.reduce((a, x) => a + 76 + x.raw.length * 2 + x.data.length, 22), out = new Uint8Array(size), v = new DataView(out.buffer), ats = []; let p = 0;
+  const same = (x, q) => { v.setUint16(q, x.flag, true); v.setUint16(q + 2, x.how, true); v.setUint32(q + 4, x.time, true); v.setUint32(q + 8, x.crc, true); v.setUint32(q + 12, x.data.length, true); v.setUint32(q + 16, x.full, true); v.setUint16(q + 20, x.raw.length, true); };
+  for (const x of z) { ats.push(p); v.setUint32(p, 0x04034b50, true); v.setUint16(p + 4, 20, true); same(x, p + 6); out.set(x.raw, p + 30); out.set(x.data, p + 30 + x.raw.length); p += 30 + x.raw.length + x.data.length; }
+  const dir = p;
+  z.forEach((x, i) => { v.setUint32(p, 0x02014b50, true); v.setUint16(p + 4, 20, true); v.setUint16(p + 6, 20, true); same(x, p + 8); v.setUint32(p + 42, ats[i], true); out.set(x.raw, p + 46); p += 46 + x.raw.length; });
+  v.setUint32(p, 0x06054b50, true); v.setUint16(p + 8, z.length, true); v.setUint16(p + 10, z.length, true); v.setUint32(p + 12, p - dir, true); v.setUint32(p + 16, dir, true);
+  return out;
+}
+/* a sheet's XML with exactly these drop downs of the client's own: [{ l: its column's letter, s: its Lists column }], from this row on. null: it has them already */
+function colsDropXml(xml, want, row) {
+  const slots = new Set(); for (let i = COLS_SLOT[0]; i <= COLS_SLOT[1]; i++) slots.add(colLetter(i));
+  const slotOf = (dv) => { const m = dv.match(/Lists'?!\$([A-Z]{1,2})\$2:\$([A-Z]{1,2})\$(\d+)/); return m && m[1] === m[2] && Number(m[3]) === COLS_SLOT_N && slots.has(m[1]) ? m[1] : ""; };
+  const covers = (dv) => new Set((((dv.match(/<xm:sqref>([^<]*)</) || dv.match(/\ssqref="([^"]*)"/) || [])[1] || "").match(/[A-Z]+(?=\d)/g)) || []);
+  const DV = /<(x14:)?dataValidation\b[^>]*?(?:\/>|>[\s\S]*?<\/\1dataValidation>)/g, have = new Map();
+  for (const m of xml.match(DV) || []) { const s = slotOf(m); if (s) have.set(s, covers(m)); }
+  if (want.length === have.size && want.every((w) => have.has(w.s) && have.get(w.s).size === 1 && have.get(w.s).has(w.l))) return null;
+  let out = xml.replace(DV, (m) => (slotOf(m) ? "" : m));
+  // a group that lost its rules says the right number, and an empty one goes
+  out = out.replace(/<(x14:)?dataValidations\b([^>]*)>([\s\S]*?)<\/\1dataValidations>/g, (m, x, at, body) => { const n = (body.match(/<(?:x14:)?dataValidation\b/g) || []).length; return n ? `<${x || ""}dataValidations${at.replace(/\scount="\d+"/, "")} count="${n}">${body}</${x || ""}dataValidations>` : ""; })
+    .replace(/<ext\b[^>]*>\s*<\/ext>/g, "").replace(/<extLst>\s*<\/extLst>/g, "");
+  if (!want.length) return out;
+  const mine = want.map((w) => `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="Pick from the list" error="Pick a value from the list." sqref="${w.l}${row}:${w.l}5002"><formula1>${colsSlotRef(w.s)}</formula1></dataValidation>`).join("");
+  const g = out.match(/<dataValidations\b([^>]*)>([\s\S]*?)<\/dataValidations>/);
+  if (g) return out.replace(g[0], () => `<dataValidations${g[1].replace(/\scount="\d+"/, "")} count="${(g[2].match(/<dataValidation\b/g) || []).length + want.length}">${g[2]}${mine}</dataValidations>`);
+  // its place in the sheet's fixed order: after the cells, merged cells and colour rules, before links, margins and the rest
+  const cf = out.lastIndexOf("</conditionalFormatting>"), from = cf >= 0 ? cf + 24 : Math.max(out.indexOf("</sheetData>"), out.indexOf("<sheetData/>")), k = out.slice(from).search(/<(?:hyperlinks|printOptions|pageMargins|pageSetup|headerFooter|rowBreaks|colBreaks|customProperties|cellWatches|ignoredErrors|smartTags|drawing|legacyDrawing|legacyDrawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b|<\/worksheet>/);
+  if (from < 0 || k < 0) throw new ApiError(502, "The Excel file could not be read.");
+  return out.slice(0, from + k) + `<dataValidations count="${want.length}">${mine}</dataValidations>` + out.slice(from + k);
+}
+/* the file as OneDrive has it now, and the part of the zip a sheet is in */
+async function xlsxGet(tok, at) { const r = await fetchT("https://graph.microsoft.com/v1.0" + at + "/content", { headers: { Authorization: "Bearer " + tok } }); if (!r.ok) throw new ApiError(502, "OneDrive did not give the file (" + r.status + ")."); return zipOpen(new Uint8Array(await r.arrayBuffer())); }
+async function xlsxPart(z, sheet) {
+  const wb = await zipText(z, "xl/workbook.xml"), rels = await zipText(z, "xl/_rels/workbook.xml.rels"), attr = (tag, k) => ((tag || "").match(new RegExp("\\s" + k + '="([^"]*)"')) || [])[1] || "";
+  const tag = (wb.match(/<sheet\b[^>]*>/g) || []).find((x) => attr(x, "name").replace(/&apos;/g, "'").replace(/&amp;/g, "&") === sheet), rel = tag && (rels.match(/<Relationship\b[^>]*>/g) || []).find((x) => attr(x, "Id") === attr(tag, "r:id"));
+  if (!rel) throw new ApiError(502, "The Excel file has no " + sheet + " sheet.");
+  const t = attr(rel, "Target"); return t.startsWith("/") ? t.slice(1) : "xl/" + t;
+}
+const colsLater = (msg) => Object.assign(new ApiError(409, msg), { later: true });
+async function colsDropsToFile(tok, t, li, sheets, cfg, layout) {
+  const drops = colsDrops(cfg); if (!drops.length && !cfg.gone.length) return;
+  const slots = await colsSlots(tok, li); if (!slots.some(Boolean)) return;
+  const at = `/drives/${encodeURIComponent(t.driveId)}/items/${encodeURIComponent(t.itemId)}`, it = await graphCall(tok, "GET", at + "?$select=id,size,eTag,lastModifiedDateTime");
+  if (it.size > COLS_FILE_MAX) throw new ApiError(502, "The Excel file is too big for a new drop down.");
+  const url = "https://graph.microsoft.com/v1.0" + at + "/content", z = await xlsxGet(tok, at);
+  let n = 0;
+  for (const s of sheets) {
+    const top = await colsHeads(tok, s.base, layout), part = await xlsxPart(z, s.name), xml = await zipText(z, part), want = [];
+    for (const d of drops) { const c = top.at.get(d.h), i = slots.indexOf(d.h); if (c == null || i < 0) continue; const l = colLetter(c + 1); if (!new RegExp(`\\sr="${l}${top.hi + 1}"`).test(xml)) throw colsLater("OneDrive is still saving the file."); want.push({ l, s: colLetter(COLS_SLOT[0] + i) }); }
+    const made = colsDropXml(xml, want, top.hi + 2); if (made != null) { await zipSet(z, part, made); n++; }
+  }
+  if (!n) return;
+  // somebody works in it, or Brahmastra wrote in it just now: OneDrive must have it whole first
+  if (Date.now() - Date.parse(it.lastModifiedDateTime || 0) < COLS_STILL_MS) throw colsLater("The file was changed a moment ago.");
+  const w = await fetchT(url, { method: "PUT", headers: { Authorization: "Bearer " + tok, "If-Match": it.eTag || "", "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }, body: zipMake(z) });
+  if (w.status === 412 || w.status === 409) throw colsLater("The file was changed meanwhile.");
+  if (!w.ok) throw new ApiError(502, w.status === 423 ? "The file is open in Excel: the new drop down goes in when it is closed." : "OneDrive did not take the drop down (" + w.status + ").");
+}
 /* the client's blank appointment sheet, still as Brahmastra made it: one tab, only the header row, only known columns */
 async function colsBlankOurs(tok, t, tabs, cfg) {
   if (tabs.length !== 1) return false;
@@ -8215,27 +8323,42 @@ async function colsBlankNew(tok, t) {
   const r = await fetchT(`https://graph.microsoft.com/v1.0/drives/${encodeURIComponent(t.driveId)}/items/${encodeURIComponent(t.itemId)}/content`, { method: "PUT", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }, body: b64Bytes(APT_TPL_B64) });
   if (!r.ok) throw new ApiError(502, "OneDrive did not save the blank sheet (" + r.status + ").");
 }
+/* many small writes in one workbook go in one session: OneDrive opens the file once, not at every call. Without one it works too, only slower */
+async function graphSession(tok, t, fn) {
+  const at = `/drives/${encodeURIComponent(t.driveId)}/items/${encodeURIComponent(t.itemId)}/workbook`; let id = "";
+  try { const r = await graphCall(tok, "POST", at + "/createSession", { persistChanges: true }); id = (r && r.id) || ""; } catch (e) { /* no session */ }
+  if (!id) return fn(tok);
+  const own = Object.assign(new String(tok), { session: id });
+  try { return await fn(own); } finally { try { await graphCall(own, "POST", at + "/closeSession", {}); } catch (e) { /* it closes by itself */ } }
+}
 /* one Excel file gets the client's columns (its first tab, the desk's own tab, or the ledger's sheets) */
-async function colsToFile(env, tok, t, clientId, file, cfg0, layout) {
+async function colsToFile(env, tok, t, clientId, file, cfg0, layout, lockMs = LEDGER_LOCK_MS) {
   const F = COLS_FILES[file], cfg = COLS_PLANNED(file) && !cfg0.hide.has(PLAN_COL) && !colsOwnPlan(cfg0.add) ? { ...cfg0, add: [{ h: PLAN_COL, k: "text" }, ...cfg0.add] } : cfg0;
+  // the columns and choices are in, only a drop down is left: not written again each time (that would keep the file from being still)
+  const step = file + "#cols", half = async () => (F.kind || file === "ev") && one(env, "SELECT 1 AS y FROM client_column_files WHERE client_id = ? AND file = ? AND item_id = ? AND v = ?", clientId, step, t.itemId, cfg.v),
+    halfDone = () => run(env, "INSERT OR REPLACE INTO client_column_files (client_id, file, item_id, v, at) VALUES (?,?,?,?,?)", clientId, step, t.itemId, cfg.v, Date.now());
   if (t.ledger) {
     // never while the ledger's own sync writes in it
-    const now = Date.now();
-    if (!changesOf(await run(env, "UPDATE ledgers SET sync_lock = ? WHERE id = ? AND (sync_lock IS NULL OR sync_lock < ?)", now, t.ledger.id, now - LEDGER_LOCK_MS))) throw new ApiError(409, "The ledger is being synced.");
-    try { const two = ledgerIsTwo(t.ledger); for (const s of two ? [LEDGER_TWO.fresh.name, LEDGER_TWO.ar.name] : ["Ledger"]) await colsToSheet(tok, ledgerSheetBase(t.ledger, s), cfg, layout, true);
-      await colsListsToFile(tok, ledgerSheetBase(t.ledger, "Lists"), colsLists(file, { two }), cfg.lists, 600); }
+    // (a run right after a save can be cut off after 30 seconds: its lock ends soon after, so the next minute's run goes on)
+    const at0 = Date.now(), now = at0 - LEDGER_LOCK_MS + lockMs;
+    if (!changesOf(await run(env, "UPDATE ledgers SET sync_lock = ? WHERE id = ? AND (sync_lock IS NULL OR sync_lock < ?)", now, t.ledger.id, at0 - LEDGER_LOCK_MS))) throw colsLater("The ledger is being synced.");
+    try { const two = ledgerIsTwo(t.ledger), names = two ? [LEDGER_TWO.fresh.name, LEDGER_TWO.ar.name] : ["Ledger"], li = ledgerSheetBase(t.ledger, "Lists");
+      if (!(await half())) { await graphSession(tok, t, async (tk) => { await colsListsToFile(tk, li, colsLists(file, { two }), cfg.lists, 600); await colsSlotsToFile(tk, li, colsDrops(cfg));
+        for (const s of names) await colsToSheet(tk, ledgerSheetBase(t.ledger, s), cfg, layout, true); }); await halfDone(); }
+      await colsDropsToFile(tok, t, li, names.map((n) => ({ name: n, base: ledgerSheetBase(t.ledger, n) })), cfg, layout); }
     finally { await run(env, "UPDATE ledgers SET sync_lock = NULL WHERE id = ? AND sync_lock = ?", t.ledger.id, now); }
   } else if (F.prod) { const d = deskSheetOf(F.prod); await colsToSheet(tok, (await deskSheetReady(tok, t, d.header, d.sheet)).ws, cfg, layout, false); }
   else {
     const look = async () => ((await graphCall(tok, "GET", colsBook(t) + "?$select=id,name,visibility")) || {}).value || [];
     let l = await look();
     // the blank sheet from before 2.286.0 has its choices inside the drop downs: a new blank one goes in its place, once, when nobody changed its columns by hand
-    if (t.blank && Object.keys(cfg.lists).length && !l.some((x) => x.name === "Lists") && await colsBlankOurs(tok, t, l, cfg)) { await colsBlankNew(tok, t); l = await look(); }
+    if (t.blank && (Object.keys(cfg.lists).length || colsDrops(cfg).length) && !l.some((x) => x.name === "Lists") && await colsBlankOurs(tok, t, l, cfg)) { await colsBlankNew(tok, t); l = await look(); }
     const s = (file === "ev" && l.find((x) => x.name === "EV Log")) || l.find((x) => !x.visibility || x.visibility === "Visible") || l[0];
     if (!s) throw new ApiError(400, "The workbook has no worksheet.");
-    await colsToSheet(tok, colsBook(t) + "/" + encodeURIComponent(s.id), cfg, layout, false);
-    const li = l.find((x) => x.name === "Lists"), month = l.some((x) => x.name === "EV Log");
-    if (li) await colsListsToFile(tok, colsBook(t) + "/" + encodeURIComponent(li.id), colsLists(file, { evMode: month ? "month" : "daily" }), cfg.lists, 200);
+    const li = l.find((x) => x.name === "Lists"), month = l.some((x) => x.name === "EV Log"), sb = colsBook(t) + "/" + encodeURIComponent(s.id), lb = li ? colsBook(t) + "/" + encodeURIComponent(li.id) : "";
+    if (!(await half())) { if (li) { await colsListsToFile(tok, lb, colsLists(file, { evMode: month ? "month" : "daily" }), cfg.lists, 200); await colsSlotsToFile(tok, lb, colsDrops(cfg)); }
+      await colsToSheet(tok, sb, cfg, layout, false); await halfDone(); }
+    if (li) await colsDropsToFile(tok, t, lb, [{ name: s.name, base: sb }], cfg, layout);
   }
   await run(env, "INSERT OR REPLACE INTO client_column_files (client_id, file, item_id, v, at) VALUES (?,?,?,?,?)", clientId, file, t.itemId, colsFileV(file, cfg.v), Date.now());
 }
@@ -8261,25 +8384,23 @@ async function colsTargets(env, tok, clientId, file, ctx) {
 const colsCtx = async (env, clientId, file) => { const c = clientId ? await one(env, "SELECT id, name, code, scope_json FROM clients WHERE id = ?", clientId) : null;
   return { client: c, two: file === "submission" && ledgerTwoClient(c), evMode: file === "ev" && c ? await colsEvMode(env, clientId) : "daily" }; };
 /* the client's files of one kind get its columns, some at a time; what is left or did not work waits for the every-minute run */
-async function colsApply(env, clientId, file, { max = 12, tok = null } = {}) {
+async function colsApply(env, clientId, file, { max = 12, tok = null, hold = COLS_TRY_MS } = {}) {
   const now = Date.now();
-  if (!changesOf(await run(env, "UPDATE client_columns SET next_at = ? WHERE client_id = ? AND file = ? AND todo = 1 AND next_at <= ?", now + COLS_TRY_MS, clientId, file, now))) return { left: 0 };
-  const cfg = await colsOf(env, clientId, file); let n = 0, left = 0, err = "";
+  if (!changesOf(await run(env, "UPDATE client_columns SET next_at = ? WHERE client_id = ? AND file = ? AND todo = 1 AND next_at <= ?", now + hold, clientId, file, now))) return { left: 0 };
+  const cfg = await colsOf(env, clientId, file); let left = 0, err = "", soon = false;
   try {
     const ctx = await colsCtx(env, clientId, file), layout = colsLayout(file, ctx);
     if (file === "ev" && ctx.evMode === "own") throw new ApiError(409, "This client uses its own sheets.");
     tok = tok || await graphAppToken(env);
     const done = new Set((await all(env, "SELECT item_id FROM client_column_files WHERE client_id = ? AND file = ? AND v = ?", clientId, file, colsFileV(file, cfg.v))).map((r) => r.item_id));
-    for (const t of await colsTargets(env, tok, clientId, file, ctx)) {
-      if (done.has(t.itemId)) continue;
-      if (n >= max) { left++; continue; }
-      n++;
-      try { await colsToFile(env, tok, t, clientId, file, cfg, layout); } catch (e) { left++; err = err || String((e && e.message) || e).slice(0, 300); }
-    }
+    const todo = (await colsTargets(env, tok, clientId, file, ctx)).filter((t) => !done.has(t.itemId)), go = todo.slice(0, max); left += todo.length - go.length;
+    // two files at a time: this month's and next month's ledger are both there soon
+    const next = async () => { for (let t; (t = go.shift());) { try { await colsToFile(env, tok, t, clientId, file, cfg, layout, Math.min(hold, LEDGER_LOCK_MS)); } catch (e) { left++; if (e && e.later) soon = true; else err = err || String((e && e.message) || e).slice(0, 300); } } };
+    await Promise.all([next(), next()]);
   } catch (e) { left++; err = String((e && e.message) || e).slice(0, 300); }
   // saved again meanwhile (v): that save is still to do
   if (!left) await run(env, "UPDATE client_columns SET todo = 0, error = '', tries = 0, done_at = ? WHERE client_id = ? AND file = ? AND v = ?", Date.now(), clientId, file, cfg.v);
-  else await run(env, "UPDATE client_columns SET next_at = ?, error = ?, tries = tries + ? WHERE client_id = ? AND file = ? AND v = ?", err ? Date.now() + Math.min(60, 2 ** Math.min(6, (cfg.row ? cfg.row.tries : 0) + 1)) * 60000 : 0, err, err ? 1 : 0, clientId, file, cfg.v);
+  else await run(env, "UPDATE client_columns SET next_at = ?, error = ?, tries = tries + ? WHERE client_id = ? AND file = ? AND v = ?", err ? Date.now() + Math.min(60, 2 ** Math.min(6, (cfg.row ? cfg.row.tries : 0) + 1)) * 60000 : soon ? Date.now() + 50000 : 0, err, err ? 1 : 0, clientId, file, cfg.v);
   await run(env, "UPDATE client_columns SET next_at = 0 WHERE client_id = ? AND file = ? AND todo = 1 AND v <> ?", clientId, file, cfg.v);
   return { left, err };
 }
@@ -14288,7 +14409,7 @@ async function ledgerMonthMake(env, month, limit, early) {
    (REC: two sheets; NAEC: upload and assign; all others: one sheet), and walks the claims from the Excel in OneDrive to the audit, each
    step as that role's person, through the same door the page uses (handleRequest), with the real automatic sync. Then it takes away
    everything it made. It writes, and deletes, ONLY what belongs to the ids below: a real client, claim or person is never touched. */
-const WFT_ID = "wft-", WFT_LIMIT_MS = 75 * 60000, WFT_READ_MS = 12 * 60000, WFT_STEPS_A_RUN = 6, WFT_STOP_MS = 25000, WFT_QUERIES = 350, WFT_RETRY = 4, WFT_HIST = 20;
+const WFT_ID = "wft-", WFT_LIMIT_MS = 100 * 60000, WFT_READ_MS = 12 * 60000, WFT_STEPS_A_RUN = 6, WFT_STOP_MS = 25000, WFT_QUERIES = 350, WFT_RETRY = 4, WFT_HIST = 20;
 const WFT_WAYS = { rec: { id: "wft-rec", name: "Test client REC way", code: "TREC", label: "REC way: two sheets" }, naec: { id: "wft-naec", name: "Test client NAEC way", code: "TNAEC", label: "NAEC way: upload and assign" },
   one: { id: "wft-one", name: "Test client one sheet", code: "TONE", label: "All other clients: one sheet" } };
 const WFT_PEOPLE = { al: ["Test AR Lead", "supervisor", "AR", "Team Lead"], bi: ["Test Biller", "user", "AR", "Agent"], sl: ["Test Submission Lead", "supervisor", "Submission", "Team Lead"], sb: ["Test Submission Backup", "supervisor", "Submission", "Team Lead"],
@@ -14657,10 +14778,26 @@ const WFT_WAY = ["The client's own way: paid closes in the PMS, resubmissions go
   if (mine.length) { await X.as("no", "handoffs.close", { id: mine[0].id, outcome: "complete", note: "Test: sent again", proof: { date: X.today, mode: "Electronic" } }); const d2 = ((await X.claims()).d || [])[0] || {}; X.check("That person sends it again, AR follows up", d2.handoff_status === "submitted" && !!d2.follow_up_on, d2.handoff_status); }
 }];
 const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_REWORK_DESK, WFT_AR_ROWS, WFT_CLOSE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_REWORK, WFT_LAST];
+/* a client's own columns, on the real Excel (owner, 30 Dec 2026: a column taken off and two drop downs added did not show in the file) */
+const WFT_COLS = ["A column off, two drop downs added: in the Excel", async (X, env) => {
+  const lg = await X.lg(), tok = await graphAppToken(env);
+  if (!X.w.cols) { const f = (await X.as("sl", "columns.get", { client_id: X.cid, file: "submission" })).files[0];
+    await X.as("sl", "columns.save", { client_id: X.cid, file: "submission", hide: ["Account # / MRN", "Payer ID", "CPT", "Claim kind"], add: [{ h: "Test list", k: "list", o: ["Test one", "Test two"] }, { h: "Test yes no", k: "yesno" }], lists: { mode: { off: ["Fax"], add: ["Test mode"] } }, seen: f.seen }); X.w.cols = Date.now(); return WFT_WAIT("Waiting for the Excel to have the columns"); }
+  const c = await one(env, "SELECT todo, error FROM client_columns WHERE client_id = ? AND file = 'submission'", X.cid);
+  if (c.todo && Date.now() - X.w.cols < WFT_READ_MS) return WFT_WAIT("Waiting for the Excel to have the columns");
+  X.check("The Excel has the changed columns", !c.todo, c.error || "still waiting"); if (c.todo) return;
+  const top = await colsHeads(tok, ledgerSheetBase(lg, "Ledger"), colsLayout("submission")), L = (h) => colLetter(top.at.get(h) + 1), off = [];
+  for (const h of ["Account # / MRN", "Payer ID", "CPT", "Claim kind"]) { const r = await graphCall(tok, "GET", ledgerSheetBase(lg, "Ledger") + `/range(address='${L(h)}${top.hi + 1}:${L(h)}${top.hi + 1}')?$select=columnHidden`); if (!r || r.columnHidden !== true) off.push(h); }
+  const li = await graphCall(tok, "GET", ledgerSheetBase(lg, "Lists") + "/range(address='C2:C20')?$select=values"), modes = ((li && li.values) || []).map((r) => xlStr(r[0]));
+  X.check("All four columns are hidden", !off.length, off); X.check("The new Mode choice is in, the one taken off is out", modes.includes("Test mode") && !modes.includes("Fax"), modes);
+  X.check("Both new columns are there", top.at.has("Test list") && top.at.has("Test yes no"), [...top.at.keys()].slice(-3));
+  const z = await xlsxGet(tok, `/drives/${encodeURIComponent(lg.drive_id)}/items/${encodeURIComponent(lg.item_id)}`), xml = await zipText(z, await xlsxPart(z, "Ledger")), want = ["Test list", "Test yes no"].map((h, i) => ({ l: L(h), s: colLetter(COLS_SLOT[0] + i) }));
+  X.check("Both are real drop downs", colsDropXml(xml, want, top.hi + 2) === null, want);
+}];
 const WFT_WALK = {
   rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), ...WFT_AR_PART],
   naec: [...WFT_MAKE, WFT_UPLOAD, wftAutoRead("the first read", WFT_NAEC_WHO), WFT_ASSIGN, wftWorkAll(["s1", "s2"]), ...WFT_AR_PART],
-  one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT, WFT_WAY],
+  one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT, WFT_WAY, WFT_COLS],
 };
 
 /* the real clients, only read: is each open claim with someone who works that client's desk? Counts, never a patient */
@@ -15328,7 +15465,7 @@ const OPS = {
     // the client's first ledger of this kind waited for this: it is made now, with the columns and choices in it; else the files that are there follow
     if (env.MS_CLIENT_SECRET && (r.live || wait)) {
       const c = wait ? await one(env, "SELECT active FROM clients WHERE id = ?", cid) : null;
-      const job = (wait && c && c.active ? ledgerMake(env, user, cid, payload.file, isoToday().slice(0, 7)) : colsApply(env, cid, payload.file)).catch((e) => console.log("Report columns: " + errText(e)));
+      const job = (wait && c && c.active ? ledgerMake(env, user, cid, payload.file, isoToday().slice(0, 7)) : colsApply(env, cid, payload.file, { hold: COLS_HOLD_MS })).catch((e) => console.log("Report columns: " + errText(e)));
       if (run_ctx && run_ctx.waitUntil) run_ctx.waitUntil(job); else await job;
     }
     return { ok: true, seen: r.seen, changes: r.changes, ...(r.same ? { same: true } : {}), ...(wait ? { ledger: true } : {}) };
@@ -15762,7 +15899,7 @@ const OPS = {
     await audit(env, user, "qa.verdict", a.client_id, `Rebuttal ${v} (${a.biller_name})`);
     return { ok: true, score: b.score };
   },
-  /* My day › QA rework to do (2.296.0): every rework this biller owes, wherever the claim is now. on_list: open it and save an entry;
+  /* My day › QA rework to do (2.301.0): every rework this biller owes, wherever the claim is now. on_list: open it and save an entry;
      otherwise the claim stays where it is (a desk works it, Posting closed it) and the biller corrects the work and marks it fixed. */
   "qaa.myRework": async ({ env, user }) => {
     const rows = await all(env, `SELECT a.*, c.claim_no, c.payer, c.plan, c.patient, c.dos, c.balance, c.state AS claim_state, c.handoff_status, c.state_reason, c.assigned_to, u.name AS holder, cl.name AS client_name, l.name AS location_name
@@ -20147,7 +20284,7 @@ const OPS = {
     return res;
   },
   "alloc.unassign": async ({ env, user, payload }) => {
-    // a claim whose biller still owes its QA rework stays on their list (2.296.0): it went to the pool, and on to other billers
+    // a claim whose biller still owes its QA rework stays on their list (2.301.0): it went to the pool, and on to other billers
     const now = Date.now(), free = ` AND NOT ${REWORK_HELD("claims")}`, freeC = ` AND NOT ${REWORK_HELD("c")}`;
     const keptOf = async (where, args) => { const x = await one(env, `SELECT COUNT(*) AS n FROM claims c WHERE ${where} AND ${REWORK_HELD("c")}${editScopeSql(user, "c.client_id")}`, ...args, ...editScopeArgs(user)); return (x && x.n) || 0; };
     const logOff = async (where, args) => { const rows = await all(env, `SELECT c.id, u.name AS prev FROM claims c LEFT JOIN users u ON u.id = c.assigned_to WHERE ${where}${freeC}${editScopeSql(user, "c.client_id")}`, ...args, ...editScopeArgs(user)); if (rows.length) await batchAll(env, rows.map((r) => claimEvent(env, r.id, user, "unassigned", r.prev || "")), 50); };
@@ -25284,9 +25421,9 @@ const WORKER = {
       try { await ensureReady(env); await postingBucketBefore(env); } catch (e) { console.log("Bucket of claims with Posting: " + errText(e)); }
       try { await lastNoteWhole(env); } catch (e) { console.log("Latest notes: " + errText(e)); }
       if (!env.DEMO) { try { await ensureReady(env); const r = await deskShareRun(env); if (r.given) console.log(`Desk claims given out: ${r.given}`); } catch (e) { console.log("Desk claims given out: " + errText(e)); } }
+      // 2.268.0: report files still to get their client's own columns. 2.300.0: before the ledgers are read, somebody waits for it
+      if (env.MS_CLIENT_SECRET && !env.DEMO) { try { await ensureReady(env); await colsCron(env); } catch (e) { console.log("Report columns: " + errText(e)); } }
       try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + errText(e)); }
-      // 2.268.0: report files still to get their client's own columns
-      if (env.MS_CLIENT_SECRET && !env.DEMO) { try { await colsCron(env); } catch (e) { console.log("Report columns: " + errText(e)); } }
       // 2.272.0: NAEC's current claims take the PMS's carrier (one settings read a minute after that)
       if (!env.DEMO) { try { const r = await pmsCron(env); if (r.fixed) console.log(`NAEC insurance names: ${r.fixed} put right`); } catch (e) { console.log("NAEC insurance names: " + errText(e)); } }
       // the EV sheets (owner, 23 Dec 2026): each folder every 3 minutes
@@ -25332,7 +25469,7 @@ const WORKER = {
       if (!isDigestCron(event.cron)) { try { const r = await tflNamedEvening(env); if (r.sent) console.log(`TFL soon, named biller: ${r.sent} bell lines`); } catch (e) { console.log("TFL soon: " + errText(e)); } }
       // worked claims whose TFL / AFL ends within 15 days come back today, before their follow-up date (once a day)
       if (!isDigestCron(event.cron)) { try { const r = await deadlineFollowUps(env); if (r.moved) console.log(`TFL/AFL follow-ups moved to today: ${r.moved}`); } catch (e) { console.log("TFL/AFL follow-ups: " + errText(e)); } }
-      // QA rework that fell into the pool goes back to the biller who owes it (2.296.0)
+      // QA rework that fell into the pool goes back to the biller who owes it (2.301.0)
       if (!isDigestCron(event.cron)) { try { const r = await reworkHome(env); if (r.back) console.log(`QA rework back to its biller: ${r.back}`); } catch (e) { console.log("QA rework back: " + errText(e)); } }
       // claims at Submission by mistake (not Need to Resubmit) go back to AR by themselves (2.145.0)
       if (!isDigestCron(event.cron)) { try { const r = await misroutedAutoReturn(env); if (r.returned) console.log(`Back to AR from Submission: ${r.returned}`); } catch (e) { console.log("Back to AR from Submission: " + errText(e)); } }
