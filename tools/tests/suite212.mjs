@@ -139,6 +139,23 @@ S("3. The Submission team lead assigns");
   const g2 = await lrow(46600002), bk = await T(() => U.U2.as("ledger.assign", { id: LG.id, rids: [g2.rid], user_id: U.U2.id })); ok("the card's backup can", bk.ok, bk);
 }
 
+S("3b. AR's Need to submit: the person's name, and off the list when the desk finished it (31 Dec 2026, NAEC)");
+{
+  const SUB = { status: "Claim Denied", sub_status: "Correction, Resubmission & Reprocessing", action: "Need to submit", bucket: "Purview", effective: "Pending-Submission" };
+  const sub = async (c) => { await U.B1.as("queue.open", { id: c.id }); return U.B1.as("queue.complete", { id: c.id, saag: SUB, note: { source: "Portal", findings: "Denied, corrected, to be submitted again" }, desk: true }); };
+  const ho = async (c) => (await rows("SELECT * FROM handoffs WHERE claim_id = ? AND dept = 'submission' ORDER BY created_at DESC", c.id))[0];
+  const [, , x, y] = pool; await sub(x); await sub(y);
+  // given on the desk page before the claim's row is in the sheet
+  await Q("handoffs.assign", { id: (await ho(x)).id, user_id: U.U1.id }); await sync(LG.id); await sync(LG.id);
+  const rx = await lrow(x.claim_no), ry = await lrow(y.claim_no);
+  ok("the row has the name of the person the desk gave it to, in the sheet too", rx && rx.emp_id === "U1" && cell(x.claim_no, "Submitted by (Emp ID)") === "U1", rx);
+  ok("with nobody on it at the desk, it stays free", ry && ry.emp_id === "" && ry.status === "todo", ry);
+  ok("both are to work", rx.status === "todo" && rx.category === "Regular submission", rx);
+  await U.U1.as("handoffs.close", { id: (await ho(x)).id, outcome: "complete", note: "Sent", proof: { date: "2026-12-22", mode: "Electronic" } }); await sync(LG.id);
+  const dx = await lrow(x.claim_no); ok("submitted on the desk page: the row is done, not to work", dx.status === "recorded" && /^Done on the Submission desk/.test(dx.result), dx);
+  ok("the other one is still to work", (await lrow(y.claim_no)).status === "todo");
+}
+
 S("4. The ledger is open in the Excel app: waits, then goes in");
 {
   const g = await lrow(46600003), to = g.emp_id === "U2" ? "U1" : "U2"; OD.busy = true; NOW += 5000;

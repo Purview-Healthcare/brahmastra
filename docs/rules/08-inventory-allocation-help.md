@@ -175,7 +175,7 @@ again in the allocation list"). A claim the team closed in Brahmastra (the bille
 later file still lists it; its file details are refreshed and the upload says how many stayed closed. To work one again a team lead
 presses Reopen. The same for a claim Payment posting completed: open for audit only, never in allocation. A file still opens a claim that
 only an earlier file had closed and one that was excluded. Claims open again from before this: Upload inventory, with the client picked, shows **N closed claims came back** with
-See them and Close them again (op inventory.cameBack; only claims with nothing done since). (Check: suite239.)
+See them and Close them again (op inventory.cameBack; only claims with nothing done since; an insurance name Brahmastra corrected by itself is not work, 2.308.0). (Check: suite239.)
 
 **An upload that cannot load says why (owner, 30 Dec 2026, page 2.329.0: "i want this message that why unable to load").** A red box
 stays on the page until it is put right or closed; it is not a message that fades. With no client picked, the file is not opened: "Pick a
