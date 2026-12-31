@@ -11822,7 +11822,7 @@ const LEDGER_TABS = [["", "All rows", "var(--teal)", "", true], ["paid", "Paymen
   ["review", "Supervisor review", "var(--purple-ink)", "", false], ["ar", "Sent to AR", "var(--blue)", ""], ["client", "Sent to client", "var(--blue)", ""], ["closed", "Closed", "var(--green)", "posting"], ["fix", "Needs fixing", "var(--red)", "", true]];
 const ledgerTabOf = (r) => r.gone ? "" : r.status === "review" ? "review" : ["problem", "check", "hold"].includes(r.status) && !(r.status === "check" && r.next_step === "Need supervisor assistance") && !(r.status === "hold" && r.next_step === "Not submitted") ? "fix"
   : ["sent", "decided"].includes(r.status) && /client/i.test(r.result || "") ? "client"
-  : r.status === "sent" || (r.status === "decided" && /sent to AR/i.test(r.result || "")) ? "ar"
+  : r.status === "sent" || ledgerDeskDone(r) === "back" || (r.status === "decided" && /sent to AR/i.test(r.result || "")) ? "ar"
   : ["closed", "recorded", "submitted", "decided"].includes(r.status) ? "closed" : "";
 const LEDGER_ACTS = [["As the poster said", "As the poster said"], ["Send to AR", "→ Send to AR"], ["Send to client", "✉ Send to client"], ["Close - with comment", "✓ Close: no help needed"]];
 const ledgerPosterSays = (r) => (/client/i.test(r.next_step || "") ? "Send to client" : "Send to AR");
@@ -12438,10 +12438,13 @@ const ledgerDay = (r, posting) => { const x = posting ? ledgerD(r, "Posted date"
 const ledgerMonth = (r, posting) => ledgerDay(r, posting).slice(0, 7);
 const ledgerMonthLabel = (m) => { if (!m) return "no date"; const [y, mo] = m.split("-").map(Number); return ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][mo - 1] + " " + String(y).slice(2); };
 const ledgerIsCb = (r) => (ledgerNum(ledgerD(r, "Paid")) || 0) < 0 || /^charge\s*back$/i.test(ledgerD(r, "Payment type"));
-const ledgerIsSubmitted = (r) => /^(Submitted|Accepted)/i.test(ledgerD(r, "Status"));
+/* a claim AR sent that the desk finished on its own page (Open claims), nothing typed in the sheet: "done" (submitted, posted) or "back" (sent
+   back to AR). It counts like a row worked in the ledger (31 Dec 2026, NAEC: 2 submitted there, the card said Submitted 0) */
+const ledgerDeskDone = (r) => { const m = r.status === "recorded" && /^(Done|Sent back to AR) on the .* desk/.exec(r.result || ""); return m ? (m[1] === "Done" ? "done" : "back") : ""; };
+const ledgerIsSubmitted = (r) => /^(Submitted|Accepted)/i.test(ledgerD(r, "Status")) || ledgerDeskDone(r) === "done";
 const ledgerAmt = (r, posting) => ledgerNum(ledgerD(r, posting ? "Paid" : "Billed")) || 0;
 /* is the row on this card? (the cards of LEDGER_TABS) */
-const ledgerOn = (r, k) => !k || (k === "paid" ? !ledgerIsCb(r) && ledgerAmt(r, true) > 0 : k === "cb" ? ledgerIsCb(r) : k === "submitted" ? ledgerIsSubmitted(r) : k === "pending" ? !ledgerIsSubmitted(r)
+const ledgerOn = (r, k) => !k || (k === "paid" ? !ledgerIsCb(r) && ledgerAmt(r, true) > 0 : k === "cb" ? ledgerIsCb(r) : k === "submitted" ? ledgerIsSubmitted(r) : k === "pending" ? !ledgerIsSubmitted(r) && !ledgerDeskDone(r)
   : k === "mine" ? !!r.mine : k === "left" ? !!r.left : k === "again" ? !!r.before && !!(r.mine || r.can_work) : k === "notsub" ? r.next_step === "Not submitted" : k === "asksup" ? ["check", "problem"].includes(r.status) && r.next_step === "Need supervisor assistance" : k === "late" ? !!(r.wait && r.wait.late) : k === "arsub" || k === "arpost" ? /^AR /.test(r.category || "") : k === "regsub" || k === "regpost" ? /^Regular /.test(r.category || "") : k === "mbc" ? ledgerD(r, "Responsibility") === "MBC responsibility" : k === "office" ? ledgerD(r, "Responsibility") === "Office responsibility" : ledgerTabOf(r) === k);
 const fmtUsd0 = (n) => (n < 0 ? "−$" : "$") + Math.round(Math.abs(n)).toLocaleString("en-US");
 /* the months, carriers and kinds: off the page since 2.246.0, in the Breakdown popup. A bar, carrier or kind picked there filters the ledger. */
