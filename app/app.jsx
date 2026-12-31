@@ -1490,8 +1490,8 @@ function signedOut() { setToken(null); msForget(); try { localStorage.removeItem
    upload: the error carries how many claims the parts before it loaded (they stay loaded). hold: one location of a file split
    across locations, left unfinished after its last part; held: the uploads of the file's locations loaded before this one, kept
    "still loading" while this one loads and finished with its last part. */
-// a location's name as the server tells locations apart: case and extra spaces do not matter
-function locKey(s) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim().toLowerCase(); }
+// a location's name as the server tells locations apart: capitals, dots, dashes and spaces do not matter (ST.CHARLES is St. Charles; owner, 31 Dec 2026)
+function locKey(s) { const t = String(s == null ? "" : s).trim().toLowerCase(); return t.replace(/[^a-z0-9]/g, "") || t; }
 /* Upload inventory: closed claims an earlier upload opened again (before 2.260.0), with nothing done on them since; the team lead closes them again. */
 function ClosedCameBack({ clientId }) {
   const q = useRpc("inventory.cameBack", { client_id: clientId }, [clientId]);
@@ -2692,9 +2692,9 @@ const HELP_TOPICS = [
       "Waiting shows the working days since the claim came in, the longest on top. Red is past the client's TAT. The Late to work card shows only those. Press any heading to sort by it A to Z, press again for Z to A. Row puts the sheet's own order back.",
       "Category says AR submission or AR posting (AR sent the claim), or Regular (every other claim). Use the cards to see one kind.", "Submitted by / Posted by: Nobody yet shows the claims with no person. Each working morning the bell tells you how many have nobody and how many are late.",
       "A claim AR sends to the desk is added to this month's ledger by itself. Assign it in the ledger or on the desk list: both show the same person. See allocation logic, next to the client box, shows every rule: who gets AR's claims, who gets the regular ones, and which to work first."], to: [["handoffs"]] },
-  { id: "ledgerissues", t: "Fix ledger claims that have an issue", k: "add missing details page number dob edit claim red box issue missing needs fixing dos future entered by type claims to fix supervisor excel rows can't submit data entry", who: "Submission and Payment posting people, their supervisors and team leads", f: "d dl",
+  { id: "ledgerissues", t: "Fix ledger claims that have an issue", k: "claim number claim # after submitted add missing details page number dob edit claim red box issue missing needs fixing dos future entered by type claims to fix supervisor excel rows can't submit data entry", who: "Submission and Payment posting people, their supervisors and team leads", f: "d dl",
     s: ["A red box is on top of your first page and of the desk page when a Submission or Posting ledger has an issue.", "It says the client, what is missing or wrong, how many claims, and their rows in the Excel.", "Press a line to see those claims. Press Update status (Add details on a Posting ledger), fill in the red boxes and save: the Excel is filled too.",
-      "A submitter can add the details on their own claims the same way. If they do not have them: Ask AR or Ask the client.", "Until everything is filled in nobody can mark the claim Submitted. The team can also send it to you from the claim's box: Sent to you by the team."], to: [["handoffs"]] },
+      "A submitter can add the details on their own claims the same way. If they do not have them: Ask AR or Ask the client.", "Until everything is filled in nobody can mark the claim Submitted. The team can also send it to you from the claim's box: Sent to you by the team.", "No Claim # yet? Submit without it. When it comes, press Add Claim # on the submitted claim."], to: [["handoffs"]] },
   { id: "deskchoices", t: "Need assistance from AR or from the client", k: "need assistance ar client pending in process send back return waiting on client client answered", who: "Payment posting and Submission people", f: "d dl",
     s: ["Need assistance from AR: the claim goes back to the biller, first on their list, with your reason.", "The third return of the same claim goes to their team lead.",
       "Need assistance from client: it stays with you under Waiting on client. The TAT keeps running.", "When the client answers, press Client answered to put it back in the Open list.",
@@ -12719,7 +12719,7 @@ function LedgerBoard({ ctx, me, kinds, client, onClient, noAr, supReg, onWorked,
               return <tr key={r.rid} style={r.gone ? { opacity: .5 } : undefined}>
               <td>{canPick(r) ? <input type="checkbox" checked={sel.has(r.rid)} onChange={() => toggle(r.rid)} aria-label={"Pick row " + r.row_no} /> : null}</td>
               <td className="small mono">{r.row_no}{r.more && <div className="tiny muted" style={{ fontFamily: "inherit" }}>{r.sheet_key === "ar" ? "AR sheet" : "Fresh sheet"}</div>}<div><button type="button" className="btn link tiny" style={{ padding: 0 }} onClick={() => setHist(r)} title="Everything that happened to this line, also with no AR claim">History</button></div></td>
-              <td className="mono small">{r.claim_id ? <button className="btn link sm mono" onClick={() => setOpenId(r.claim_id)} title="Open the claim in AR">{r.claim_no || "–"}</button> : (r.claim_no || "–")}{r.uid && <div className="tiny muted" title="Unique ID">{r.uid}</div>}</td>
+              <td className="mono small">{r.claim_id ? <button className="btn link sm mono" onClick={() => setOpenId(r.claim_id)} title="Open the claim in AR">{r.claim_no || "–"}</button> : (r.claim_no || "–")}{r.uid && <div className="tiny muted" title="Unique ID">{r.uid}</div>}{r.can_no && <div className="mt4"><button type="button" className="btn sm" style={{ fontFamily: "inherit" }} onClick={() => setDetRow(r)} title="Submitted without a claim number: type it once you have it">Add Claim #</button></div>}</td>
               {showCat && <td className="small">{r.category ? <span className={"badge " + (/^AR /.test(r.category) ? "purple" : "gray")}>{r.category}</span> : "–"}</td>}
               {hasCat && <td className="small nowrap">{r.wait ? <span className={r.wait.late ? "badge red" : ""} title={"In since " + fmtWhen(r.wait.from) + (r.wait.late ? ": past the client's TAT" : "") + ". Weekends and holidays are not counted."}>{r.wait.days < 1 ? "Today" : plural(r.wait.days, "day")}{r.wait.late ? " · late" : ""}</span> : "–"}</td>}
               <td className="small">{r.patient}<LedgerFaxLines m={r.more} />{(r.own || []).map(([h, v]) => <div key={h} className="tiny muted">{h}: {v}</div>)}</td><td className="small" style={{ whiteSpace: "nowrap" }}>{r.dos ? fmtDate(r.dos) : "–"}</td>
@@ -12832,27 +12832,27 @@ const SaveNeeds = ({ left }) => (left.length ? <span className="small red-ink sa
 const detailNow = (c, val) => (val[c.h] !== undefined ? val[c.h] : c.value || ""), detailTyped = (q, val) => Object.fromEntries(((q && q.cols) || []).filter((c) => String(detailNow(c, val)).trim() && detailNow(c, val) !== (c.value || "")).map((c) => [c.h, detailNow(c, val)]));
 const detailLeft = (q, val) => { const t = detailTyped(q, val); return ((q && q.cols) || []).filter((c) => c.bad.length && t[c.h] === undefined); };
 function DetailBoxes({ q, val, onChange, off }) {
-  const [more, setMore] = useState(false), bad = q.cols.filter((c) => c.bad.length), rest = q.cols.filter((c) => !c.bad.length), t = detailTyped(q, val);
+  const [more, setMore] = useState(!!q.only_no), bad = q.cols.filter((c) => c.bad.length), rest = q.cols.filter((c) => !c.bad.length), t = detailTyped(q, val);
   const box = (c) => { const v = detailNow(c, val), red = c.bad.length > 0 && t[c.h] === undefined, set = (e) => onChange({ ...val, [c.h]: e.target.value }), p = { className: "input", value: v, disabled: off, "aria-label": c.h, style: red ? { borderColor: "var(--red)" } : undefined };
     return <div key={c.h} className="field"><span className={"field-label" + (red ? " red-ink" : "")} style={{ fontSize: 12, fontWeight: 600 }}>{c.h}{c.need ? " *" : ""}</span>
       {c.options ? <select {...p} onChange={set}><option value="">Pick…</option>{(c.options.includes(v) || !v ? c.options : [v, ...c.options]).map((x) => <option key={x}>{x}</option>)}</select>
         : c.kind === "date" || c.kind === "dob" ? <input {...p} type="date" max={todayISO()} onChange={set} /> : <input {...p} inputMode={c.kind === "money" ? "decimal" : c.kind === "whole" ? "numeric" : undefined} maxLength={200} onChange={set} />}
-      {red && <div className="tiny red-ink" style={{ marginTop: 3 }}>{c.bad[0]}</div>}</div>; };
+      {red ? <div className="tiny red-ink" style={{ marginTop: 3 }}>{c.bad[0]}</div> : c.hint ? <div className="tiny muted" style={{ marginTop: 3 }}>{c.hint}</div> : null}</div>; };
   const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 10 };
   return <div className="ledger-details">{bad.length > 0 && <div style={grid}>{bad.map(box)}</div>}
-    {rest.length > 0 && <button type="button" className="btn link sm" style={{ padding: 0, marginTop: bad.length ? 8 : 0 }} aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Hide the other details ▴" : bad.length ? "Edit other details ▾" : "Edit the claim's details ▾"}</button>}
+    {rest.length > 0 && !q.only_no && <button type="button" className="btn link sm" style={{ padding: 0, marginTop: bad.length ? 8 : 0 }} aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Hide the other details ▴" : bad.length ? "Edit other details ▾" : "Edit the claim's details ▾"}</button>}
     {more && <div style={{ ...grid, marginTop: 8 }}>{rest.map(box)}</div>}</div>;
 }
 /* the details alone: a Posting ledger row that needs fixing, or a claim whose status is not the reader's to set */
 function LedgerDetailsModal({ lg, row, onClose, onDone }) {
   const q = useRpc("ledger.details", { id: lg.id, rid: row.rid }, []), [val, setVal] = useState({}), [busy, setBusy] = useState(false), n = Object.keys(detailTyped(q.data, val)).length;
-  const go = async () => { setBusy(true); try { const x = await rpc("ledger.saveDetails", { id: lg.id, rid: row.rid, fix: detailTyped(q.data, val) }); toast("Details saved. " + (x.waiting ? "The Excel ledger is busy: it gets them in a few minutes." : "They go into the Excel too.") + (x.left ? " Still to fix: " + x.left + "." : "")); onDone(true); } catch (e) { toast(e.message, "err"); setBusy(false); } };
-  return <Modal title={"Add details: " + (row.claim_no ? "claim " + row.claim_no : "row " + row.row_no)} sub={`${lg.client_name} · ${LEDGER_KIND_UI[lg.kind]} ${lg.title}${row.patient ? " · " + row.patient : ""}`} onClose={busy ? undefined : onClose}
-    footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !n} onClick={go}>{busy ? "Saving…" : "Save the details"}</button></>}>
+  const go = async () => { setBusy(true); try { const x = await rpc("ledger.saveDetails", { id: lg.id, rid: row.rid, fix: detailTyped(q.data, val) }); toast((row.can_no ? "Claim # saved. " : "Details saved. ") + (x.waiting ? "The Excel ledger is busy: it gets them in a few minutes." : "They go into the Excel too.") + (x.left ? " Still to fix: " + x.left + "." : "")); onDone(true); } catch (e) { toast(e.message, "err"); setBusy(false); } };
+  return <Modal title={(row.can_no ? "Add Claim #: " : "Add details: ") + (row.claim_no ? "claim " + row.claim_no : "row " + row.row_no)} sub={`${lg.client_name} · ${LEDGER_KIND_UI[lg.kind]} ${lg.title}${row.patient ? " · " + row.patient : ""}`} onClose={busy ? undefined : onClose}
+    footer={<><button className="btn" onClick={onClose} disabled={busy}>Cancel</button><button className="btn primary" disabled={busy || !n} onClick={go}>{busy ? "Saving…" : row.can_no ? "Save the Claim #" : "Save the details"}</button></>}>
     {q.error ? <div className="alert err small">{q.error.message || String(q.error)}</div> : !q.data ? <Loading /> : <div className="stack" style={{ gap: 12 }}>
       {q.data.why.length > 0 && <div className="alert err" role="alert"><b>To fix: {q.data.why.join("; ")}.</b>{q.data.loose.length > 0 && <div className="small" style={{ marginTop: 4 }}>Not a detail to add here: {q.data.loose.join("; ")}.</div>}</div>}
       <DetailBoxes q={q.data} val={val} onChange={setVal} off={busy} />
-      <div className="tiny muted">Brahmastra writes them into the Excel ledger too. You do not have to open it.</div></div>}
+      <div className="tiny muted">{row.can_no ? "It goes into the Excel ledger and onto the same claim in AR. The status and the follow-up stay as they are." : "Brahmastra writes them into the Excel ledger too. You do not have to open it."}</div></div>}
   </Modal>;
 }
 function LedgerUpdateModal({ lg, rows, ownCols, choices, onClose, onDone, onHist }) {
