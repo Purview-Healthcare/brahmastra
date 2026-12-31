@@ -59,7 +59,7 @@ const graph = async (url, init) => {
     if (b.two && r[2] !== "Lists") { const S0 = r[2] === TWO.ar.name ? TWO.ar : TWO.fresh, w = (body.values || body.formulas)[0].length, hit = S0.cols.slice(c0, c0 + w); if (hit.some((c) => c.kind === "next")) { OD.formulaHit = (OD.formulaHit || 0) + 1; }
       if (b.protected && hit.some((c) => c.g === "back" || c.g === "sup")) return J({ error: { message: "protected" } }, 400); }
     if (r[2] === "Ledger" && b.protected) { const w = (body.values || body.formulas)[0].length; if (LAYOUT[b.kind].some((c, i) => i >= c0 && i < c0 + w && (c.g === "back" || c.g === "sup" || c.kind === "formula"))) return J({ error: { message: "The cell you are trying to change is protected" } }, 400); }
-    (body.values || body.formulas).forEach((row, i) => { const cur = rows[at + i] || []; row.forEach((v, k) => { cur[c0 + k] = v; }); rows[at + i] = cur; }); return J({}); }
+    (body.values || body.formulas).forEach((row, i) => { const cur = rows[at + i] || []; row.forEach((v, k) => { cur[c0 + k] = v; }); rows[at + i] = cur; }); if (OD.cut && body.values && body.values.length > 5 && !OD.cut.has(r[1] + r[2])) { OD.cut.add(r[1] + r[2]); OD.dead = true; throw new Error("stopped"); } return J({}); }
   return J({ error: "fake graph: no route " + m + " " + pth }, 404);
 };
 const mails = [], fetchMock = async (url, init) => {
@@ -123,6 +123,26 @@ S("4. When something is wrong, it says so, and still cleans up");
   ok("the other ways are not blamed", !naec.bad.length && naec.checks.every((c) => c.ok), naec.bad); ok("a busy OneDrive folder: tried again until it is gone", g.last.clean && ![...OD.items.values()].some((x) => /Test client/.test(x.name)), g.last.left);
   const bell = await rows("SELECT text FROM user_notices WHERE text LIKE 'Workflow test of%'"); ok("the admin gets a bell line", bell.length >= 1 && /wrong/.test(bell[0].text), bell); await DB.prepare("DELETE FROM user_notices WHERE text LIKE 'Workflow test of%'").run();
   const after = await sum(), diff = tables.filter((t) => before4[t] !== after[t]); ok("everything is as it was before", !diff.length, diff);
+}
+
+S("4b. The server is stopped after the rows are in the Excel, before Brahmastra keeps it (30 Dec 2026, on the live site)");
+{
+  OD.cut = new Set(); await A("wft.start", {}); let g = await A("wft.get"), kills = 0;
+  // stopped: from that moment nothing more reaches the database, until the next minute
+  const prep = DB.prepare; DB.prepare = function (...a) { if (OD.dead) throw new Error("stopped"); return prep.apply(DB, a); };
+  for (let n = 0; n < 120 && g.run; n++) { await cron().catch(() => {}); if (OD.dead) { OD.dead = false; kills++; } NOW += 60000; g = await A("wft.get"); }
+  ok("cut off in all three ways, and no claim is in an Excel twice: passed", kills >= 3 && g.last.state === "passed" && g.last.clean, [kills, show(g.last)]);
+  OD.cut = null; DB.prepare = prep;
+}
+
+S("4c. The server is stopped after a step's work, before the step is kept (30 Dec 2026, on the live site): every step, once");
+for (const way of ["rec", "naec", "one"]) {
+  await A("wft.start", {}); let g = await A("wft.get"), dead = false, kills = []; const prep = DB.prepare, seen = new Map();
+  // the write that keeps a finished step is the one that does not get through, the first time
+  DB.prepare = function (sql) { if (dead) throw new Error("stopped"); const st = prep.call(DB, sql); if (!/INTO settings/.test(sql)) return st;
+    const bind = st.bind.bind(st); return { ...st, bind: (...a) => { if (a[0] === "wft_run") { const w = JSON.parse(a[1]).ways[way], at = w.step + "." + (w.step_n || 0); if (!w.on && seen.has("on") && seen.get("on") !== at && !seen.has(at)) { seen.set(at, 1); kills.push(at); dead = true; throw new Error("stopped"); } if (w.on) seen.set("on", w.on); } return bind(...a); } }; };
+  for (let n = 0; n < 150 && g.run; n++) { await cron().catch(() => {}); if (dead) { dead = false; await prep.call(DB, "DELETE FROM settings WHERE key = 'wft_lock'").run(); } NOW += 60000; g = await A("wft.get"); }
+  DB.prepare = prep; ok(`${way}: every step cut off once and done again: passed`, kills.length >= 12 && g.last.state === "passed" && g.last.clean, [kills, show(g.last)]);
 }
 
 S("5. The real clients, only read");
