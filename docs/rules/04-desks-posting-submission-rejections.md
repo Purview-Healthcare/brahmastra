@@ -472,7 +472,7 @@ Owner (REC TL review): the accounts the previous supervisor closed and took out 
 - Owner: "i added ar assistance on one claim it applied all these". A row with no Claim # is tied to AR by patient and DOS, and the name match left numbers out: Test3 to Test10 on one DOS were one claim, so all showed its AR status. Nothing was written on the other rows. Now names with different numbers are different people (ledgerNameOff), a wrong tie made before goes at the next sync, and on a two-sheet ledger a claim already sent for another row with another DOB or Type is not this row's: it asks for the Claim #. (Check: suite237, 6c.)
 
 ## Typing kept safe in a power cut (owner, 30 Dec 2026, page 2.324.0)
-- What a person types on one claim (Update status on the ledger; Completed, Pending, Need assistance and the others on the desk) is kept in that browser as they type, under their own id. The claim shows *Not finished*; the same box opens with the typing and *Restored what you were typing*.
+- What a person types on one claim (Update status on the ledger; Completed, Pending, Need assistance and the others on the desk) is kept in that browser as they type, under their own id, locked (06, Second check). The claim shows *Not finished*; the same box opens with the typing and *Restored what you were typing*.
 - It goes with Save, Cancel, Start again and Sign out (not the idle sign-out), and by itself after 3 days. It is never sent anywhere. Files and the "I checked it" ticks are not kept, and many claims at once are not.
 
 ## The allocation logic card of the desks (owner, 30 Dec 2026, page 2.326.0)

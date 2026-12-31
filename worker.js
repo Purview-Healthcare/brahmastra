@@ -5831,6 +5831,20 @@ async function auditLost(env, action, e) {
   try { await tellAdmins(env, "Brahmastra: the audit trail missed a line", "Brahmastra could not write to its audit trail (action: " + action + "). Work goes on, but what people do may not be recorded until this is fixed. Please tell whoever looks after Brahmastra."); } catch (x) { console.error("Audit trail email: " + errText(x)); }
 }
 const WATCH_WRONG = 40, WATCH_LOCKS = 5;
+/* One person opening far more claims, or taking far more files, in an hour than work needs (2.307.0): the admins get a line on the bell with
+   the name, and an email with none. At most once in six hours for each person. */
+const WATCH_OPENS = 250, WATCH_FILES = 40;
+async function unusualWatch(env) {
+  const now = Date.now(), rows = await all(env, `SELECT a.user_id, u.name, SUM(a.action IN ('claim.view', 'file.open')) AS opens, SUM(a.action LIKE 'export.%') AS files FROM audit_log a JOIN users u ON u.id = a.user_id
+    WHERE a.at > ? AND (a.action IN ('claim.view', 'file.open') OR a.action LIKE 'export.%') AND COALESCE(u.source, '') <> 'test' GROUP BY a.user_id, u.name HAVING opens >= ? OR files >= ?`, now - 3600000, WATCH_OPENS, WATCH_FILES);
+  const told = jsonObj(JSON.stringify(await getSetting(env, "unusual_told", {}))), fresh = rows.filter((r) => now - (Number(told[r.user_id]) || 0) > 6 * 3600000);
+  if (!fresh.length) return { told: 0 };
+  await setSetting(env, "unusual_told", Object.fromEntries([...Object.entries(told).filter(([, at]) => now - at < 86400000), ...fresh.map((r) => [r.user_id, now])]));
+  for (const a of await all(env, "SELECT id FROM users WHERE role = 'admin' AND active = 1")) for (const r of fresh.slice(0, 10))
+    await run(env, "INSERT INTO user_notices (id, user_id, at, text, view, kind) VALUES (?,?,?,?,'audit','security')", uuid(), a.id, now, `Please check: ${r.name} opened ${r.opens} claims and claim files, and downloaded or printed ${r.files}, in the last hour. See the Audit trail.`.slice(0, 300));
+  try { await tellAdmins(env, "Brahmastra: unusual use of one account", `In the last hour ${fresh.length === 1 ? "one person" : fresh.length + " people"} opened or downloaded far more than usual. If you do not know why, open Brahmastra: the bell says who, and the Audit trail says what.`); } catch (e) { console.log("Unusual use, email: " + errText(e)); }
+  return { told: fresh.length };
+}
 async function securityWatch(env) {
   const since = Date.now() - 3600000, r = await one(env, "SELECT SUM(k LIKE 'pw:%') AS wrong, SUM(k LIKE 'lk:%') AS locks, COUNT(DISTINCT CASE WHEN k LIKE 'pw:%' THEN k END) AS nets FROM auth_hits WHERE at > ?", since) || {};
   if ((r.wrong || 0) < WATCH_WRONG && (r.locks || 0) < WATCH_LOCKS) return { sent: 0 };
@@ -9062,6 +9076,16 @@ async function saveWay(env, user, c, p) {
 }
 /* Once (owner, 30 Dec 2026): "for hagion if received payment we close account in PMS we do not do payment posting ... all the claims that needs
    resubmission needs to go to Madhukar". Only when there is exactly one such client and one such person; else the admins are told to pick them. */
+/* Once more (owner, 31 Dec 2026, "Keep it, add Madhukar"): the roster has the surname first, so hagionWay did not find the person. One active
+   person with Madhukar anywhere in the name; a person somebody already picked on the card is never changed. */
+async function hagionPerson(env) {
+  if (await getSetting(env, "hagion_person", 0)) return;
+  const cls = (await all(env, "SELECT * FROM clients WHERE active = 1")).filter((c) => /^hagion$/i.test(String(c.name).trim())); if (cls.length !== 1) return setSetting(env, "hagion_person", 1);
+  const c = cls[0], us = c.resub_person ? [] : (await all(env, "SELECT id, name FROM users WHERE active = 1")).filter((u) => /\bmadhukar\b/i.test(String(u.name)));
+  if (us.length === 1) await saveWay(env, { ...DAY_SYS, name: "Brahmastra" }, c, { resub_person: us[0].id });
+  await setSetting(env, "hagion_person", 1); const r = await getSetting(env, "hagion_way_result", {}); await setSetting(env, "hagion_way_result", { ...r, at: Date.now(), resub: !!c.resub_person || us.length === 1 });
+  if (!c.resub_person && us.length !== 1) for (const a of await all(env, "SELECT id FROM users WHERE role = 'admin' AND active = 1")) await ledgerNotice(env, a.id, `Hagion workflow: ${us.length ? `which Madhukar (${us.length} people)` : "Madhukar"} could not be told for sure. Set it on the client card, Workflow.`, c.id);
+}
 async function hagionWay(env) {
   if (await getSetting(env, "hagion_way", 0)) return;
   const cls = (await all(env, "SELECT * FROM clients WHERE active = 1")).filter((c) => /^hagion$/i.test(String(c.name).trim())), us = (await all(env, "SELECT id, name FROM users WHERE active = 1")).filter((u) => /^madhukar\b/i.test(String(u.name).trim()));
@@ -9857,7 +9881,7 @@ const EDIT_OPS = /^(daysum\.setTarget$|ledger\.(create|edit|decide|assign|review
 // settings.get / settings.save: who reads and writes which keys (see the two ops).
 const SETTINGS_OPEN = ["onedrive_folder"], SETTINGS_LEAD = ["onedrive_folder", "digest_enabled"], SETTINGS_LEAD_SAVE = ["onedrive_folder"];
 const SETTINGS_ADMIN_OWN = ["extra_emails", "company_domains", "roster_meta", "feedback_to"];
-const SETTINGS_SERVER = /^(cp:|escfile:|odfail:|workbook_status:|live_sync$|security_told$|floor_sync$|drishti_sync$|shastra_sync$|shastra_log$|wfm_projects$|snap_at$|fb_|schema_rev$|roster_dup_emp$|roster_name_clash$)/;
+const SETTINGS_SERVER = /^(cp:|escfile:|odfail:|workbook_status:|live_sync$|security_told$|unusual_told$|typing_secret$|floor_sync$|drishti_sync$|shastra_sync$|shastra_log$|wfm_projects$|snap_at$|fb_|schema_rev$|roster_dup_emp$|roster_name_clash$)/;
 
 /* ---- stack scoring rules: begin ----
    The Stack report's scores, to the digit, exactly as the owner's April sheet works them out (do not "improve" them).
@@ -15114,7 +15138,7 @@ const OPS = {
     // anyone on the internet may ask (2.273.0, owner 30 Dec 2026, security check point 8): the name, the designation (owner, 30 Dec: "keep their designation visible", 2.275.0) and a part of the email only, and an Emp ID finds
     // its person only when typed whole
     const rows = await all(env, `SELECT id, name, designation, email, email_missing, role FROM users
-      WHERE active = 1 AND (lower(name) LIKE ?${LIKE_ESC} OR lower(emp_id) = ? OR (role = 'admin' AND ? LIKE '%admin%')) ORDER BY role = 'admin' DESC, name LIMIT 8`, like, q, q);
+      WHERE active = 1 AND COALESCE(source, '') <> 'test' AND (lower(name) LIKE ?${LIKE_ESC} OR lower(emp_id) = ? OR (role = 'admin' AND ? LIKE '%admin%')) ORDER BY role = 'admin' DESC, name LIMIT 8`, like, q, q);
     return { matches: rows.map((u) => ({ id: u.id, name: u.name, designation: u.role === "admin" ? "Admin" : u.designation || "", ...(u.role === "admin" ? { admin: true } : {}), email_hint: u.email_missing ? "" : maskEmail(u.email) })) };
   },
   /* Access Admin: a one-time code goes to the admin's mailbox; no password step. */
@@ -15181,7 +15205,7 @@ const OPS = {
   "auth.loginById": async ({ env, payload, caller }) => {
     const u = await one(env, "SELECT * FROM users WHERE id = ?", str(payload.user_id, 60));
     const fail = () => new ApiError(401, "That password doesn't match.");
-    if (!u || !u.active || u.role === "admin") throw fail();
+    if (!u || !u.active || u.role === "admin" || u.source === "test") throw fail();
     if (!isHash(payload.passHash)) throw bad("Enter your password.");
     // no password yet is not said (2.273.0): the page offers First time here? to everyone
     if (!u.pass_hash) await noAccountTry(env, "id:" + u.id, caller, "That password doesn't match. ");
@@ -15334,6 +15358,11 @@ const OPS = {
   "auth.sessions": async ({ env, user, token }) => {
     const r = await one(env, "SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND token <> ? AND expires_at > ?", user.id, token || "", Date.now());
     return { others: r ? r.n : 0 };
+  },
+  /* The key this person's unsaved typing is locked with in their browser (2.307.0): the same on every sign-in, never kept in the browser */
+  "auth.typingKey": async ({ env, user }) => {
+    if (!(await getSetting(env, "typing_secret", ""))) await run(env, "INSERT INTO settings (key, value_json) VALUES ('typing_secret', ?) ON CONFLICT (key) DO NOTHING", JSON.stringify(randomHex(32)));
+    return { key: await sha256Hex("typing:" + (await getSetting(env, "typing_secret", "")) + ":" + user.id) };
   },
   "auth.signOutOthers": async ({ env, user, token }) => {
     const r = await one(env, "SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND token <> ?", user.id, token || "");
@@ -18682,8 +18711,9 @@ const OPS = {
   "export.log": async ({ env, user, payload }) => {
     const name = (typeof payload.name === "string" ? payload.name : "").slice(0, 160).replace(/[\u0000-\u001f]/g, " ").trim();
     if (!name) throw bad("The file has no name.");
+    // print: a page printed or saved as a PDF; no rows sent: a file of Third Eye or Drishti, made inside Brahmastra (2.307.0)
     const n = Math.max(0, Math.min(10000000, Math.round(num(payload.rows, 0))));
-    await auditFile(env, user, "export.page", name, rowsWord(n, payload.lines === true ? "line" : "row"), payload.clients);
+    await auditFile(env, user, payload.print === true ? "export.print" : "export.page", name, payload.rows == null ? "" : rowsWord(n, payload.lines === true ? "line" : "row"), payload.clients);
     return { ok: true };
   },
 
@@ -19379,7 +19409,7 @@ const OPS = {
   "settings.get": async ({ env, user }) => {
     const rows = await all(env, "SELECT * FROM settings");
     const sup = user && user.role === "supervisor";
-    const shown = (k) => (user && user.is_admin) || SETTINGS_OPEN.includes(k) || (sup && (SETTINGS_LEAD.includes(k) || (k.startsWith("workbook_status:") && inScope(user, k.split(":")[1]))));
+    const shown = (k) => k !== "typing_secret" && ((user && user.is_admin) || SETTINGS_OPEN.includes(k) || (sup && (SETTINGS_LEAD.includes(k) || (k.startsWith("workbook_status:") && inScope(user, k.split(":")[1])))));
     const out = {};
     rows.filter((r) => shown(r.key)).forEach((r) => { try { out[r.key] = JSON.parse(r.value_json); } catch { out[r.key] = null; } });
     return { settings: out };
@@ -22047,6 +22077,8 @@ const OPS = {
     for (const id of ids) {
       const c = await one(env, "SELECT * FROM claims WHERE id = ?", id);
       if (!c) { out.skipped.push({ id, why: "not found" }); continue; }
+      // a claim of a client this person has no part in is answered as one that is not there
+      if (!inScope(user, c.client_id)) { out.skipped.push({ id, why: "not found" }); continue; }
       const cno = c.claim_no || c.account_no || "a claim";
       if (!canEditClient(user, c.client_id)) { out.skipped.push({ id, claim_no: cno, why: "you cannot edit this client" }); continue; }
       if (postedClosed(c)) { out.skipped.push({ id, claim_no: cno, why: "Posting closed it (read only)" }); continue; }
@@ -22086,7 +22118,7 @@ const OPS = {
     const pre = await billerPre(env, items.map((x) => x.user_id));
     for (const it of items) {
       const c = await one(env, "SELECT id, client_id, claim_no, state, assigned_to FROM claims WHERE id = ?", it.id);
-      if (!c || !["open", "assigned"].includes(c.state)) { skipped.push({ id: it.id, why: "no longer waiting" }); continue; }
+      if (!c || !inScope(user, c.client_id) || !["open", "assigned"].includes(c.state)) { skipped.push({ id: it.id, why: "no longer waiting" }); continue; }
       if (!canEditClient(user, c.client_id)) { skipped.push({ id: it.id, claim_no: c.claim_no, why: "you cannot edit this client" }); continue; }
       const b = await billerFor(env, it.user_id, c.client_id, pre);
       if (!b) { skipped.push({ id: it.id, claim_no: c.claim_no, why: "not an active AR biller on this client" }); continue; }
@@ -23609,7 +23641,7 @@ const OPS = {
     const a = await one(env, `SELECT a.*, r.row_no, r.claim_no, l.title, l.kind FROM ledger_assign a JOIN ledger_rows r ON r.ledger_id = a.ledger_id AND r.rid = a.rid JOIN ledgers l ON l.id = a.ledger_id
         WHERE a.ledger_id = ? AND a.rid = ?`, str(payload.id, 60), str(payload.rid, 20));
     if (!a) throw bad("That row is not given to anyone.");
-    if (a.user_id !== user.id && !ledgerSupervisorOk(user, a.client_id, a.kind)) throw denied("This row is given to " + a.user_name + ".");
+    if (a.user_id !== user.id && !ledgerSupervisorOk(user, a.client_id, a.kind)) throw denied(ledgerKindsFor(user, a.client_id).includes(a.kind) ? "This row is given to " + a.user_name + "." : "That ledger is not one you can open.");
     if (a.done_at) throw bad("Already marked done.");
     const note = str(payload.note, 600).trim();
     if (!commentOk(note)) throw bad("Write what you fixed, a few words at least.");
@@ -25470,7 +25502,7 @@ const WORKER = {
       // 2.279.0: the claims of someone taken off a client card first (one still to move, and once those from before)
       try { await ensureReady(env); await closedBackOnce(env); } catch (e) { console.log("Closed claims that came back: " + errText(e)); }
       try { await ensureReady(env); await roleLeftBefore(env); await roleLeftRun(env); } catch (e) { console.log("Claims of a removed person: " + errText(e)); }
-      if (!env.DEMO) { try { await ensureReady(env); await hagionWay(env); } catch (e) { console.log("Hagion workflow: " + errText(e)); } }
+      if (!env.DEMO) { try { await ensureReady(env); await hagionWay(env); await hagionPerson(env); } catch (e) { console.log("Hagion workflow: " + errText(e)); } }
       try { await ensureReady(env); await postingBucketBefore(env); } catch (e) { console.log("Bucket of claims with Posting: " + errText(e)); }
       try { await lastNoteWhole(env); } catch (e) { console.log("Latest notes: " + errText(e)); }
       if (!env.DEMO) { try { await ensureReady(env); const r = await deskShareRun(env); if (r.given) console.log(`Desk claims given out: ${r.given}`); } catch (e) { console.log("Desk claims given out: " + errText(e)); } }
@@ -25513,6 +25545,7 @@ const WORKER = {
       // tries counted for sign-in and the test email (auth_hits) are needed for a day at most
       try { await run(env, "DELETE FROM once_keys WHERE at < ?", Date.now() - ONCE_KEEP_MS); await run(env, "DELETE FROM op_speed WHERE day < ?", addDays(istISO(Date.now()), -SPEED_KEEP_DAYS)); } catch (e) { console.log("Save keys and speed: " + errText(e)); }
       try { await run(env, "DELETE FROM auth_hits WHERE at < ?", Date.now() - 2 * 86400000); } catch (e) { console.log("Sign-in tries: " + errText(e)); }
+      if (!isDigestCron(event.cron)) { try { await unusualWatch(env); } catch (e) { console.log("Unusual use: " + errText(e)); } }
       if (!isDigestCron(event.cron)) { try { const r = await securityWatch(env); if (r.sent) console.log("Many wrong passwords: the admin was told"); } catch (e) { console.log("Wrong passwords: " + errText(e)); } }
       if (!env.DEMO && !isDigestCron(event.cron)) { try { const r = await headsUpWeekly(env); if (r.sent) console.log(`Heads up: ${r.sent} team leads told`); } catch (e) { console.log("Heads up: " + errText(e)); } }
       // Feedback (2.230.0): the periods to write, the missed ones, the Informed people's weekly summary
