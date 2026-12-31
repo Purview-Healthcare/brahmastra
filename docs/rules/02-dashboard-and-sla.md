@@ -718,6 +718,12 @@ search, filters and Download Excel. The numbers (production, quality, TOF, break
   for the week and one for the month up to its Sunday (the email's score). Daily: the month up to that day. One-on-one: up to yesterday. A
   team lead's review has the team lead's row. A locked month shows as locked. A click on a line shows how each point was worked out. Nothing
   is typed there. Consulted sees it, Informed does not. Training, and people with no stack, say why there is none. Op people.fbStack.
+- **Send answers at once** (owner, 31 Dec 2026, server 2.312.0: "stack feedback send time is too long"; it was 16 seconds): the words and the
+  time are saved and the person's bell rings, then the window closes. The numbers, the stack and the email follow in the background ("Email
+  on its way"). A refused or cut-off email is tried again by itself, 3 times in all; then the sender's bell says it did not go out, and
+  Send again shows. Never sent twice. The same for one review to many. (fbSave, fbMailRun, fbMailCron; check: suite299.)
+- **Where sent feedback is** (owner, same day: a sent weekly review was looked for under One-on-ones, Done): Daily and Weekly have a **Sent**
+  filter, and Daily, Weekly and One-on-ones have a line "Sent feedback: Daily ... Weekly ..." with the numbers; a click opens that list.
 - **Marks**: 95% work and quality (OJT 80% and 90%), TOF 8 h, break 60 minutes.
 - **The person** gets an email (team lead and manager in CC), a bell line, and reads it on My feedback or on top of My quality, with "I have
   read this". A supervisor's comment is emailed the same way. A failed email shows, with Send again.
