@@ -33,7 +33,7 @@ const A = as((await login("supervisor@purview-healthcare.com", "brahmastra-demo"
 const users = (await A("users.list")).users, U = (x) => users.find((u) => u.name === x), id = (x) => U(x).id;
 for (const x of ["Suman Sublead", "Sue Submitter", "Mona Manager", "Paula Postlead", "Carl Consult", "Ivy Informed"]) await as(null)("auth.firstPassword", { user_id: id(x), passHash: await sha("pw") });
 rig.liveEnv.DEMO = false;   // emails go out from here on
-// 2.312.0: Send answers first and the email follows (suite299 checks that); here each send waits until its email is out or refused
+// 2.313.0: Send answers first and the email follows (suite299 checks that); here each send waits until its email is out or refused
 const settle = async () => { for (let i = 0; i < 400; i++) { if (!(await rows("SELECT id FROM people_fb WHERE mail = 'sending' AND mail_err = ''")).length) return; await new Promise((r) => setTimeout(r, 10)); } };
 const inAs = async (x) => { const X = as((await login(U(x).email, "pw")).token); return async (op, p) => { const r = await X(op, p); if (op === "people.fbSend" || op === "people.fbMany") await settle(); return r; }; }; let SU, S1, MO, PO, CO, IV; const all6 = async () => { [SU, S1, MO, PO, CO, IV] = await Promise.all(["Suman Sublead", "Sue Submitter", "Mona Manager", "Paula Postlead", "Carl Consult", "Ivy Informed"].map(inAs)); }; await all6();
 const sun = (await rows("SELECT id FROM clients WHERE name = 'Sunrise Eye Care'"))[0].id, team = JSON.stringify(["S1", "S2", "S4", "S5"].map((e) => users.find((u) => u.emp_id === e).id));
