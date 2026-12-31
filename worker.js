@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.308.0";
+const VERSION = "2.310.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -9304,6 +9304,8 @@ const REJECT_CODES = ["Subscriber / member ID invalid", "Patient name or DOB mis
 const CLIENT_SENT_HOW = ["Email", "Client portal", "Call", "Fax", "Other"];
 // While a claim is with Payment Posting, Submission or Rejections it is "In process" for AR (not on a biller's list).
 const IN_PROCESS = "in_process";
+// the hand-off a team lead's Review › Client assistance makes (2.310.0)
+const REVIEW_TO_CLIENT = "Client assistance after supervisor review";
 // The claim status prefix for each department's outcomes (an old follow-up check reports as Submission).
 const HO_PREFIX = { posting: "posting", submission: "submission", subcheck: "submission", rejection: "rejection", ev: "ev" };
 const BACK_REASONS = ["Wrong department", "Not ready to post / submit", "Missing or wrong information from AR", "Duplicate request", "Other"];
@@ -9510,6 +9512,16 @@ function addWorkingHours(ms, hours) {
 /* Where a Needs attention claim can go after review: the departments that have a person on this client. */
 // posted: Posting closed it (read only): the review can only keep it closed
 const reviewShape = (r) => ({ ...r, posted: r.state === "closed" && r.handoff_status === "posted", depts: ["posting", "submission", "rejection", "ev"].filter((d) => r[d + "_mode"] === "person" || (d === "submission" && r.resub_person)).map((d) => ({ id: d, label: DEPT_LABEL[d] })) });
+/* Who "sent it" on a Review (REC, 31 Dec 2026, 2.310.0: "The biller who sent it: the biller", then "not active any more"). A claim a desk
+   sent to AR from its ledger never had an AR biller: the box took the Submission person as one, and the save refused them. sent_by is
+   an active AR biller or nobody; desk_sender is the desk's person who sent it back, offered when there is no biller. */
+async function reviewSenders(env) {
+  const by = new Map((await all(env, "SELECT * FROM users")).map((u) => [u.id, u]));
+  return (ids, deskId, deskName) => {
+    const u = ids.map((id) => id && by.get(id)).find((x) => x && x.active && x.role === "user" && !userDesk(publicUser(x)));
+    return { sent_by_id: u ? u.id : null, sent_by_name: u ? u.name : "", desk_sender: u ? "" : (by.get(deskId) || {}).name || deskName || "" };
+  };
+}
 async function reviewPeople(env, user) {
   return (await visibleUsers(env, user)).filter((u) => u.active && u.role === "user" && !userDesk(u)).map((u) => ({ id: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -12959,12 +12971,14 @@ function remitLedgerRecs(remit, billerName) {
 const AR_SENT_SQL = (h, kind) => `${h}.dept IN ${ledgerDeptsIn(kind)} AND COALESCE(${h}.from_dept, '') IN ('', 'review') AND ${h}.saag_action <> 'Need to submit'`;
 /* 2.229.0 (owner, 24 Dec 2026): every claim AR sent that is open with the desk is a row of this month's ledger of that desk. sendToDesk
    queues it when AR sends it; this adds the ones it missed (sent before the ledger was made, or by a team lead's review). A claim with
-   an unworked row, or a row added since it was sent (also one the team deleted), is not added again. */
+   an unworked row, or a row added since it was sent (also one the team deleted), is not added again. One the team lead's review sent to
+   client assistance is nothing to work yet: its row comes when the client answered (2.310.0). */
 async function ledgerArFill(env, lg) {
   if (!LEDGER_DESK[lg.kind] || lg.history || lg.month !== isoToday().slice(0, 7)) return 0;
   const now = Date.now();
   const miss = await all(env, `SELECT h.claim_id, h.saag_action, h.created_by_name FROM handoffs h JOIN claims c ON c.id = h.claim_id
       WHERE h.client_id = ? AND ${AR_SENT_SQL("h", lg.kind)} AND h.status IN ('pending','assigned','client') AND h.created_at < ?
+        AND NOT (h.status = 'client' AND h.saag_action = '${REVIEW_TO_CLIENT}')
         AND NOT EXISTS (SELECT 1 FROM ledger_out o JOIN ledgers l ON l.id = o.ledger_id WHERE o.claim_id = h.claim_id AND l.kind = ? AND (o.done_at IS NULL OR o.at >= h.created_at))
         AND NOT EXISTS (SELECT 1 FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE r.claim_id = h.claim_id AND l.kind = ? AND l.history = 0 AND r.gone = 0 AND (r.next_step = '' OR r.first_at >= h.created_at))
       GROUP BY h.claim_id ORDER BY MIN(h.created_at) LIMIT 300`, lg.client_id, now - 120000, lg.kind, lg.kind);
@@ -14892,7 +14906,20 @@ const WFT_CPT = ["One row per CPT: two insurances on one claim number are two cl
   const e = await see(), st = (id) => (e.find((c) => c.id === id) || {}).state; X.check("Work on one insurance leaves the other as it is", st(one1.id) === "completed" && st(two.id) === "assigned", [st(one1.id), st(two.id)]);
   const d = await X.as("al", "inventory.dedupe", { client_id: X.cid, dry_run: true }); X.check("They are not taken for duplicates", !d.duplicates, d);
 }];
-const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_REWORK_DESK, WFT_AR_ROWS, WFT_CLOSE, WFT_AR_ROW_DONE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_REWORK, WFT_LAST];
+// owner, 31 Dec 2026: Review › Send it to › Client assistance, on the claim the supervisor sent to AR
+const WFT_REVIEW_CLIENT = ["The AR team lead's review sends a claim to client assistance", async (X, env) => {
+  const c = ((await X.claims()).i || [])[0]; if (!c) throw new Error("The claim to review is not in AR");
+  const asks = async () => (await X.as("al", "attention.clientRequests", {})).rows.find((r) => r.claim_id === c.id), base = { id: c.id, why: "Test: Submission sent it back", reviewed: "Test: the claim and its notes", findings: "Test: the member ID is wrong", next: "Test: ask the client for the member ID", route: "client", today: X.today };
+  let h = await asks(); if (!h && !X.w.asked) { const row = (await X.as("al", "attention.fromDesks", {})).rows.find((r) => r.claim_id === c.id); X.check("The review names the desk's person who sent it, not a biller", !!row && !row.sent_by_id && !!row.desk_sender, row && [row.sent_by_name, row.desk_sender]); const n = await X.no("al", "attention.review", base); X.check("Client assistance needs what the client must give", !n.ok); await X.as("al", "attention.review", { ...base, client_reason: CLIENT_REASONS.submission[0] }); h = await asks(); }
+  X.w.asked = 1; X.check("It is in Client requests to send", !!h && (!!h.client_sent_at || h.reason === CLIENT_REASONS.submission[0]), h && h.reason); if (!h) return;
+  X.check("It left Sent back to AR", !(await X.as("al", "attention.fromDesks", {})).rows.some((r) => r.claim_id === c.id));
+  if (!h.client_sent_at) await X.as("al", "attention.clientSent", { id: h.id, how: "Email", note: "Test: sent" });
+  await X.as("sl", "handoffs.close", { id: h.id, outcome: "resume", note: "Test: the client gave the member ID" });
+  X.check("When the client answers, the desk has it to work", (await wftDesk(X, "sl", "submission")).some((r) => r.claim_id === c.id));
+  await X.as("sl", "handoffs.close", { id: h.id, outcome: "complete", note: "Test: submitted", proof: { date: X.today, ref: "TEST-BATCH-2", mode: "Electronic" } });
+  const e = ((await X.claims()).i || [])[0] || {}; X.check("Submitted after the client answered", e.handoff_status === "submitted", e.handoff_status);
+}];
+const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_REWORK_DESK, WFT_AR_ROWS, WFT_CLOSE, WFT_AR_ROW_DONE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_REWORK, WFT_LAST, WFT_REVIEW_CLIENT];
 /* a client's own columns, on the real Excel (owner, 30 Dec 2026: a column taken off and two drop downs added did not show in the file) */
 const WFT_COLS = ["A column off, two drop downs added: in the Excel", async (X, env) => {
   const lg = await X.lg(), tok = await graphAppToken(env);
@@ -21956,7 +21983,7 @@ const OPS = {
   },
   "attention.list": async ({ env, user }) => {
     const rows = await all(env, `SELECT c.id, c.last_worked_on, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.age_days, c.tier, c.state, c.handoff_status, c.follow_up_on,
-        c.last_status_code, c.last_sub_status, c.last_action_code, c.last_note, c.escalated_at, c.escalated_by, c.assigned_to, u.name AS assigned_name, e.name AS escalated_by_name, cl.name AS client_name, l.name AS location_name,
+        c.last_status_code, c.last_sub_status, c.last_action_code, c.last_note, c.escalated_at, c.escalated_by, c.assigned_to, c.last_worked_by, u.name AS assigned_name, e.name AS escalated_by_name, cl.name AS client_name, l.name AS location_name,
         cl.posting_mode, cl.submission_mode, cl.resub_person, cl.rejection_mode, cl.ev_mode,
         (SELECT h.dept FROM handoffs h WHERE h.claim_id = c.id AND h.status IN ('back','assistance') ORDER BY h.done_at DESC LIMIT 1) AS last_dept,
         (SELECT hb.dept FROM handoffs hb WHERE hb.claim_id = c.id AND hb.status IN ('assistance','back') AND hb.done_at = c.escalated_at LIMIT 1) AS bounced_dept,
@@ -21964,10 +21991,10 @@ const OPS = {
         EXISTS (SELECT 1 FROM tat_holds t WHERE t.kind = 'flag' AND t.ref_id = c.id AND t.cleared_at IS NULL AND t.until >= ? AND (t.since IS NULL OR t.since = c.escalated_at)) AS held
       FROM claims c LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN users e ON e.id = c.escalated_by LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id
       WHERE c.escalated = 1 AND c.state IN ${ESCALATION_STATES} AND NOT ${BOUNCE_WAITING_SQL("c")}${scopeSql(user, "c.client_id")} ORDER BY c.escalated_at ASC`, istISO(Date.now()), ...scopeArgs(user));   // every one, as the tab counts them
-    const now = Date.now();
+    const now = Date.now(), sender = await reviewSenders(env);
     // past the TAT only when not on hold (Can't close yet), as the badge and Live status count it (QA3-03)
-    const out = rows.map((r) => ({ ...reviewShape(r), flag_label: r.bounced_dept ? `Returned ${r.returns} times by ${DEPT_LABEL[r.bounced_dept] || r.bounced_dept}` : "", waiting_ms: r.escalated_at ? workingHoursBetween(r.escalated_at, now) * 3600000 : 0, overdue: !!r.escalated_at && !r.held && addWorkingHours(r.escalated_at, ATTN_TAT_HOURS) < now, sent_by_id: r.escalated_by || r.assigned_to || null,
-      sent_by_name: r.escalated_by_name || r.assigned_name || "", held: undefined }));
+    const out = rows.map((r) => ({ ...reviewShape(r), flag_label: r.bounced_dept ? `Returned ${r.returns} times by ${DEPT_LABEL[r.bounced_dept] || r.bounced_dept}` : "", waiting_ms: r.escalated_at ? workingHoursBetween(r.escalated_at, now) * 3600000 : 0, overdue: !!r.escalated_at && !r.held && addWorkingHours(r.escalated_at, ATTN_TAT_HOURS) < now,
+      ...sender([r.escalated_by, r.assigned_to, r.last_worked_by], r.bounced_dept ? r.escalated_by : null, ""), held: undefined }));
     return { rows: out, overdue: out.filter((r) => r.overdue).length, tat_hours: ATTN_TAT_HOURS, people: await reviewPeople(env, user) };
   },
   /* Client requests: claims Posting / Submission / Rejections need the client for. Sending them to the client is the AR team
@@ -22136,7 +22163,7 @@ const OPS = {
     return { given, to: [...per.values()].map((x) => ({ name: x.name, count: x.nos.length })), skipped };
   },
   "attention.fromDesks": async ({ env, user }) => {
-    const rows = await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.reason, h.note, h.done_at, h.done_by_name, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.state, c.handoff_status,
+    const rows = await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.reason, h.note, h.done_at, h.done_by, h.done_by_name, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.state, c.handoff_status,
         c.client_id, c.assigned_to, c.assigned_at, c.reviewed_at, c.reviewed_by_name, h.biller_id, h.created_by, cl.posting_mode, cl.submission_mode, cl.resub_person, cl.rejection_mode, cl.ev_mode,
         cl.name AS client_name, l.name AS location_name, u.name AS biller_name,
         (SELECT COUNT(*) FROM handoffs r WHERE r.claim_id = h.claim_id AND r.status IN ('back','assistance')) AS returns
@@ -22144,9 +22171,9 @@ const OPS = {
       WHERE h.status IN ('assistance','back') AND h.done_at > ? AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' AND n.created_at > h.done_at)${FILE_WORKED_SINCE("c", "h")}
         AND NOT EXISTS (SELECT 1 FROM handoffs h2 WHERE h2.claim_id = h.claim_id AND h2.created_at > h.done_at)${scopeSql(user, "h.client_id")}
       ORDER BY h.done_at ASC`, Date.now() - 30 * 86400000, ...scopeArgs(user));
-    const now = Date.now(), given = (r) => !!(r.assigned_to && r.assigned_at && r.assigned_at > r.done_at), rev = (r) => (!!r.reviewed_at && r.reviewed_at > r.done_at) || given(r);
+    const now = Date.now(), sender = await reviewSenders(env), given = (r) => !!(r.assigned_to && r.assigned_at && r.assigned_at > r.done_at), rev = (r) => (!!r.reviewed_at && r.reviewed_at > r.done_at) || given(r);
     return { rows: rows.map((r) => ({ ...reviewShape({ ...r, last_dept: r.dept }), dept_label: DEPT_LABEL[r.dept] || r.dept, late: now > addWorkingHours(r.done_at, ATTN_TAT_HOURS) && !rev(r),
-      sent_by_id: r.assigned_to || r.biller_id || r.created_by || null, sent_by_name: r.biller_name || "", reviewed: rev(r), reviewed_by_name: (r.reviewed_at && r.reviewed_at > r.done_at) ? r.reviewed_by_name : given(r) ? "the team lead (given to " + (r.biller_name || "a biller") + ")" : r.reviewed_by_name })), people: await reviewPeople(env, user) };
+      ...sender([r.assigned_to, r.biller_id, r.created_by], r.done_by, r.done_by_name), reviewed: rev(r), reviewed_by_name: (r.reviewed_at && r.reviewed_at > r.done_at) ? r.reviewed_by_name : given(r) ? "the team lead (given to " + (r.biller_name || "a biller") + ")" : r.reviewed_by_name })), people: await reviewPeople(env, user) };
   },
   /* A desk sends claims to AR (the owner, Dec 2026): Payment posting and Submission people (and their supervisors) send claims that
      need AR's help, mostly fresh claims the client sent the desk directly (not in the AR inventory), from their own Excel or one by
@@ -24629,7 +24656,8 @@ const OPS = {
   },
   /* Supervisor review of anything in Needs attention (a biller's escalation, or a claim a department sent back): four notes
      (why it came, what was reviewed, the findings, the next action) go into the claim history, then it goes to the biller who
-     sent it, another biller (first on their list, with a notice), or back to the department that sent it (with the client's TAT). */
+     sent it, another biller (first on their list, with a notice), back to the department that sent it (with the client's TAT), or client
+     assistance (owner, 31 Dec 2026, 2.310.0): Client requests to send, as when the desk itself asks the client. */
   "attention.review": async ({ env, user, payload }) => {
     const c = await one(env, "SELECT * FROM claims WHERE id = ?", str(payload.id, 60));
     if (!c) throw bad("Claim not found.");
@@ -24639,8 +24667,8 @@ const OPS = {
     if (!commentOk(reviewed)) throw bad("Write what you reviewed, a few words at least.");
     if (!commentOk(findings)) throw bad("Write your findings, a few words at least.");
     if (!commentOk(next)) throw bad("Write the next action, a few words at least.");
-    const route = ["biller", "other", "dept", "keep"].includes(payload.route) ? payload.route : "";
-    if (!route) throw bad("Pick where it goes: the biller who sent it, another biller, or back to the department.");
+    const route = ["biller", "other", "dept", "sender", "client", "keep"].includes(payload.route) ? payload.route : "";
+    if (!route) throw bad("Pick where it goes: the biller who sent it, another biller, back to the department, or client assistance.");
     if (route === "keep" && c.state !== "closed") throw bad("Only a closed claim can be kept closed: pick where it goes.");
     // a claim Posting closed is read only: the review can only keep it closed (giving it to a biller or a desk would open it again)
     if (route !== "keep" && postedClosed(c)) throw bad("Posting closed this claim (the payment is posted): it is read only, so the review can only keep it closed.");
@@ -24654,17 +24682,20 @@ const OPS = {
     if (!c.escalated && !sentBack) throw bad("This claim is not waiting for a review: it was not escalated or sent back by a department.");
     const origin = c.escalated ? { by: from ? from.name : "", at: c.escalated_at, how: "escalated" } : sentBack ? { by: sentBack.done_by_name, at: sentBack.done_at, how: "sent back by " + DEPT_LABEL[sentBack.dept], reason: sentBack.reason } : {};
     const stmts = [env.DB.prepare("UPDATE claims SET escalated = 0, escalation_answered_at = ?, escalation_answered_by = ?, reviewed_at = ?, reviewed_by_name = ?, updated_at = ? WHERE id = ?").bind(now, user.id, now, user.name, now, c.id)];
-    let to = "", waits = "", reopened = false;
+    let to = "", waits = "", reopened = false, sentTo = "";
     if (route === "keep") {
       // The team lead agrees with the closure: the claim stays closed and the biller who sent it gets the review as a notice.
       const sender = c.escalated_by || c.last_worked_by || c.assigned_to;
       if (sender) stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), sender, now, `${user.name} reviewed claim ${cno} and kept it closed. ${next}`.slice(0, 300), "queue", c.client_id));
       stmts.push(claimEvent(env, c.id, user, "review_to_biller", "kept closed", { why, reviewed, findings, next, origin, kept: true }));
       to = "kept closed";
-    } else if (route === "dept") {
+    } else if (route === "dept" || route === "sender") {
       // EV too (owner, 18 Dec 2026, 2.189.0): EV checks the eligibility and sends the claim back to the biller with its note
-      const dept = ["posting", "submission", "rejection", "ev"].includes(payload.dept) ? payload.dept : "";
-      if (!dept) throw bad("Pick the department to send it back to.");
+      // sender: the desk's person who sent it back (a claim with no AR biller): the same desk, on that person's list
+      const lastB = route === "sender" ? await one(env, "SELECT dept, done_by FROM handoffs WHERE claim_id = ? AND status IN ('back','assistance') ORDER BY done_at DESC LIMIT 1", c.id) : null;
+      const askD = route === "sender" ? (lastB ? (lastB.dept === "subcheck" ? "submission" : lastB.dept) : "") : payload.dept;
+      const dept = ["posting", "submission", "rejection", "ev"].includes(askD) ? askD : "";
+      if (!dept) throw bad(route === "sender" ? "No department sent this claim back: pick a biller." : "Pick the department to send it back to.");
       const cl = await one(env, "SELECT * FROM clients WHERE id = ?", c.client_id);
       const people = await deskPeople(env, cl, dept);
       if (!people) throw bad(`${DEPT_LABEL[dept]} has no active responsible person on this client's profile.`);
@@ -24673,12 +24704,41 @@ const OPS = {
       const due = addWorkingHours(now, tatHours(cl, dept));
       const prev = await one(env, "SELECT biller_id FROM handoffs WHERE claim_id = ? AND biller_id IS NOT NULL ORDER BY created_at DESC LIMIT 1", c.id);
       // from_dept 'review': the desk's auto returns (by mistake, no notes) leave it alone, the team lead sent it on purpose
-      stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, note, biller_id, from_dept) VALUES (?,?,?,?,'pending',?,?,?,?,?,?,?,?,?,'review')`)
-        .bind(uuid(), c.id, c.client_id, dept, now, user.id, user.name, "Returned after supervisor review", due, people.lead, people.backup, next, c.assigned_to || c.last_worked_by || (prev && prev.biller_id) || null));
+      // the sender takes it back when they still work this desk for the client; if not, the desk gives it out as any other
+      const users = lastB && lastB.done_by && dept !== "ev" ? await all(env, "SELECT * FROM users WHERE active = 1") : [];
+      const su = users.length && [people.lead, people.backup, ...deskTeamIds(cl, dept, users)].includes(lastB.done_by) ? users.find((u) => u.id === lastB.done_by) : null;
+      stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, note, biller_id, from_dept, assigned_to, assigned_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'review',?,?)`)
+        .bind(uuid(), c.id, c.client_id, dept, su ? "assigned" : "pending", now, user.id, user.name, "Returned after supervisor review", due, people.lead, people.backup, next, c.assigned_to || c.last_worked_by || (prev && prev.biller_id) || null, su ? su.id : null, su ? now : null));
       stmts.push(env.DB.prepare("UPDATE claims SET handoff_status = ?, state = ?, state_reason = ?, follow_up_on = '', first_up = 0 WHERE id = ?").bind("with_" + dept, IN_PROCESS, "With " + DEPT_LABEL[dept], c.id));
-      stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), people.lead, now, `${user.name} reviewed claim ${cno} and returned it to ${DEPT_LABEL[dept]}: ${next}`.slice(0, 300), dept === "ev" ? "dentalev" : "handoffs", c.client_id));
-      stmts.push(claimEvent(env, c.id, user, "review_to_dept", DEPT_LABEL[dept], { dept, why, reviewed, findings, next, due_at: due, origin }));
-      to = DEPT_LABEL[dept];
+      stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), su ? su.id : people.lead, now, `${user.name} reviewed claim ${cno} and returned it to ${su ? "you" : DEPT_LABEL[dept]}: ${next}`.slice(0, 300), dept === "ev" ? "dentalev" : "handoffs", c.client_id));
+      stmts.push(claimEvent(env, c.id, user, "review_to_dept", DEPT_LABEL[dept] + (su ? " (" + su.name + ")" : ""), { dept, why, reviewed, findings, next, due_at: due, origin }));
+      to = su ? `${su.name} (${DEPT_LABEL[dept]})` : DEPT_LABEL[dept]; sentTo = dept;
+    } else if (route === "client") {
+      // The desk that sent it back keeps the claim while the client answers: it chases the client and works it after that. A desk
+      // that has the claim open now (it was sent back, then sent to a desk again) is that desk; its hand-off waits on the client.
+      const open = await one(env, "SELECT * FROM handoffs WHERE claim_id = ? AND dept <> 'subcheck' AND status IN ('pending','assigned','client') ORDER BY status = 'client' DESC, created_at DESC LIMIT 1", c.id);
+      if (open && open.status === "client") throw bad(`${DEPT_LABEL[open.dept]} is already waiting on the client for this claim.`);
+      const last = open || await one(env, "SELECT dept FROM handoffs WHERE claim_id = ? AND status IN ('back','assistance') ORDER BY done_at DESC LIMIT 1", c.id);
+      const dept = last ? (last.dept === "subcheck" ? "submission" : last.dept) : "";
+      if (!["posting", "submission", "rejection"].includes(dept)) throw bad("Client assistance is for a claim Payment posting, Submission or Rejections sent back.");
+      const need = str(payload.client_reason, 80).trim();
+      if (!(CLIENT_REASONS[dept] || CLIENT_REASONS.submission).includes(need)) throw bad("Pick what is needed from the client.");
+      const cl = await one(env, "SELECT * FROM clients WHERE id = ?", c.client_id), people = await deskPeople(env, cl, dept);
+      if (!people) throw bad(`${DEPT_LABEL[dept]} has no active responsible person on this client's profile.`);
+      const label = DEPT_LABEL[dept];
+      if (open) {
+        const moved = await run(env, `UPDATE handoffs SET status = 'client', reason = ?, note = ?, paused_at = ?, client_req_by_name = ?, chase_at = NULL,
+          client_sent_at = NULL, client_sent_by = NULL, client_sent_by_name = '', client_sent_how = '', client_sent_note = '', client_answered_at = NULL WHERE id = ? AND status IN ('pending','assigned')`, need, next, now, user.name, open.id);
+        if (!changesOf(moved)) throw new ApiError(409, "This claim has changed since you opened it. See where it stands, then choose again.");
+      } else {
+        const prev = await one(env, "SELECT biller_id FROM handoffs WHERE claim_id = ? AND biller_id IS NOT NULL ORDER BY created_at DESC LIMIT 1", c.id);
+        stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, note, biller_id, from_dept, reason, paused_at, client_req_by_name) VALUES (?,?,?,?,'client',?,?,?,?,?,?,?,?,?,'review',?,?,?)`)
+          .bind(uuid(), c.id, c.client_id, dept, now, user.id, user.name, REVIEW_TO_CLIENT, addWorkingHours(now, tatHours(cl, dept)), people.lead, people.backup, next, c.assigned_to || c.last_worked_by || (prev && prev.biller_id) || null, need, now, user.name));
+      }
+      stmts.push(env.DB.prepare("UPDATE claims SET handoff_status = ?, state = ?, state_reason = ?, last_bucket = 'Client', follow_up_on = '', first_up = 0 WHERE id = ?").bind(HO_PREFIX[dept] + "_client", IN_PROCESS, "Waiting on client (" + label + ")", c.id));
+      stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), people.lead, now, `${user.name} reviewed claim ${cno}: it needs the client (${need}). It waits on the client on the ${label} desk. ${next}`.slice(0, 300), "handoffs", c.client_id));
+      stmts.push(claimEvent(env, c.id, user, "review_to_dept", label, { dept, client: true, need, why, reviewed, findings, next, origin }));
+      to = "client assistance"; waits = label;
     } else {
       let target = str(payload.user_id, 60);
       if (route === "biller") {
@@ -24696,7 +24756,7 @@ const OPS = {
         target = (hb && hb.biller_id) || (c.assigned_to !== target ? c.assigned_to : "") || "";
       }
       const b = target ? await one(env, "SELECT id, name FROM users WHERE id = ? AND active = 1", target) : null;
-      if (!b) throw bad(route === "biller" ? "The biller who sent it is not active any more: pick another biller." : "Pick the biller.");
+      if (!b) throw bad(route === "biller" ? "No active AR biller sent this claim: pick another biller, or send it back to the department." : "Pick the biller.");
       // The same rule as allocation: an active AR biller whose projects include the claim's client.
       const bu = await billerFor(env, b.id, c.client_id);
       if (!bu) throw bad(route === "biller" ? `${b.name} is not an active AR biller on this client any more: pick another biller.` : `${b.name} cannot be given this claim: pick an active AR biller on the claim's client.`);
@@ -24724,7 +24784,7 @@ const OPS = {
     await env.DB.batch(stmts);
     // REC item 5 (2.298.0): a claim the review sends back to Posting / Submission / Rejections also goes on that desk's ledger this
     // month, as a biller's entry does (sendToDesk): desks that work from their ledger never saw it before
-    if (route === "dept") await reviewLedger(env, c, payload.dept, `From review (${user.name}): ${next}`);
+    if (sentTo) await reviewLedger(env, c, sentTo, `From review (${user.name}): ${next}`);
     await audit(env, user, "attention.review", c.client_id, `${cno}: to ${to}`);
     return { ok: true, to, waits, reopened };
   },
