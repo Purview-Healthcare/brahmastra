@@ -16,7 +16,7 @@ function domainMatches(pattern, domain) {
 }
 const domainHint = () => ALLOWED_DOMAINS.map((p) => (p === "*" ? "any domain" : p.startsWith("*") && p.endsWith("*") ? `any domain with "${p.slice(1, -1)}" in it` : p)).join(", ");
 const PURVIEW_MARK = "data:image/png;base64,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";
-const APP_VERSION = "2.349.0";
+const APP_VERSION = "2.350.0";
 
 /* ---------- SAAG matrix (lib/saag.js) and the team's standard note ---------- */
 const SAAG = window.SAAG || { statuses: [], subStatuses: [], actions: [], effective: [], rows: [] };
@@ -582,10 +582,11 @@ function zeroPaddedAsShown(ws) {
   return ws;
 }
 /* A sheet's rows with the values as they are in the file. SheetJS 0.20 turns a number with a date format into a JavaScript date, in the
-   computer's own time zone; Brahmastra reads dates as Excel's numbers (parseDateAny), so the format is left out of what it reads (2.314.0). */
+   computer's own time zone; Brahmastra reads dates as Excel's numbers (parseDateAny), so the format is left out of what it reads (2.314.0).
+   Words in a cell with a date format too (2.347.0): Hagion's column names DOS From and DOW came out as "Invalid Date", so no DOS was found. */
 function sheetRows(ws, opts) {
   const plain = {};
-  for (const k of Object.keys(ws || {})) { const c = ws[k]; plain[k] = k[0] !== "!" && c && c.t === "n" && c.z ? { t: "n", v: c.v } : c; }
+  for (const k of Object.keys(ws || {})) { const c = ws[k]; plain[k] = k[0] !== "!" && c && (c.t === "n" || c.t === "s") && c.z ? { t: c.t, v: c.v } : c; }
   return XLSX.utils.sheet_to_json(plain, { header: 1, raw: true, defval: "", ...opts });
 }
 /* Why a file cannot be read, in plain words (owner, 30 Dec 2026: "i want this message that why unable to load"). An error marked plain is
@@ -719,8 +720,9 @@ const hdrWords = (s) => s.split(" ");
 /* "Allocation type" holds the letters of "location" but is no location: a location is matched as a whole word only. */
 const WORD_ONLY = new Set(["location"]);
 /* Fields whose exact names are listed best first: with two such columns the better name wins whatever their order in the file
-   (Carrier Name before Plan Name for the payer, Aging Bucket before Aging for the bucket). */
-const BY_PREFERENCE = new Set(["payer", "file_bucket"]);
+   (Carrier Name before Plan Name for the payer, Aging Bucket before Aging for the bucket; Work date before DOW: in Hagion's file DOW
+   is the date of service again, 2.347.0). */
+const BY_PREFERENCE = new Set(["payer", "file_bucket", "date_worked"]);
 const KEY_WHOLE_ONLY = { claim_no: ["claim"], account_no: ["account", "acct"], patient: ["name"], balance: ["amount"] };
 const NOT_AN_ID = hdrWords("date dt dob birth day days month year time submitted received sent posted paid amount amt balance bal payment payments charges fee total due status state type kind class category reason code flag stage frequency age aging bucket note notes comment comments remark remarks memo description desc name count qty quantity lines");
 const KEY_NOT = {
@@ -914,8 +916,8 @@ function compactRaw(r) {
   return out;
 }
 /* a claim with several rows in the file: what a row says that the first one does not, kept with its service line */
-function lineOther(first, r, mapping) {
-  const skip = new Set(["cpt", "dos", "billed", "balance", "claim_no"].map((f) => mapping[f]).filter(Boolean)), out = {};
+function lineOther(first, r, mapping, ownNo) {
+  const skip = new Set(["cpt", "dos", "billed", "balance", ...(ownNo ? [] : ["claim_no"])].map((f) => mapping[f]).filter(Boolean)), out = {};
   for (const k in r) { const v = rawCell(r, k).trim(); if (v && !skip.has(k) && v !== rawCell(first, k).trim()) out[k] = v.slice(0, 32767); }
   return out;
 }
@@ -937,6 +939,49 @@ function SmartSortNote() {
     </div>
   );
 }
+/* One row per CPT: the option on the upload page. Kept for the client (inventory.joinCpt), so it is ticked once. */
+function CptJoinPick({ client, join, onChange }) {
+  return <label className="check small cpt-join-pick"><input type="checkbox" checked={!!join} onChange={(e) => onChange(e.target.checked ? { on: true, by: "number", money: "auto" } : { on: false })} />
+    <span><b>{client.name}'s file has one row per CPT: join them into one claim.</b> Upload the file as it is, no cleaning needed. Every CPT stays on the claim.</span></label>;
+}
+function CptJoinBox({ join, info, onChange, hasCharge }) {
+  if (!join) return null;
+  const set = (o) => onChange({ on: true, by: join.by, money: join.money, ...o }), i = info || { claims: 0, rows: 0, once: {}, sample: [] }, once = !!(i.once.billed || i.once.balance);
+  return (
+    <div className="card tight cpt-join stack">
+      <div><b>CPT rows joined:</b> {i.claims ? <>{plural(i.rows, "row")} became <b>{plural(i.claims, "claim")}</b>. Check a few below, then load.</> : "no claim in this file has more than one row."}</div>
+      <div className="grid g2">
+        <Field label="Which rows are one claim"><select className="select sm" value={join.by} onChange={(e) => set({ by: e.target.value })}>
+          <option value="number">Same claim number, insurance and DOS</option><option value="visit">Same patient, DOS and payer, any claim number</option></select></Field>
+        <Field label={hasCharge ? "Charge and balance" : "Balance"}><select className="select sm" value={once ? "once" : "add"} onChange={(e) => set({ money: e.target.value })}>
+          <option value="add">Each row has its own CPT's amount: add them</option><option value="once">Each row repeats the claim's total: count it once</option></select></Field>
+      </div>
+      {i.split > 0 && <div className="small"><b>{plural(i.split, "claim number")} {i.split === 1 ? "has" : "have"} more than one insurance or DOS.</b> Each insurance and each DOS is its own claim.</div>}
+      {i.apart > 0 && <div className="small muted">{plural(i.apart, "patient visit")} {i.apart === 1 ? "has" : "have"} more than one claim number for the same DOS. They stay separate claims.</div>}
+      {i.mixed > 0 && <div className="alert warn small"><b>{plural(i.mixed, "joined claim")} {i.mixed === 1 ? "has" : "have"} different claim numbers in {i.mixed === 1 ? "it" : "them"}.</b> Pick this only when the file gives each CPT its own number. The other numbers stay on the claim's lines.</div>}
+      {i.sample.length > 0 && <div className="table-wrap"><table className="t"><thead><tr><th>Claim #</th><th>Patient</th><th>Insurance</th><th>DOS</th><th className="r">Rows</th><th>CPTs</th>{hasCharge && <th className="r">Charge</th>}<th className="r">Balance</th></tr></thead>
+        <tbody>{i.sample.map((c, k) => <tr key={k}><td className="mono small">{c.claim_no}</td><td className="small">{c.patient}</td><td className="small">{c.payer}</td><td className="small">{fmtDate(c.dos)}</td><td className="num">{c.lines}</td><td className="small">{c.cpt}</td>{hasCharge && <td className="num">{c.billed == null ? "" : fmtMoney(c.billed, 2)}</td>}<td className="num">{fmtMoney(c.balance, 2)}</td></tr>)}</tbody></table></div>}
+    </div>
+  );
+}
+/* After the load, in points (owner, 31 Dec 2026: "there were this patient ... this was the actual count ... this many patient you merged") */
+function CptJoinDone({ s, file }) {
+  const j = s.join, skipped = (s.blank || 0) + (s.footer || 0), out = s.claims - s.included, alone = s.claims - j.claims;
+  return (
+    <div className="card tight cpt-done">
+      <b>What was joined{file ? ` from ${file}` : ""}</b>
+      <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>
+        <li>Patients in the file: <b>{fmtInt(j.patients)}</b></li>
+        <li>Before joining: <b>{plural(s.rowsRead - skipped, "row")}</b>{skipped ? ` (${plural(skipped, "empty or total row")} skipped)` : ""}</li>
+        <li>After joining: <b>{plural(s.claims, "claim")}</b></li>
+        <li>Joined: <b>{plural(j.joined_patients, "patient")}</b>, {plural(j.rows, "row")} became {plural(j.claims, "claim")}</li>
+        <li>Not joined: {plural(alone, "claim")} with only one row</li>
+        {j.split > 0 && <li>Kept apart: {plural(j.split, "claim number")} with more than one insurance or DOS</li>}
+        <li>To work: <b>{plural(s.included, "claim")}</b>{out ? `, ${fmtInt(out)} closed or left out` : ""}</li>
+      </ul>
+    </div>
+  );
+}
 /* How the numbers add up (owner, 21 Dec 2026, REC): the page said "663 claims" for a sheet of 2,193 rows, and the Claims page then
    showed 2,145. Every step from the rows of the file to the claims to work is said in plain words, so nobody is confused. */
 const EXCLUDE_WORDS = { closed: "closed or paid in the file (status says paid or closed)", "zero balance": "$0 balance", "credit balance": "credit balance (less than $0)", unbilled: "not billed yet" };
@@ -949,7 +994,7 @@ function UploadCountsNote({ s }) {
       <ul style={{ margin: "6px 0 0 18px", padding: 0 }}>
         <li><b>{plural(s.rowsRead, "row")}</b> in the sheet.</li>
         {skipped > 0 && <li>{plural(skipped, "row")} skipped: {[s.blank ? `${fmtInt(s.blank)} with no claim #, patient or date` : "", s.footer ? `${fmtInt(s.footer)} total / footer` : ""].filter(Boolean).join(", ")}.</li>}
-        {s.linesRolled > 0 && <li>{plural(s.linesRolled, "row")} joined into a claim already in the file (same Claim #, one more service line or a repeat). Each claim counts once.</li>}
+        {s.linesRolled > 0 && <li>{plural(s.linesRolled, "row")} joined into a claim already in the file ({s.join && s.join.by === "visit" ? "same patient, DOS and payer" : s.join ? "same Claim #, insurance and DOS" : "same Claim #"}, one more service line or a repeat). Each claim counts once.</li>}
         <li>= <b>{plural(s.claims, "claim")}</b> in the file. All of them are saved in Brahmastra.</li>
         {nExcl > 0 && <li>{plural(nExcl, "claim")} not to work, saved as closed or left out, on nobody's list: {excl.map(([k, v]) => `${fmtInt(v.n)} ${EXCLUDE_WORDS[k] || k}`).join(" · ")}.</li>}
         <li>= <b>{plural(s.included, "claim")} to work</b>{s.included ? ` (${fmtInt(s.workedBefore)} previously worked, wait for their follow-up date · ${fmtInt(s.included - s.workedBefore)} fresh, go out now)` : ""}. This is the number on the Load button.</li>
@@ -965,7 +1010,44 @@ function untouchedRow(lines, texts) {
   if (lines.every((l) => blankText(l.comments))) return true;
   return [texts.status, texts.sub_status, texts.action, texts.file_bucket].some((t) => t && UNTOUCHED_RE.test(t));
 }
-function buildClaims({ rows, mapping, kind, today, saagMap }) {
+/* One row per CPT (owner, 30 Dec 2026, Hagion: "for the same pt same dos same claim ... it shows as many rows as no of cpt's"). A client whose
+   file is like that has the option on (client.inv_join, kept on the server): the CPT rows are joined into one claim, every CPT and its amount kept.
+   by "number": rows with the same claim number, insurance and DOS (partFill); a row with an empty number (or empty patient and DOS) belongs to the claim it stands under, or to the
+   file's one claim of that patient, DOS and payer. by "visit": same patient, DOS and payer, also when each row has its own number.
+   money "add": each row has its own CPT's amount; "once": each row repeats the claim's total; "auto": told from the file (joinMoney). */
+const visitKey = (l) => (l.patient && l.dos ? [l.patient, l.dos, l.payer].map(normKey).join("|") : "");
+const claimNoKey = (no) => (no && /\d/.test(no) ? "claim:" + no.toLowerCase().replace(/\s+/g, "") : "");
+/* One claim number with two insurances or two DOS in the file is a claim for each (owner, 31 Dec 2026: "we don't want one claim for two separate
+   insurances of one patient ... two separate claims depend upon date of service"; 2 insurances x 2 CPTs = 4 rows = 2 claims). A row that does not
+   say its insurance or DOS takes them from the row above it with the same number, else from the first one that does. */
+const partKey = (l) => normKey(l.payer) + "|" + (l.dos || "");
+function partFill(list) {
+  const at = new Map();
+  list.forEach((l) => { const k = claimNoKey(l.claim_no); if (k) { if (!at.has(k)) at.set(k, []); at.get(k).push(l); } });
+  at.forEach((ls) => ["payer", "dos"].forEach((f) => { let v = (ls.find((l) => l[f]) || {})[f] || ""; ls.forEach((l) => { if (l[f]) v = l[f]; else l[f] = v; }); }));
+}
+/* Rows under their claim whose number, patient, DOS or payer cells are empty get them from it. Returns the rows' cells, filled. */
+function joinFill(list) {
+  const numbers = new Map();
+  list.forEach((l) => { const v = visitKey(l); if (v && claimNoKey(l.claim_no)) { if (!numbers.has(v)) numbers.set(v, new Map()); numbers.get(v).set(claimNoKey(l.claim_no), l.claim_no); } });
+  let up = null;
+  const same = (a, b) => !a || normKey(a) === normKey(b);
+  list.forEach((l) => {
+    const under = up && l.cpt && (!l.claim_no || claimNoKey(l.claim_no) === claimNoKey(up.claim_no)) && same(l.patient, up.patient) && same(l.dos, up.dos) && same(l.payer, up.payer);
+    if (under) ["claim_no", "patient", "dos", "payer"].forEach((f) => { if (!l[f]) l[f] = up[f]; });
+    else if (!l.claim_no) { const m = numbers.get(visitKey(l)); if (m && m.size === 1) l.claim_no = [...m.values()][0]; }
+    if (l.claim_no || l.patient || l.dos) up = l;
+  });
+}
+// the same amount on every row of a claim: the claim's total written again on each row
+const sameOnAll = (lines, f) => lines.length > 1 && lines[0][f] != null && lines[0][f] !== 0 && lines.every((l) => l[f] === lines[0][f]);
+/* 9 of 10 joined claims (three at least) with one same amount on all their rows: the file repeats the claim's total, so it counts once */
+function joinMoney(money, groups, f) {
+  if (money === "add" || money === "once") return money;
+  const many = groups.filter((g) => g.length > 1);
+  return many.length >= 3 && many.filter((g) => sameOnAll(g, f)).length >= many.length * 0.9 ? "once" : "add";
+}
+function buildClaims({ rows, mapping, kind, today, saagMap, join }) {
   const look = saagLookup(saagMap);
   let saagMapped = 0, saagTl = 0;
   const get = (r, f) => (mapping[f] ? r[mapping[f]] : "");
@@ -976,17 +1058,24 @@ function buildClaims({ rows, mapping, kind, today, saagMap }) {
   const nameCols = nameColumns(Object.keys(rows[0] || {}), mapping);
   // each date column is read in one day / month order, decided from the whole column
   const dateOf = Object.fromEntries(["dos", "date_worked", "follow_up"].map((f) => [f, dateReader(mapping[f] ? rows.map((r) => r[mapping[f]]) : [])]));
+  // a file with two date worked columns, Work date and DOW (owner, 31 Dec 2026: "work date as the date worked and dow as well"): the mapped one counts, the
+  // other fills its empty cells. Not for a claim marked untouched, nor when it only repeats the DOS (Hagion's DOW mostly does).
+  const taken = new Set(Object.values(mapping)), dowCols = mapping.date_worked ? Object.keys(rows[0] || {}).filter((h) => !taken.has(h) && HEADER_RULES.date_worked[0].includes(normHeader(h))).map((h) => [h, dateReader(rows.map((r) => r[h]))]) : [];
+  const workedOn = (r, dos) => { const cell = get(r, "date_worked"), d = dateOf.date_worked(cell); if (d || UNTOUCHED_RE.test(cell)) return d;
+    for (const [h, read] of dowCols) { const x = read(r[h]); if (x && x !== dos) return x; } return ""; };
   // a date cell that has something in it but cannot be read (26-Oct with no year, N/A) is left empty and counted, so the screen says so
   let datesUnread = 0;
   // an amount cell with something in it that is no amount, and a claim with a charge whose Balance cell is empty: said on the screen, never a silent $0
   let amountsUnread = 0, balanceEmpty = 0;
   const amtUnread = (f) => (r) => { const t = mapping[f] ? txt(r[mapping[f]]) : ""; return t && !/^[$\s]*(-+|N\/?A|#N\/A|NULL|NONE)\s*$/i.test(t) && parseMoney(r[mapping[f]]) == null ? 1 : 0; };
-  const unread = (cell, read) => (!read && cell != null && String(cell).trim() !== "" ? 1 : 0);
+  const unread = (cell, read) => (!read && cell != null && String(cell).trim() !== "" && !UNTOUCHED_RE.test(cell) ? 1 : 0);   // "Untouch" for a date is no unread date
   const groups = new Map();
   let footer = 0, blank = 0;
+  const parsed = [];
   rows.forEach((r, i) => {
     const claim_no = txt(get(r, "claim_no")), patient = patientOf(r, nameCols, txt(get(r, "patient"))), dos = dateOf.dos(get(r, "dos")), payer = txt(get(r, "payer"));
-    if (!claim_no && !patient && !dos) { blank++; return; }
+    const cpt = txt(get(r, "cpt")), under = join && cpt && parsed.length;   // a row with only its CPT stands under its claim
+    if (!claim_no && !patient && !dos && !under) { blank++; return; }
     // A total / footer row: the claim, patient or payer cell is just "Total" ("Grand total", "Sub total:"), or it starts with Total
     // and the row has no date of service and no claim number of its own. A claim whose payer is "Total Health Plan" or whose
     // patient is "Total, Tomas" is a claim.
@@ -994,17 +1083,31 @@ function buildClaims({ rows, mapping, kind, today, saagMap }) {
     const cells = [claim_no, patient, payer], ownClaimNo = /\d/.test(claim_no) && !startsTotal(claim_no);
     if (cells.some(onlyTotal) || (cells.some(startsTotal) && !dos && !ownClaimNo)) { footer++; return; }
     const line = {
-      claim_no, patient, dos, payer, carrier: txt(get(r, "carrier")), plan: txt(get(r, "plan")), account_no: txt(get(r, "account_no")), cpt: txt(get(r, "cpt")), provider: txt(get(r, "provider")),
+      claim_no, patient, dos, payer, carrier: txt(get(r, "carrier")), plan: txt(get(r, "plan")), account_no: txt(get(r, "account_no")), cpt, provider: txt(get(r, "provider")),
       billed: mapping.billed ? parseMoney(get(r, "billed")) : null, balance: hasBalance ? parseMoney(get(r, "balance")) : null,
       status: txt(get(r, "status")), sub_status: txt(get(r, "sub_status")), action: txt(get(r, "action")), comments: txt(get(r, "comments")),
-      date_worked: dateOf.date_worked(get(r, "date_worked")), follow_up: dateOf.follow_up(get(r, "follow_up")), file_bucket: txt(get(r, "file_bucket")), location: txt(get(r, "location")), assign_to: txt(get(r, "assign_to")), raw: r, idx: i,
+      date_worked: workedOn(r, dos), follow_up: dateOf.follow_up(get(r, "follow_up")), file_bucket: txt(get(r, "file_bucket")), location: txt(get(r, "location")), assign_to: txt(get(r, "assign_to")), raw: r, idx: i,
     };
     amountsUnread += amtUnread("billed")(r) + amtUnread("balance")(r);
     datesUnread += unread(get(r, "dos"), dos) + (usesWorkedCols(kind) ? unread(get(r, "date_worked"), line.date_worked) + unread(get(r, "follow_up"), line.follow_up) : 0);
-    const key = claim_no && /\d/.test(claim_no) ? "claim:" + claim_no.toLowerCase().replace(/\s+/g, "") : "fp:" + [patient, dos, payer, line.provider].map(normKey).join("|");
+    parsed.push(line);
+  });
+  if (join) { joinFill(parsed); partFill(parsed); }
+  const parts = new Map();   // claim number -> its insurance + DOS pairs in this file
+  if (join) parsed.forEach((l) => { const k = claimNoKey(l.claim_no); if (k) { if (!parts.has(k)) parts.set(k, new Set()); parts.get(k).add(partKey(l)); } });
+  const fpAt = new Map();   // joined with no claim number: the CPTs of a visit stay one claim whoever the provider is
+  parsed.forEach((line) => {
+    const visit = join ? visitKey(line) : "", no = claimNoKey(line.claim_no);
+    let key = no || "fp:" + [line.patient, line.dos, line.payer, line.provider].map(normKey).join("|");
+    if (visit && join.by === "visit") key = "visit:" + visit;
+    else if (join && no) { if (parts.get(no).size > 1) key = no + "|" + partKey(line); }
+    else if (visit && !no) { if (!fpAt.has(visit)) fpAt.set(visit, key); key = fpAt.get(visit); }
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(line);
   });
+  const all = [...groups.values()], once = join ? { billed: !!mapping.billed && joinMoney(join.money, all, "billed") === "once", balance: hasBalance && joinMoney(join.money, all, "balance") === "once" } : {};
+  // the claim's total on every row counts once: it stays on the first CPT, the others show none
+  if (join) all.forEach((lines) => ["billed", "balance"].forEach((f) => { if (once[f] && sameOnAll(lines, f)) lines.forEach((l, i) => { if (i) l[f] = null; }); }));
   const claims = [];
   groups.forEach((lines, key) => {
     const f = lines[0];
@@ -1032,8 +1135,9 @@ function buildClaims({ rows, mapping, kind, today, saagMap }) {
     const bal = fromCharge && exclude !== "closed" ? Math.max(0, bil || 0) : balOf;
     claims.push({
       ...(fromCharge ? { balance_from: "charge" } : {}),
-      match_key: key, claim_no: f.claim_no, account_no: first(lines, "account_no"), patient: f.patient, payer: f.payer, carrier: first(lines, "carrier"), plan: first(lines, "plan"), dos: dosMin, cpt: cpts.join(", "), provider: first(lines, "provider"),
-      billed: bil, balance: bal, lines: lines.length, lines_json: lines.map((l, i) => ({ ...(i ? ((o) => (Object.keys(o).length ? { other: o } : {}))(lineOther(f.raw, l.raw, mapping)) : {}), cpt: l.cpt, dos: l.dos, balance: fromCharge && exclude !== "closed" ? l.billed : l.balance, billed: l.billed })),
+      ...(join && claimNoKey(f.claim_no) ? { same_no: [...parts.get(claimNoKey(f.claim_no))] } : {}),
+      match_key: key, claim_no: f.claim_no || first(lines, "claim_no"), account_no: first(lines, "account_no"), patient: f.patient, payer: f.payer || (join ? first(lines, "payer") : ""), carrier: first(lines, "carrier"), plan: first(lines, "plan"), dos: dosMin, cpt: cpts.join(", "), provider: first(lines, "provider"),
+      billed: bil, balance: bal, lines: lines.length, lines_json: lines.map((l, i) => ({ ...(i ? ((o) => (Object.keys(o).length ? { other: o } : {}))(lineOther(f.raw, l.raw, mapping, join && join.by === "visit")) : {}), cpt: l.cpt, dos: l.dos, balance: fromCharge && exclude !== "closed" ? l.billed : l.balance, billed: l.billed })),
       age_days: age, bucket: bucketOf(age), status_class, file_status: sg.status, file_sub_status: sg.sub_status, file_action: sg.action, file_comments: comments, file_bucket: texts.file_bucket,
       location: f.location, assign_to: first(lines, "assign_to"), worked_before: worked ? 1 : 0,
       last_worked_on: worked ? (lines.map((l) => l.date_worked).filter(Boolean).sort().pop() || "") : "",
@@ -1046,9 +1150,21 @@ function buildClaims({ rows, mapping, kind, today, saagMap }) {
   claims.forEach((c) => { c.tier = tierOf(c.balance, cut); const s = scoreClaim(c, today); c.priority = s.priority; c.priority_reason = s.reason; });
   claims.sort((a, b) => b.priority - a.priority || b.balance - a.balance);
   const summary = summarizeClaims(claims, { footer, blank, rowsRead: rows.length, cut, hasBalance, fromCharge, datesUnread, amountsUnread, balanceEmpty });
+  if (join) summary.join = joinSummary(claims, all, join, once);
   summary.saag_mapped = saagMapped; summary.saag_tl = saagTl;
   summary.named = claims.filter((c) => c.assign_to && !c.exclude_reason).length;
   return { claims, summary };
+}
+/* What the join did, for the upload page: how many claims came from more than one row, a few of them, and patients who still have several claims on one DOS */
+function joinSummary(claims, all, join, once) {
+  const many = claims.filter((c) => c.lines > 1), visits = new Map();
+  all.forEach((lines) => { const v = visitKey(lines[0]); if (v) visits.set(v, (visits.get(v) || 0) + 1); });
+  const nos = (lines) => new Set(lines.map((l) => claimNoKey(l.claim_no)).filter(Boolean)).size;
+  // numbers that came with more than one insurance or DOS: a claim each, shown first in the examples
+  const split = new Set(claims.filter((c) => c.same_no && c.same_no.length > 1).map((c) => claimNoKey(c.claim_no))), apart = (c) => (split.has(claimNoKey(c.claim_no)) ? 1 : 0);
+  const people = (list) => new Set(list.map((c) => normKey(c.patient)).filter(Boolean)).size;
+  return { by: join.by, once, patients: people(claims), joined_patients: people(many), claims: many.length, rows: sum(many, (c) => c.lines), apart: [...visits.values()].filter((n) => n > 1).length, mixed: all.filter((l) => nos(l) > 1).length, split: split.size,
+    sample: [...many].sort((a, b) => apart(b) - apart(a) || a.row_idx - b.row_idx).slice(0, 5).sort((a, b) => a.row_idx - b.row_idx).map((c) => ({ claim_no: c.claim_no, patient: c.patient, payer: c.payer, dos: c.dos, lines: c.lines, cpt: c.cpt, billed: c.billed, balance: c.balance })) };
 }
 function summarizeClaims(claims, extra = {}) {
   const inc = claims.filter((c) => !c.exclude_reason);
@@ -2391,9 +2507,9 @@ const HELP_TOPICS = [
       "You can take a share back at any time. SMEs cannot share."], to: [["clients"]] },
   { id: "changehistory", t: "See what changed on a client", k: "change history client audit who changed profile log", who: "Team leads and up", f: "l dl",
     s: ["Open Manage, then Clients & locations, and find the client.", "Press Change history on the client card.", "It lists every change with who made it and when."], to: [["clients"]] },
-  { id: "upload", t: "Upload an inventory file", k: "upload inventory file load import excel csv onedrive claims list new file", who: "Team leads and up", f: "l",
+  { id: "upload", t: "Upload an inventory file", k: "upload inventory file load import excel csv onedrive claims list new file cpt rows join combine one claim several rows", who: "Team leads and up", f: "l",
     s: ["Open Work, then Inventory & allocation. Part 1 is Upload your claims. No need to map your inventory.", "Pick the client, and the location.", "Drop the file in the box that fits: Fresh claims, Previously worked claims, or Upload everything (two sheets, or one mixed sheet). Brahmastra sorts each claim by itself.", "If a column is not found, the column check asks you to point at the right one.",
-      "The claims load and go to the location's billers, unless you untick Allocate after loading.", "No Balance column? The charge is taken as the balance (claims already at $0.00: press Use the charge as balance). A claim your team closed stays closed, even if the file still lists it (Reopen on Claims to work it; a posted one is for audit only). If you see closed claims came back, press Close them again."], to: [["inventory"]] },
+      "The claims load and go to the location's billers, unless you untick Allocate after loading. One row per CPT in the client's file (Hagion)? Tick Join them into one claim. The page shows the joined claims with their CPTs and amounts before you press Load.", "No Balance column? The charge is taken as the balance (claims already at $0.00: press Use the charge as balance). A claim your team closed stays closed, even if the file still lists it (Reopen on Claims to work it; a posted one is for audit only). If you see closed claims came back, press Close them again."], to: [["inventory"]] },
   { id: "uploadwhy", t: "My upload does not load: what is missing", k: "upload not loading unable to load inventory why nothing loaded missing client password pdf empty file red message still needed", who: "Team leads and up", f: "l",
     s: ["Read the red box on the page. It says what is missing and what to do.", "Pick a client first: no client was picked, so the file was not read. Pick the client in the red box, then choose the file again.", "The file: it must be Excel or CSV, with no password, and with claims in it.",
       "The columns: point at the Claim # column when Brahmastra does not find it.", "Still needed, next to the Load button, lists what is left."], to: [["inventory"]] },
@@ -8092,6 +8208,14 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
   const inputRef = useRef();
   const client = ctx.clients.find((c) => c.id === clientId);
   const today = todayISO();
+  // one row per CPT: the client's own option; a change here is kept for the client
+  const [joinSet, setJoinSet] = useState({});
+  const join = useMemo(() => { const j = client && (joinSet[client.id] || client.inv_join); return j && j.on ? { by: j.by, money: j.money } : null; }, [client, joinSet]);
+  const changeJoin = async (v) => {
+    const id = client.id, was = joinSet[id] || client.inv_join;
+    setJoinSet((m) => ({ ...m, [id]: v }));
+    try { await rpc("inventory.joinCpt", { client_id: id, ...v }); reload(); } catch (e) { setJoinSet((m) => ({ ...m, [id]: was })); toast(e.message, "err"); }
+  };
   const applySheet = (sheets, i, row) => { const t = i === ALL_SHEETS ? tableFromSheets(sheets) : tableFromSheet(sheets[i].rows, row); const m = autoMap(t.headers); setSheetIdx(i); setTable(t); setMapping(m); return { m, n: t.rows.length }; };
   // Upload everything: a file with an inventory on two (or more) sheets (fresh on one, worked on another) reads them all
   const firstSheet = (sheets) => (boxRef.current === "all" && inventorySheets(sheets).length > 1 ? ALL_SHEETS : bestInventorySheet(sheets));
@@ -8104,7 +8228,7 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
   // no location picked and the file has a Location column: the rows are split by the file's locations (also when the client was
   // picked first and the file loads at once), never loaded into "(no location)"
   const afterPick = ({ m, n }) => { if (m.location && !locId) setLocMode("file");
-    const ok = UPLOAD_KEYS.every((k) => m[k]) && !(locMode === "file" && !m.location); setShowCols(!ok); if (ok && clientId && n) setAutoGo(true); else setStep(2); };
+    const ok = UPLOAD_KEYS.every((k) => m[k]) && !(locMode === "file" && !m.location); setShowCols(!ok); if (ok && clientId && n && !join) setAutoGo(true); else setStep(2); };   // joined CPT rows are always shown before they load
   const [showCols, setShowCols] = useState(false);
   const onFile = async (f) => {
     if (!f || noClient(f.name)) return;
@@ -8133,7 +8257,7 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
   const teamNames = ctx.users.filter((u) => u.active && teamIds.includes(u.id)).map((u) => u.name);
   const fm = useRpc("saag.fileMap", {}, []);
   const saagMap = useMemo(() => (fm.data && fm.data.saag_map) || [], [fm.data]);
-  const built = useMemo(() => (table ? buildClaims({ rows: table.rows, mapping, kind, today, saagMap }) : null), [table, mapping, kind, saagMap]);
+  const built = useMemo(() => (table ? buildClaims({ rows: table.rows, mapping, kind, today, saagMap, join }) : null), [table, mapping, kind, saagMap, join]);
   const [autoGo, setAutoGo] = useState(false);
   useEffect(() => { if (autoGo && built && file) { setAutoGo(false); load(); } }, [autoGo, built, file]);
   const backToStart = () => { setStep(0); setFile(null); setTable(null); setMapping({}); setStopped(null); };
@@ -8226,6 +8350,7 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
               : <><b>Your upload of {b.file_name} is still loading</b> ({where}, started {fmtWhen(b.uploaded_at)}): {plural(n, "claim")} so far. Upload history shows it when it is done.</>}</div>; })}
           <UploadStop stop={stop} onClose={() => setStop(null)} />
           <div className={"grid g2 inv-pick" + (stop && !clientId ? " need-client" : "")}><ClientPicker ctx={ctx} clientId={clientId} setClientId={pickClient} locId={locId} setLocId={(v) => { setLocId(v); if (v) setLocMode("pick"); }} /></div>
+          {client && client.can_edit && <CptJoinPick client={client} join={join} onChange={changeJoin} />}
           {clientId && <ClosedCameBack key={clientId} clientId={clientId} />}
           {clientId && <ZeroBalance key={"z" + clientId} clientId={clientId} />}
           {clientId && <PmsPayer key={"p" + clientId} clientId={clientId} />}
@@ -8260,6 +8385,8 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
               <div className="small" title={SMART_KIND_TIP}><b>Smart sort</b>: fresh and worked claims found by themselves, claim by claim</div>
             </Field>
           </div>
+          {client && client.can_edit && <CptJoinPick client={client} join={join} onChange={changeJoin} />}
+          {built && mappingOk && <CptJoinBox join={join} info={built.summary.join} onChange={changeJoin} hasCharge={!!mapping.billed} />}
           <SmartSortNote />
           {client && (client.locations.length > 0 || mapping.location) && (
             <label className="check small"><input type="checkbox" checked={locMode === "file"} onChange={(e) => { setLocMode(e.target.checked ? "file" : "pick"); if (e.target.checked) setLocId(""); }} /> The file has a Location column: split it across this client's locations automatically (new names are created; rows for a location the team stopped working, switched off, are left out)</label>
@@ -8306,7 +8433,8 @@ function UploadWizard({ ctx, reload, go, params, me, folderLink, refreshBatch })
             <>
               {result.some(isUndone) && <div className="alert warn"><b>Undone.</b> {result.length > 1 ? "Part of this upload (" + result.filter(isUndone).map((r) => r.location).join(", ") + ")" : "This upload"} was undone in Upload history: the claims it added that nobody had opened or worked are gone, so its numbers are no longer shown here.</div>}
               {result.some((r) => !isUndone(r)) && <div className="alert info"><b>Done.</b> {result.filter((r) => !isUndone(r)).map((r) => `${r.location}${r.note ? " (" + r.note + ")" : ""}: ${fmtInt(r.inserted)} new, ${fmtInt(r.updated)} refreshed, ${fmtInt(r.reopened)} reopened, ${fmtInt(r.closed)} closed, ${fmtInt(r.excluded)} excluded`).join(" · ")}</div>}
-              {built && result.some((r) => !isUndone(r)) && <div className="small muted">From {file ? file.name : "the file"}: {plural(built.summary.rowsRead, "row")} = {plural(built.summary.claims, "claim")} saved (rows with the same Claim # joined) · {fmtInt(built.summary.included)} to work · {fmtInt(built.summary.claims - built.summary.included)} closed or left out.</div>}
+              {built && built.summary.join && result.some((r) => !isUndone(r)) && <CptJoinDone s={built.summary} file={file ? file.name : ""} />}
+              {built && !built.summary.join && result.some((r) => !isUndone(r)) && <div className="small muted">From {file ? file.name : "the file"}: {plural(built.summary.rowsRead, "row")} = {plural(built.summary.claims, "claim")} saved (rows with the same Claim # joined) · {fmtInt(built.summary.included)} to work · {fmtInt(built.summary.claims - built.summary.included)} closed or left out.</div>}
               {sum(result.filter((r) => !isUndone(r)), (r) => r.kept_closed || 0) > 0 && <div className="alert info"><b>{plural(sum(result.filter((r) => !isUndone(r)), (r) => r.kept_closed || 0), "claim")} your team already closed stayed closed.</b> The file still lists them. They are not on any list. To work one again, a team lead opens it on Claims: Reopen, or Return to biller when posting completed it.</div>}
               {leftOut.map((x) => <div key={x.location} className="alert warn"><b>{x.location}: {plural(x.rows, "row")} left out.</b> {x.location} is switched off because the team stopped working it, so nothing was loaded into it. If the work starts again, switch it on in Clients &amp; locations, then upload the file again. <button type="button" className="btn link sm" style={{ padding: 0 }} onClick={() => go("clients", { client_id: clientId })}>Open Clients &amp; locations</button></div>)}
               {built && built.summary.saag_mapped > 0 && <div className="alert">{plural(built.summary.saag_mapped, "claim")}: the file's status and action words read as SAAG (Manage › SAAG reference › File labels).{built.summary.saag_tl ? ` ${plural(built.summary.saag_tl, "claim")} for the team lead (write-off, bill patient, portal access): Needs attention › From the file.` : ""}</div>}
@@ -15254,7 +15382,7 @@ function ClientReportsTab({ ctx, me, go, openScorecard, fixed }) {
     </div>
   );
 }
-const AUDIT_LABEL = { "feedback.respond": "Responded to feedback", "inventory.closeAgain": "Closed claims again that an upload had opened", "inventory.zeroBalance": "Charge used as the balance", "inventory.pmsPayer": "Insurance put right from the PMS", "clients.wfAsk": "Asked a workflow change for a client", "clients.wfDone": "Marked a workflow change done", "clients.wfReopen": "Opened a workflow change again", "people.step": "Heads up: step for a person", "people.fb": "Feedback to a person", "people.fbTime": "Stage dates or extension", "sqa.audit": "Audited Submission claims", "sqa.verdict": "Answered a Submission rebuttal", "access.share": "Shared a client", "access.remove": "Took a share back", "raci.save": "Changed the RACI", "feedback.recipients": "Changed who gets feedback",
+const AUDIT_LABEL = { "feedback.respond": "Responded to feedback", "inventory.closeAgain": "Closed claims again that an upload had opened", "inventory.zeroBalance": "Charge used as the balance", "inventory.joinCpt": "One row per CPT option changed", "inventory.pmsPayer": "Insurance put right from the PMS", "clients.wfAsk": "Asked a workflow change for a client", "clients.wfDone": "Marked a workflow change done", "clients.wfReopen": "Opened a workflow change again", "people.step": "Heads up: step for a person", "people.fb": "Feedback to a person", "people.fbTime": "Stage dates or extension", "sqa.audit": "Audited Submission claims", "sqa.verdict": "Answered a Submission rebuttal", "access.share": "Shared a client", "access.remove": "Took a share back", "raci.save": "Changed the RACI", "feedback.recipients": "Changed who gets feedback",
   "pqa.audit": "Audited a posting check", "pqa.errors": "Changed the posting audit error list", "pqa.return": "Returned a posting line to the poster", "pteam.share": "Shared out a poster's desk claims", "team.target": "Target set", "pteam.target": "Changed a poster's target", "pqa.verdict": "Answered a posting audit rebuttal", "client.deskTarget": "Set a desk's daily target",
   "client.responsibility": "Changed posting / submission responsibility", "client.deskTeam": "Changed who works a desk (RACI)", "client.claimsMoved": "Moved claims of someone taken off a client", "columns.save": "Changed a client's report columns", "settings.save": "Changed settings", "attention.tflGive": "Gave claims near TFL to a new biller", "handoffs.returnMisrouted": "Returned claims at Submission by mistake to AR", "qa.audit": "Audited a biller's work", "qa.verdict": "Gave a rebuttal verdict", "qa.errors": "Changed the audit error list", "qa.stage": "Set a biller's audit stage", "client.qa": "Changed a client's QA people", "saag.fileMap": "Changed the file labels (SAAG mapping, staff names)", "client.delete": "Deleted a client", "client.save": "Edited a client",
   "auth.login": "Signed in", "auth.logout": "Signed out", "auth.password": "Set or changed their password", "claims.list": "Opened a claim list", "auth.fail": "Typed a wrong password", "auth.locked": "Account locked (wrong passwords)", "claim.view": "Opened a claim", "claim.history": "Opened a claim's history", "file.open": "Opened a claim file", "export.desk": "Downloaded a desk file", "export.file": "Downloaded a production file", "export.page": "Downloaded a file", "file.remove": "Removed a claim file", "user.save": "Changed a team member", "client.log": "Logged a client call", "client.logRemove": "Removed a client call log entry", "monthend.sla": "Scored the SLA", "monthend.pack": "Month-end: pack built", "monthend.sent": "Month-end: pack sent", "creport.edit": "Edited the Client 360 report", "creport.ev": "EV file for the Client 360 report", "client.logo": "Changed the client's logo",
