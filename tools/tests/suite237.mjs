@@ -240,7 +240,7 @@ S("6c. A status is for its own claim only (2.289.0, owner, 30 Dec 2026)");
   await U.U1.as("ledger.work", { id: LG.id, rids: [id(v)], step: "ar", reason: REASONS[0], comment: "Please check the member ID" }); await sync();
   const w = put("fresh", fresh(52, { DOS: serial("2026-12-03"), "Patient name": "Testpatient Twin", DOB: 29000, Type: "Medical", "Submitted by (Emp ID)": "U1" })), y = put("fresh", fresh(53, { DOS: serial("2026-12-03"), "Patient name": "Testpatient Twin", DOB: 31000, "Submitted by (Emp ID)": "U1" })); await sync();
   ok("another Type, another DOB: not tied to the claim sent", !!(await of(v)).claim_id && !(await of(w)).claim_id && !(await of(y)).claim_id, [await of(v), await of(w), await of(y)]);
-  await U.U1.as("ledger.work", { id: LG.id, rids: [id(w)], step: "ar", reason: REASONS[0], comment: "Please check the member ID" }); await sync(); ok("its own status asks for the Claim #, the other claim is left alone", /has this patient and DOS with another DOB or Type: type the Claim #/.test(cell(w, "fresh", "Problem")) && (await of(v)).status === "sent", cell(w, "fresh", "Problem"));
+  await U.U1.as("ledger.work", { id: LG.id, rids: [id(w)], step: "ar", reason: REASONS[0], comment: "Please check the member ID" }); await sync(); const cw = await of(w), cv = await of(v); ok("its own status is its own claim in AR, no Claim # asked (2.309.0); the other claim is left alone", cw.status === "sent" && !!cw.claim_id && cw.claim_id !== cv.claim_id && cv.status === "sent" && !cell(w, "fresh", "Problem"), [cw, cv, cell(w, "fresh", "Problem")]);
 }
 S("6d. Only a claim with no issue can be Submitted; the supervisor fixes the rest (2.290.0, owner, 30 Dec 2026)");
 {
@@ -282,6 +282,55 @@ S("6e. Missing details are typed in Brahmastra and go into the Excel (2.291.0, o
   await sync(); ok("a column the lead took off is not asked for", (await of(g)).status === "todo", await of(g));
   if (had.length) await rows("UPDATE client_columns SET hide_json = ? WHERE client_id = ? AND file = 'submission'", had[0].hide_json, cl.id); else await rows("DELETE FROM client_columns WHERE client_id = ? AND file = 'submission'", cl.id);
   await DB.prepare("UPDATE clients SET submission_lead = ? WHERE id = ?").bind(lead0, cl.id).run(); await sync();
+}
+S("6f. The Claim # comes after the claim is submitted (2.309.0, owner, 31 Dec 2026)");
+{
+  const NO = "Claim # / Invoice", id = (r) => cell(r, "fresh", "Row ID"), of = async (r) => (await rows("SELECT * FROM ledger_rows WHERE ledger_id = ? AND rid = ?", LG.id, id(r)))[0], full = (n, o) => fresh(n, { DOS: serial("2026-12-06"), "Submitted by (Emp ID)": "U1", [NO]: "", ...o });
+  const claim = async (c) => (await rows("SELECT id, claim_no, match_key, follow_up_on, state, handoff_status, assigned_to, updated_at FROM claims WHERE id = ?", c))[0], notes = async (c) => (await rows("SELECT COUNT(*) AS n FROM notes WHERE claim_id = ?", c))[0].n, nClaims = async () => (await rows("SELECT COUNT(*) AS n FROM claims WHERE client_id = ?", cl.id))[0].n;
+  const sub = (r, u = "U1") => T(() => U[u].as("ledger.work", { id: LG.id, rids: [id(r)], step: "submitted", mode: "Portal", sub_date: "2027-01-04", comment: "Sent on the payer portal" })), add = (r, no, u = "U1", fix = {}) => T(() => U[u].as("ledger.saveDetails", { id: LG.id, rid: id(r), fix: { [NO]: no, ...fix } }));
+  const row = async (r, u = "U1") => (await U[u].as("ledger.rows", { id: LG.id })).rows.find((x) => x.rid === id(r));
+  const a = put("fresh", full(81, { "Patient name": "Testpatient Later" })), b = put("fresh", full(82, { "Patient name": "Testpatient Excelno" })), nop = put("fresh", full(83, { "Patient name": "" })), other = put("fresh", full(84, { "Patient name": "Testpatient Hasno", [NO]: "LATER-900" })), c = put("fresh", full(85, { "Patient name": "Testpatient Hasno Two" })); await sync();
+  const chk = await U.U1.as("ledger.workCheck", { id: LG.id, rids: [a, nop].map(id) }), det0 = await U.U1.as("ledger.details", { id: LG.id, rid: id(a) }), box = det0.cols.find((x) => x.h === NO);
+  ok("no Claim #: no issue, not red, a small hint", !chk.issues[id(a)] && box && !box.bad.length && /after the claim is submitted/.test(box.hint), [chk, box]);
+  ok("a missing name is said by its name, the Claim # is never asked for", /Patient name missing/.test(chk.issues[id(nop)] || "") && !/Claim #/.test(chk.issues[id(nop)] || "") && (chk.issues[id(nop)].match(/Patient name/g) || []).length === 1, chk.issues);
+  ok("not submitted yet: no Add Claim # button", !(await row(a)).can_no);
+  const s = [await sub(a), await sub(b), await sub(other), await sub(c)]; await sync(); const a1 = await of(a), ca = await claim(a1.claim_id);
+  ok("submitted with no Claim #: in AR", s.every((x) => x.ok) && a1.status === "submitted" && /^BR-/.test(ca.claim_no), [s, a1, ca]);
+  // a biller has it already, its follow-up was moved
+  await DB.prepare("UPDATE claims SET state = 'assigned', assigned_to = ?, follow_up_on = '2027-02-02' WHERE id = ?").bind(U.B1.id, ca.id).run();
+  const n0 = await notes(ca.id), k0 = await nClaims(), only = await U.U1.as("ledger.details", { id: LG.id, rid: id(a) });
+  ok("the submitted claim has the button, for its own person and the supervisor; only this box", (await row(a)).can_no && only.only_no && only.cols.length === 1 && only.cols[0].h === NO && !(await T(() => U.U3.as("ledger.details", { id: LG.id, rid: id(a) }))).ok, only);
+  ok("no other detail can be changed on it", !(await add(a, "", "U1", { "Patient name": "Someone Else" })).ok && !(await of(a)).work_json);
+  ok("a number without digits is refused", !(await add(a, "PENDING")).ok && !(await of(a)).work_json);
+  const up = await add(a, "LATER-101"); await sync(); const a2 = await of(a), ca2 = await claim(ca.id);
+  ok("the number is in the Excel and on the same claim in AR", up.ok && cell(a, "fresh", NO) === "LATER-101" && a2.claim_id === ca.id && ca2.claim_no === "LATER-101" && ca2.match_key === "claim:later-101" && a2.claim_no === "LATER-101" && (await nClaims()) === k0, [up, a2, ca2]);
+  ok("nothing is done twice: no new note, the follow-up and the biller stay, the row stays Submitted", (await notes(ca.id)) === n0 && ca2.follow_up_on === "2027-02-02" && ca2.state === "assigned" && ca2.assigned_to === U.B1.id && a2.status === "submitted" && !a2.problem && a2.result === a1.result, [n0, await notes(ca.id), ca2, a2]);
+  await sync(); ok("the next read changes nothing, the button is gone", (await notes(ca.id)) === n0 && (await claim(ca.id)).state === "assigned" && !(await row(a)).can_no);
+  const cb = await claim((await of(b)).claim_id), nb = await notes(cb.id); b[at("fresh", NO)] = "LATER-202"; await sync(); await sync(); const cb2 = await claim(cb.id);
+  ok("typed in the Excel: the same", cb2.claim_no === "LATER-202" && (await of(b)).claim_id === cb.id && (await of(b)).status === "submitted" && (await notes(cb.id)) === nb && (await nClaims()) === k0, [cb2, await of(b)]);
+  // AR's upload gave the claim its real number meanwhile
+  const cc = await claim((await of(c)).claim_id); await DB.prepare("UPDATE claims SET claim_no = 'LATER-303', alt_key = 'later303', match_key = 'claim:later-303' WHERE id = ?").bind(cc.id).run(); await sync();
+  const no1 = await add(c, "LATER-999"); ok("another number than AR's is refused, and says AR's", !no1.ok && /LATER-303/.test(JSON.stringify(no1)), no1);
+  c[at("fresh", NO)] = "LATER-999"; await sync(); const c3 = await of(c); ok("typed in the Excel all the same: it needs fixing, never a second claim in AR", c3.status === "problem" && /not the one AR has/.test(c3.problem) && c3.claim_id === cc.id && (await claim(cc.id)).claim_no === "LATER-303" && (await nClaims()) === k0, c3);
+  const nc = await notes(cc.id); c[at("fresh", NO)] = "LATER-303"; await sync(); const c4 = await of(c); ok("corrected: Submitted again, nothing done twice", c4.status === "submitted" && !c4.problem && c4.claim_id === cc.id && (await notes(cc.id)) === nc, c4);
+  // Vision and Medical of one visit, both with no number
+  const v = put("fresh", full(86, { "Patient name": "Testpatient Bothtypes", Type: "Vision" })), m = put("fresh", full(87, { "Patient name": "Testpatient Bothtypes", Type: "Medical" })); await sync();
+  const two = await T(() => U.U1.as("ledger.work", { id: LG.id, rids: [id(v), id(m)], step: "submitted", mode: "Portal", sub_date: "2027-01-04", comment: "Sent on the payer portal" })); await sync(); const v1 = await of(v), m1 = await of(m), cv = await claim(v1.claim_id), cm = await claim(m1.claim_id);
+  ok("Vision and Medical of one visit, no numbers: two claims in AR, each its own", two.ok && v1.status === "submitted" && m1.status === "submitted" && v1.claim_id !== m1.claim_id && cv.claim_no !== cm.claim_no, [two, v1, m1, cv, cm]);
+  await sync(); await add(m, "LATER-404"); await sync(); await sync(); ok("each keeps its claim, the number goes on the right one", (await of(v)).claim_id === v1.claim_id && (await of(m)).claim_id === m1.claim_id && (await claim(cm.id)).claim_no === "LATER-404" && (await claim(cv.id)).claim_no === cv.claim_no, [await claim(cm.id), await claim(cv.id)]);
+  const tk = await add(v, "LATER-404"); ok("the number of another claim, same insurance and DOS: refused", !tk.ok && /Another claim has/.test(JSON.stringify(tk)), tk);
+}
+S("6g. A location is the same in any spelling (2.309.0, owner, 31 Dec 2026: \"they both are same\")");
+{
+  const id = (r) => cell(r, "fresh", "Row ID"), of = async (r) => (await rows("SELECT * FROM ledger_rows WHERE ledger_id = ? AND rid = ?", LG.id, id(r)))[0];
+  const l1 = (await A("locations.save", { client_id: cl.id, name: "St. Oakville" })).location, dup = async (n) => T(() => A("locations.save", { client_id: cl.id, name: n }));
+  ok("ST.OAKVILLE and St Oakville are not added beside St. Oakville", !(await dup("ST.OAKVILLE")).ok && !(await dup("St Oakville")).ok && (await dup("Oakville")).ok);
+  const x = put("fresh", fresh(91, { DOS: serial("2026-12-07"), "Patient name": "Testpatient Oak", Location: "ST.OAKVILLE", "Submitted by (Emp ID)": "U1" })); await sync(); const r = (await U.U1.as("ledger.rows", { id: LG.id })).rows.find((y) => y.rid === id(x));
+  ok("typed the other way in the Excel: no issue, shown in the card's spelling", (await of(x)).status === "todo" && r.location === "St. Oakville", [await of(x), r.location]);
+  await U.U1.as("ledger.work", { id: LG.id, rids: [id(x)], step: "submitted", mode: "Portal", sub_date: "2027-01-04", comment: "Sent on the payer portal" }); await sync(); ok("its claim is under that one location", (await rows("SELECT location_id FROM claims WHERE id = ?", (await of(x)).claim_id))[0].location_id === l1.id);
+  // saved twice before this: the list has it once, in the better spelling
+  await rows("INSERT INTO locations (id, client_id, name, active, created_at) VALUES ('dup-oak', ?, 'ST.OAKVILLE', 1, 1)", cl.id); const y = put("fresh", fresh(92, { DOS: serial("2026-12-07"), "Patient name": "Testpatient Oak Two", "Submitted by (Emp ID)": "U1" })); await sync();
+  const o = (await U.U1.as("ledger.details", { id: LG.id, rid: id(y) })).cols.find((c) => c.h === "Location").options; ok("the list has it once", o.includes("St. Oakville") && !o.includes("ST.OAKVILLE"), o); await rows("DELETE FROM locations WHERE id = 'dup-oak'");
 }
 S("7. When something is wrong with the file");
 {
