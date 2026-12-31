@@ -255,6 +255,11 @@ claim number saying why (one Submission completes stays Worked with its follow-u
   with EV's note. EV's note goes on the claim's timeline.
 - Someone only on EV opens only claims sent to EV; the desk lists never show EV's steps. (Check: suite172.)
 
+## No payment posting, one person for resubmissions (owner, 30 Dec 2026, 2.297.0)
+
+A client can have its own way (docs/rules/03, "A client's own way"): Need to Post closes the claim after the account is closed in the PMS and
+never reaches Posting, and every AR claim for Submission or Rejections goes to one person instead of being shared.
+
 ## No notes, no desk (owner, 15 Dec 2026, 2.149.0)
 
 - Every hour, and always: an open **Submission** hand-off whose claim has no AR notes, and an open **Payment posting** hand-off whose claim has no AR notes or no EOB attached, goes back to AR by itself.

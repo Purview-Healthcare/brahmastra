@@ -116,15 +116,20 @@ desk upload. Claims loaded before keep what was kept then: load the file again t
 rows as the claim has CPTs. Upload inventory has the tick **<client>'s file has one row per CPT: join them into one claim** (on for Hagion from the
 start, off for every other client; kept for the client, changed by who may edit it). With it on a file never loads at once: the page first shows
 how many rows became how many claims, with examples.
-- **Which rows are one claim:** the same claim number. A row with an empty number, or with only its CPT, goes to the claim it stands under, or to the
+- **Which rows are one claim:** the same claim number, insurance and DOS. A row with an empty number, or with only its CPT, goes to the claim it stands under, or to the
   file's one claim of that patient, DOS and payer. Two claim numbers of one patient and DOS stay two claims (Hagion's own cleaned files keep them
   apart, with different statuses), and the page says how many. Second choice, for a file that numbers every CPT: same patient, DOS and payer.
+- **Two insurances or two DOS are never one claim** (owner, 31 Dec 2026, server 2.301.0 / page 2.349.0: "we don't want one claim for two separate
+  insurances of one patient ... two separate claims depend upon date of service"), also with the same claim number: 2 insurances x 2 CPTs = 4 rows =
+  2 claims, both with that number. A row that does not say its insurance or DOS goes with the row above it. A name written another way counts as
+  another insurance inside one file. The next upload finds each claim by number, insurance and DOS (pickPart); a number with one claim on file and
+  one in the new file is refreshed as before, also when its insurance changed. Merge duplicates and the ledgers keep them apart (claimByNo, ledgerFind).
 - **Money:** each CPT's amount is added. When 9 of 10 joined claims (three at least) have one same amount on all their rows, the file repeats the
   claim's total: it counts once. The team lead sees which one it is and can change it.
 - Every CPT stays on the claim (CPT box and Lines, with its own amount and whatever its row says that the first does not).
 - Words in a cell with a date format are read as words (Hagion's heading DOS From was "Invalid Date"). A file with both Work date and DOW: Work date is
   the date worked, DOW fills in where it is empty (owner, 31 Dec 2026), but not when DOW only repeats the DOS or the claim is marked untouched.
-  (Check: suite278; pictures: shot-cptjoin.cjs.)
+  (Check: suite285; pictures: shot-cptjoin.cjs.)
 **Data entry's ledgers** (Fax entry, Submission): every filled column goes on the claim the ledger adds, also a column the team added to the
 sheet. A cell corrected later changes the same claim (patient, DOS, payer, account #, claim #, CPT, location, and the rest in its columns), with a
 line on the timeline; never a second claim. Only claims the ledger added, Live, not closed or posted. A cell made empty, a DOS that is no
@@ -147,6 +152,12 @@ themselves (owner: "do this for current inventory"; pmsCron): once after the rel
 PMS insurance (op inventory.pmsPayer, those who can edit the client). Closed claims are left as they are. Other clients are not touched.
 With no Master Conso or submission file uploaded yet, a short built-in list (PMS_KNOWN, 2.277.0) gives the Carrier of the plans the owner's own files and PMS show: HealthPlus is
 BCBS NY Empire's, Versant Health is Superior Vision's, Con Edison Local 1-2 is Comprehensive Professional Systems', and a few more. An upload always wins. Fidelis is not in it: only an upload says it is Davis Vision's.
+
+**A note is never cut** (owner, 30 Dec 2026, every client, server 2.295.0 / page 2.345.0: "Brahmastra is displaying only partial notes
+instead of the entire content"). A note is saved whole, up to what one Excel cell holds (32,767 letters): the file's comments, the AR
+Comment and other note columns, the claim's latest note, and AR notes sent to the Submission ledger. The claim and its history show all of
+it; a list shows the start and a **Show full note** button. Claims loaded before 29 Dec 2026 kept 200 letters of a column: the whole note
+shows once the claim holds it (its comment, or a later load of the file). (Check: suite276.)
 
 **The charge is the balance when the file has none** (owner, 29 Dec 2026, REC, server 2.265.0 / page 2.310.0: "even after updating the
 charge amount still the balance on all claim is reflecting as $0.00"). A file with a charge column and no Balance column (or an empty one)
@@ -297,6 +308,12 @@ Four new actions. The owner chose to drop no old action (Need to Resubmit, REPRO
   lead) and a rejected recheck sent to Submission to resubmit are never "by mistake" and never "no notes / no EOB". Before, the
   review's hand-off (action "Returned after supervisor review") came straight back as Sent back by Submission the moment a team
   lead opened Needs attention. Marked from_dept 'review' / 'subcheck' (older ones by their words). (Check: suite168.)
+- **A claim sent to a desk on purpose also goes on that desk's ledger** (REC item 5, owner 30 Dec 2026, server 2.298.0). "After review,
+  claims are not going back to selected scope": Needs attention › Review › Back to the department, and Return to biller › Posting /
+  Submission, made only the desk item, so a desk that works from its ledger never saw the claim. Now the claim also gets a new row on that
+  desk's ledger this month, as a biller's entry does: Posting on the Posting ledger, Submission and Rejections on the Submission ledger
+  (EV has no ledger). The row says "From review (<team lead>): <next action>" or "Returned by <team lead>: <what to do>". No live
+  ledger this month: the desk item is made as before. (Check: suite277.)
 - **The number on Sent back counts only the claims still to review** (2.146.0): a reviewed or given out claim stays in the list
   (Reviewed tab) until a biller saves an entry, but no longer counts.
 - **Left tabs show a number only when something waits** (page 2.160.0): no "0" badges.

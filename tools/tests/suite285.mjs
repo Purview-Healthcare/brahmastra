@@ -1,6 +1,7 @@
-/* Suite 278 (owner, 30 Dec 2026, Hagion: "for the same pt same dos same claim ... it shows as many rows as no of cpt's"; server 2.297.0 / page
-   2.347.0): a file with one row per CPT is joined into one claim. Made-up people and claims only. */
+/* Suite 285 (owner, 30 Dec 2026, Hagion: "for the same pt same dos same claim ... it shows as many rows as no of cpt's"; server 2.301.0 / page
+   2.349.0): a file with one row per CPT is joined into one claim. Made-up people and claims only. */
 import { createRequire } from "module";
+import fs from "fs";
 import { S, ok, done, setup, SUN_B } from "./qa_common.mjs";
 const XLSX = createRequire(import.meta.url)("xlsx");
 const T = await setup();
@@ -75,6 +76,43 @@ S("5. Off: read as before");
 {
   const b = build([R("IN-e1", "Nine", "E0143", "100"), R("IN-e1", "Nine", "E0156", "100"), R("", "", "E0159", "5", { dos: "" })], null);
   ok("same number joins as always, a row with only a CPT is skipped", b.claims.length === 1 && b.claims[0].balance === 200 && b.summary.blank === 1 && !b.summary.join, b.summary);
+}
+S("5a. One claim number, two insurances or two DOS (owner, 31 Dec: \"we don't want one claim for two separate insurances of one patient\")");
+{
+  await wipe(sun.id);
+  const M = { dos: "01/02/2027", payer: "Medicaid" }, N = { dos: "01/02/2027", payer: "Molina" };
+  const rows = [R("IN-k1", "Kay", "E0143", "100", M), R("IN-k1", "Kay", "E0156", "20", M), R("IN-k1", "Kay", "E0143", "100", N), R("IN-k1", "Kay", "E0156", "20", N)];
+  const b = build(rows, NUM), say = (x) => x.claims.map((c) => [c.claim_no, c.payer, c.dos, c.balance, c.cpt]);
+  ok("4 rows, 2 insurances, 2 CPTs: 2 claims, nothing added twice", b.claims.length === 2 && ["Medicaid", "Molina"].every((p) => b.claims.some((c) => c.payer === p && c.claim_no === "IN-k1" && c.dos === "2027-01-02" && c.balance === 120 && c.cpt === "E0143, E0156")), say(b));
+  ok("the page is told", b.summary.join.split === 1 && b.summary.join.sample.length === 2 && b.summary.join.sample.some((x) => x.payer === "Molina"), b.summary.join);
+  const three = build([...rows, R("IN-k1", "Kay", "E0143", "7", { ...M, payer: "Superior" }), R("IN-k1", "Kay", "E0143", "9", { ...M, dos: "01/03/2027" })], NUM);
+  ok("a third insurance and another DOS are claims of their own", three.claims.length === 4, say(three));
+  const own = build(rows.map((r, i) => [i < 2 ? "IN-k1" : "IN-k2", ...r.slice(1)]), NUM); ok("the same with a number for each insurance", own.claims.length === 2, say(own));
+  const none = build(rows.map((r) => ["", ...r.slice(1)]), NUM); ok("the same with no number", none.claims.length === 2, say(none));
+  const gap = build([rows[0], R("IN-k1", "Kay", "E0156", "20", { dos: "", payer: "" }), rows[2], R("IN-k1", "", "E0156", "20", { dos: "", payer: "" })], NUM);
+  ok("a row that does not say its insurance goes with the one above it", gap.claims.length === 2 && gap.claims.every((c) => c.balance === 120), say(gap));
+  const see = async () => (await live()).map((c) => [c.payer, c.dos, c.balance].join("|")).sort();
+  let r = await up(b); ok("both are loaded, none skipped", r.inserted === 2 && r.skipped === 0 && (await live()).length === 2, r);
+  const ids = (await live()).map((c) => c.id + c.payer).sort().join();
+  r = await up(build([rows[3], rows[2], rows[1], rows[0]], NUM)); ok("loaded again in another order: the same two claims", r.inserted === 0 && r.updated === 2 && (await live()).map((c) => c.id + c.payer).sort().join() === ids, r);
+  r = await up(build([R("IN-k1", "Kay", "E0143", "60", N)], NUM)); ok("a later file with only the second insurance changes only that claim", r.updated === 1 && (await see()).join() === "Medicaid|2027-01-02|120,Molina|2027-01-02|60", await see());
+  r = await up(build([R("IN-k1", "Kay", "E0143", "8", { ...M, payer: "Superior" })], NUM)); ok("a later file with a third insurance adds a claim", r.inserted === 1 && (await live()).length === 3, r);
+  const d = await TI("inventory.dedupe", { client_id: sun.id }); ok("Merge duplicates leaves them apart", d.duplicates === 0 && (await live()).length === 3, d);
+  const kr = (await live()).find((c) => c.payer === "Molina");
+  const src = fs.readFileSync(new URL("../../worker.js", import.meta.url), "utf8"), cut = (n) => src.slice(src.indexOf("function " + n + "("), src.indexOf("\n}", src.indexOf("function " + n + "(")) + 2);
+  const find = new Function("normText", "altKeyOf", "fpKeyOf", "nameKey", "ledgerNameOff", "ledgerOtherNo", "ledgerClash", cut("ledgerFind") + "; return ledgerFind;")((x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, ""), () => "", () => "", () => "", () => false, () => false, () => 0);
+  const ix = { own: true, no: new Map([["ink1", await live()]]), alt: new Map(), acct: new Map(), fp: new Map(), nm: new Map() };
+  ok("a ledger row finds its own insurance's claim; one that does not say it is told several match", find(ix, { claim_no: "IN-k1", payer: "MOLINA", dos: "2027-01-02" }).claim?.id === kr.id && find(ix, { claim_no: "IN-k1", payer: "", dos: "2027-01-02" }).many === 3);
+  await A("desk.toAR", { client_id: sun.id, dept: "submission", today: TODAY, claims: [{ claim_no: "IN-k1", patient: "Testpatient Kay", dos: "2027-01-02", payer: "Molina", reason: "Need AR assistance", note: "please call the payer about it" }] });
+  ok("sent back by a desk: the claim of that insurance", (await q("SELECT payer, last_note, state_reason FROM claims WHERE client_id = ? AND (last_note LIKE '%call the payer%' OR state_reason LIKE '%call the payer%')", sun.id)).map((c) => c.payer).join() === "Molina" && (await live()).length === 3, (await live()).map((c) => [c.payer, c.last_note, c.state_reason]));
+  await wipe(sun.id);
+  await up(build([R("IN-k5", "Kay", "E0143", "50", { ...M, payer: "Superior Health" })], NUM));
+  r = await up(build([R("IN-k5", "Kay", "E0143", "50", N), R("IN-k5", "Kay", "E0143", "50", { ...M, payer: "Superior Health Plan" })], NUM));
+  ok("one claim there, two insurances now: its own is refreshed, the other added", r.updated === 1 && r.inserted === 1 && (await see()).join() === "Molina|2027-01-02|50,Superior Health Plan|2027-01-02|50", await see());
+  r = await up(build([R("IN-k6", "Kay", "E0143", "50", M)], NUM)); r = await up(build([R("IN-k6", "Kay", "E0143", "40", { ...M, payer: "TX Medicaid" })], NUM)); ok("the only claim of its number is refreshed as always", r.inserted === 0 && r.updated === 1, r);
+  await wipe(sun.id); await up(b);
+  const al = (await A("clients.list")).clients.find((c) => c.id === sun.id); app.setToken(TOK["Tina Lead"]); await app.autoAllocate({ ctx: { users: (await A("users.list")).users, clients: [al] }, client: al, loc: null });
+  ok("both are assigned", (await live()).every((c) => c.state === "assigned"), await see());
 }
 S("5b. The joined claims are assigned (owner: \"converting it to a single row claim and then assigning\")");
 {

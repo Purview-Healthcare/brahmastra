@@ -315,6 +315,22 @@ production against it on *My quality*.
   supervisor gives fresh claims out (a fax goes straight to the submitter). Both are worked the same way. Once submitted, an AR claim is
   rechecked; a fresh claim is added to AR with a 15-day follow-up. On every client with Submission, and on the standard workflow.
 
+## A client's own way (owner, 30 Dec 2026, server 2.297.0 / page 2.347.0)
+
+Owner, for Hagion: "If received payment we close account in PMS we do not do payment posting so add this, also all the claims that needs
+resubmission needs to go to Madhukar". Two choices for any client, on the client card's **Workflow** line and step 7 of Edit profile. Team leads and up who can edit the client.
+
+- **When the payment is received:** Send to Payment posting (the usual way), or **Close the account in the PMS**. With the second one Need to Post
+  goes to no desk: the biller ticks **I closed this account in the PMS** (a must) and saves; the claim closes (Payment-Cash In Bank, bucket
+  Closed). No EOB and no remittance is asked, since nobody posts. Payment posting leaves the scope. Claims open with Posting at that moment go
+  back to AR, on the biller's list. Ticking Payment posting in the scope again brings back the usual way.
+- **Resubmissions go to:** one person. Every claim AR sends to submit or resubmit (rejected ones and rejected rechecks too) is theirs at once, in
+  today or not, also with no Submission in the scope. The open ones move when the person is picked; they get a bell line and can open the client.
+  The Submission lead can still give one to somebody else by hand. Fresh claims from an inventory are not touched. A person who left: the
+  usual Submission people, and the card says it.
+- The Workflow chart, the change history and the card's badges show both.
+- Hagion got both by itself, once (hagionWay): only when one client is called Hagion and one active person Madhukar, else the admins get a bell line.
+
 ## Standard workflow (owner, 25 Dec 2026, server 2.234.0 / page 2.270.0)
 
 Owner: "let's create one standard workflow ... if everyone will look at the workflow while creating client, and if they want to do any

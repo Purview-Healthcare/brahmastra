@@ -16,6 +16,8 @@ const OUT = process.env.OUT || "/tmp/shots"; require("fs").mkdirSync(OUT, { recu
   const head = ["Invoice", "Patient Name", "Allowed", "Balance", "Charge", "DOS From", "DOS To", "HCPCS", "Payer Name", "Qty", "Status", "Comment"], rows = [head];
   const CP = [["E0143", 210], ["E0156", 62.5], ["E0159", 24]], CP2 = [["A4554", 88], ["A4335", 140.4], ["T4527", 275], ["A4657", 31.2]], CP3 = [["B4150", 134.64]];
   for (let i = 1; i <= 24; i++) for (const [c, a] of [CP, CP2, CP3][i % 3]) rows.push([`IN-7a${1000 + i}`, "Testpatient " + (i === 5 ? 4 : i), a, a, a, 46320 + (i === 5 ? 4 : i), 46320 + i, c, i % 2 && i !== 5 ? "Test Health Plan" : "Sample Medicaid", 1, "Untouch", "Untouch"]);
+  // the owner's example (31 Dec 2026): one DOS, two insurances, two CPTs, one Invoice = two claims
+  for (const pay of ["Sample Medicaid", "Molina Sample"]) for (const [c, a] of [["E0143", 210], ["E0156", 62.5]]) rows.push(["IN-7a2001", "Testpatient Example", a, a, a, 46389, 46389, c, pay, 1, "Untouch", ""]);
   const ws = XLSX.utils.aoa_to_sheet(rows); for (const k of Object.keys(ws)) if (/^[FG]\d+$/.test(k)) ws[k].z = "m/d/yy";
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Sheet1"); const fx = path.join(OUT, "raw file, one row per CPT.xlsx"); XLSX.writeFile(wb, fx);
   await p.evaluate(() => { location.hash = "#/inventory"; }); await t(3000);
