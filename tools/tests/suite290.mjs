@@ -1,4 +1,4 @@
-/* Suite 280 (owner, 30 Dec 2026: "all the possible ... data leakage issues"): two made-up clients. Every table of the database gets a row of client B with a mark in its
+/* Suite 290 (owner, 30 Dec 2026: "all the possible ... data leakage issues"): two made-up clients. Every table of the database gets a row of client B with a mark in its
    text; then every action of the server is called by people who work client A only, with B's ids in every place an id can go. Nothing of B may come back,
    and nothing of B may change. The admin is asked the same, so the check shows it can see a leak. A new action or table is covered by itself. */
 import { makeRig } from "./rig.mjs";
