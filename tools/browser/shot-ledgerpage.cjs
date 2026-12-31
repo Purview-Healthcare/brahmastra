@@ -54,6 +54,15 @@ const OUT = process.env.OUT || "/tmp/shots";
   const n = Number(await p.locator('.ledger-cards .claim-card.on .cc-n').innerText());
   ok("a card filters the rows to its own count; the others stay put", n === 10 && await bodyRows() === n && (await p.locator('.ledger-cards .claim-card .cc-n').first().innerText()) === "28", [n, await bodyRows()]);
   await shot("3-card-picked");
+  // 31 Dec 2026 (NAEC): finished on the desk page, nothing typed in the sheet: counts as submitted, or as sent to AR, not as "Not submitted yet"
+  const cardN = async (x) => { const c = p.locator('.ledger-cards .claim-card:has(.cc-l:text-is("' + x + '"))'); return (await c.count()) ? Number(await c.locator(".cc-n").innerText()) : 0; };
+  const was = [await cardN("Submitted"), await cardN("Not submitted yet"), await cardN("Sent to AR")];
+  await p.evaluate(async () => { for (const [i, no] of [6, 9, 15].entries()) await window.__sql("UPDATE ledger_rows SET status = 'recorded', next_step = '', result = ? WHERE ledger_id = 's0' AND row_no = ?", (i < 2 ? "Done" : "Sent back to AR") + " on the Submission desk", no); await window.__flush(); });
+  await p.click('button:has-text("Clear all")'); await enter(); await p.selectOption('select[aria-label="Ledger type"]', "submission"); await t(600);
+  if (await p.locator(`.ledger-clients button[aria-label="Open ${names[0]}"]`).count()) { await p.click(`.ledger-clients button[aria-label="Open ${names[0]}"]`); await t(1800); }
+  const is = [await cardN("Submitted"), await cardN("Not submitted yet"), await cardN("Sent to AR")];
+  ok("2 submitted and 1 sent back on the desk page: the cards count them", is[0] === was[0] + 2 && is[1] === was[1] - 3 && is[2] === was[2] + 1, [was, is]);
+  await shot("3b-done-on-desk"); await p.click('.ledger-cards .claim-card:has-text("Not submitted yet")'); await t(300);
   await p.click('button:has-text("Clear all")'); await t(300); await p.click('button:has-text("Breakdown")'); await t(600);
   await shot("4-breakdown-popup");
   await p.locator('.modal .lc-list button:has-text("MetLife")').click(); await t(500);
