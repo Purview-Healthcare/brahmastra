@@ -119,6 +119,8 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     await pick(wf.locator(".field").nth(1), "Policy Active");
     ok("Claim Not On File > Policy Active can be picked", /Policy Active/.test(await wf.innerText()));
     await pick(wf.locator(".field").nth(2), "Need to Resubmit");
+    ok("Need to Resubmit: the bucket starts empty and is a must (31 Dec 2026)", /Still needed[^.]*the bucket: Purview or Client/.test(await p.innerText(".main")));
+    await pick(wf.locator(".field").nth(3), "Purview");
     const note = p.locator(".group:has-text(\"Note · saved\")").first();
     await pick(note.locator(".field:has-text(\"Source\")").first(), "Portal");
     await p.locator("textarea").first().fill("Payer portal shows the claim not on file; policy active on DOS, resubmitting.");

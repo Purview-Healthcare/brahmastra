@@ -10,7 +10,8 @@ to AR, not while the desk still has it; and a claim that is closed or excluded i
 opened again by a later desk step (a recheck marked Need assistance, for example).
 
 **Purview's workflow in the SAAG entry.** These actions set the effective status and the bucket
-themselves (the bucket is locked on the work form, with a "Workflow:" hint):
+themselves. For Need to Post and Need to submit / Resubmit the biller must pick the bucket, Purview or Client; the table is for Purview. Client goes to
+no desk (31 Dec 2026, docs/rules/08 "the bucket decides"). For the others the bucket is locked, with a "Workflow:" hint:
 
 | Action | Effective | Bucket | What happens |
 |---|---|---|---|
