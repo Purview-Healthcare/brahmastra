@@ -10360,7 +10360,7 @@ function FromDesksView({ ctx, me, refreshAttention, clientId, pick, tat, dow, re
               <td className="small"><Ins r={r} /></td><td className="num">{fmtMoney(r.balance)}</td>
               <td className="small" style={{ maxWidth: 320 }}><b>{r.reason || "–"}</b>{r.note ? <div className="tiny muted"><NoteText t={r.note} quote /></div> : null}</td>
               <td className="small">{r.biller_name || <span className="muted">not on a desk</span>}</td>
-              <td className="r" style={{ whiteSpace: "nowrap" }}>{r.reviewed && <span className="badge green" title={"Reviewed by " + r.reviewed_by_name + ". It stays here until a biller saves an entry on the claim."}>Reviewed</span>} <button className="btn sm" onClick={() => setOpen(r.claim_id)}>Open claim</button>{!r.reviewed && <> <button className="btn sm primary" onClick={() => setReview({ ...r, review_why: r.dept_label + " sent it back: " + (r.reason || "need assistance from AR"), review_context: r.note })}>Review</button></>}</td>
+              <td className="r" style={{ whiteSpace: "nowrap" }}>{r.reviewed && <span className="badge green" title={"Reviewed by " + r.reviewed_by_name + ". It stays here until a biller saves an entry on the claim."}>Reviewed</span>} <button className="btn sm" onClick={() => setOpen(r.claim_id)}>Open claim</button>{!r.reviewed && <> <button className="btn sm primary" onClick={() => setReview(reviewRow(r))}>Review</button></>}</td>
             </tr>))}
             {q.data && !rows.length && <tr><td colSpan={11}><Empty>{flt.on && all.length ? ATTN_NO_MATCH : recv.k && all.length ? RECV_NONE : attnEmpty(pick, "sent back", "Nothing sent back by Posting, Submission or Rejections is waiting on AR.")}</Empty></td></tr>}</tbody></table></div>
       </div>
@@ -10368,7 +10368,7 @@ function FromDesksView({ ctx, me, refreshAttention, clientId, pick, tat, dow, re
         onSend={async () => { const r = await rpc("attention.bulkGive", { ids: chosen.map((x) => x.claim_id), user_id: give.user_id, note: give.note, today: todayISO() });
           toast(`${r.given} given to ${r.to} for review${r.skipped.length ? `, ${r.skipped.length} skipped: ` + r.skipped.slice(0, 3).map((x) => (x.claim_no || "") + " " + x.why).join("; ") : ""}.`, r.skipped.length ? "warn" : "ok");
           setGive(null); setSel(new Set()); q.reload(); refreshAttention && refreshAttention(); }} />}
-      {open && <ClaimDrawer id={open} ctx={ctx} me={me} onClose={() => { setOpen(null); q.reload(); }} onChanged={() => q.reload()} />}
+      {open && <ClaimDrawer id={open} ctx={ctx} me={me} onClose={() => { setOpen(null); q.reload(); }} onChanged={() => { q.reload(); refreshAttention && refreshAttention(); }} />}
       {review && <ReviewModal row={review} people={q.data ? q.data.people : []} onClose={() => setReview(null)} onDone={() => { setReview(null); q.reload(); refreshAttention && refreshAttention(); }} />}
     </>
   );
@@ -10450,10 +10450,11 @@ function ClientRequestsView({ ctx, me, onChanged, clientId, pick, tat, dow, recv
 }
 /* Supervisor review of a Needs attention claim: why it came, what was reviewed, the findings and the next action, then where
    it goes: the biller who sent it, another biller, or back to the department. */
+const reviewRow = (r) => ({ ...r, review_why: r.dept_label + " sent it back: " + (r.reason || "need assistance from AR"), review_context: r.note });
 function ReviewModal({ row, people, onClose, onDone }) {
   // a claim Posting closed is read only: the review can only keep it closed (the server refuses the other routes)
   const posted = !!row.posted;
-  const [f, setF] = useState(() => ({ why: row.review_why || "", reviewed: "", findings: "", next: "", route: posted ? "keep" : row.sent_by_id ? "biller" : row.desk_sender ? "sender" : "other", user_id: "", dept: row.last_dept || (row.depts && row.depts[0] ? row.depts[0].id : ""), need: "" }));
+  const [f, setF] = useState(() => ({ why: row.review_why || "", reviewed: "", findings: "", next: "", route: posted ? "keep" : row.go ? row.go : row.wants_client ? "client" : row.sent_by_id ? "biller" : row.desk_sender ? "sender" : "other", user_id: "", dept: row.last_dept || (row.depts && row.depts[0] ? row.depts[0].id : ""), need: row.ask_client || "" }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   // "Another biller": only the active AR billers on this claim's client (the server checks the same).
@@ -10467,7 +10468,9 @@ function ReviewModal({ row, people, onClose, onDone }) {
   const words = (t) => t.trim().length >= 8;
   // Client assistance (owner, 31 Dec 2026): a claim Posting, Submission or Rejections sent back goes to Client requests to send
   const cDept = row.last_dept === "subcheck" ? "submission" : row.last_dept, forClient = ["posting", "submission", "rejection"].includes(cDept);
-  const ok = f.why.trim().length >= 3 && words(f.reviewed) && words(f.findings) && words(f.next) && (f.route === "biller" ? !!row.sent_by_id && !gone : f.route === "sender" ? true : f.route === "other" ? !!f.user_id : f.route === "keep" ? row.state === "closed" : f.route === "client" ? !!f.need : !!f.dept);
+  // client assistance needs its one line only; the four notes are optional then
+  const toClient = f.route === "client", opt = toClient ? " (optional)" : "";
+  const ok = toClient ? words(f.need) : f.why.trim().length >= 3 && words(f.reviewed) && words(f.findings) && words(f.next) && (f.route === "biller" ? !!row.sent_by_id && !gone : f.route === "sender" ? true : f.route === "other" ? !!f.user_id : f.route === "keep" ? row.state === "closed" : !!f.dept);
   const go = async () => {
     setBusy(true); setErr(null);
     try { const r = await rpc("attention.review", { id: row.claim_id || row.id, why: f.why, reviewed: f.reviewed, findings: f.findings, next: f.next, route: f.route, sent_by: row.sent_by_id, user_id: f.user_id, dept: f.dept, client_reason: f.need, today: todayISO() });
@@ -10482,10 +10485,10 @@ function ReviewModal({ row, people, onClose, onDone }) {
       <div className="stack">
         {row.review_context && <div className="cell small">{row.review_context}</div>}
         <div className="grid g2">
-          <Field label="1. Why it came to you"><textarea className="textarea" style={{ minHeight: 56 }} value={f.why} onChange={(e) => set("why", e.target.value)} placeholder="e.g. Escalated by the biller: payer says the claim was never received" /><TextLimit v={f.why} max={1000} /></Field>
-          <Field label="2. What you reviewed"><textarea className="textarea" style={{ minHeight: 56 }} value={f.reviewed} onChange={(e) => set("reviewed", e.target.value)} placeholder="e.g. Claim history, the payer portal and the clearinghouse report" autoFocus /><TextLimit v={f.reviewed} max={1000} /></Field>
-          <Field label="3. Findings"><textarea className="textarea" style={{ minHeight: 56 }} value={f.findings} onChange={(e) => set("findings", e.target.value)} placeholder="e.g. Submitted to the wrong payer ID" /><TextLimit v={f.findings} max={2000} /></Field>
-          <Field label="4. Next action"><textarea className="textarea" style={{ minHeight: 56 }} value={f.next} onChange={(e) => set("next", e.target.value)} placeholder="e.g. Correct the payer ID and resubmit today" /><TextLimit v={f.next} max={2000} /></Field>
+          <Field label={"1. Why it came to you" + opt}><textarea className="textarea" style={{ minHeight: 56 }} value={f.why} onChange={(e) => set("why", e.target.value)} placeholder="e.g. Escalated by the biller: payer says the claim was never received" /><TextLimit v={f.why} max={1000} /></Field>
+          <Field label={"2. What you reviewed" + opt}><textarea className="textarea" style={{ minHeight: 56 }} value={f.reviewed} onChange={(e) => set("reviewed", e.target.value)} placeholder="e.g. Claim history, the payer portal and the clearinghouse report" autoFocus /><TextLimit v={f.reviewed} max={1000} /></Field>
+          <Field label={"3. Findings" + opt}><textarea className="textarea" style={{ minHeight: 56 }} value={f.findings} onChange={(e) => set("findings", e.target.value)} placeholder="e.g. Submitted to the wrong payer ID" /><TextLimit v={f.findings} max={2000} /></Field>
+          <Field label={"4. Next action" + opt}><textarea className="textarea" style={{ minHeight: 56 }} value={f.next} onChange={(e) => set("next", e.target.value)} placeholder="e.g. Correct the payer ID and resubmit today" /><TextLimit v={f.next} max={2000} /></Field>
         </div>
         <Field label="Send it to">
           <div className="stack" style={{ gap: 8 }}>
@@ -10496,12 +10499,12 @@ function ReviewModal({ row, people, onClose, onDone }) {
             {f.route === "other" && <div style={{ marginLeft: 24, maxWidth: 320 }}><Combo value={f.user_id} onChange={(v) => set("user_id", v || "")} placeholder="Pick the biller…" options={billers.filter((p) => p.id !== row.sent_by_id).map((p) => ({ id: p.id, label: p.name }))} /></div>}
             <label className="check"><input type="radio" name="rv" checked={f.route === "dept"} disabled={!depts.length || posted} onChange={() => set("route", "dept")} /> Back to the department{row.last_dept ? " that sent it" : ""}{!depts.length ? " (none set on this client)" : ""}</label>
             {forClient && <label className="check"><input type="radio" name="rv" checked={f.route === "client"} disabled={posted} onChange={() => set("route", "client")} /> Client assistance</label>}
-            {f.route === "client" && <div style={{ marginLeft: 24, maxWidth: 360 }}><Combo value={f.need} onChange={(v) => set("need", v || "")} placeholder="What is needed from the client…" options={(CLIENT_REASONS_UI[cDept] || CLIENT_REASONS_UI.submission).map((x) => ({ id: x, label: x }))} /></div>}
+            {toClient && <div className="stack" style={{ marginLeft: 24, gap: 4 }}><input className="input" value={f.need} maxLength={200} onChange={(e) => set("need", e.target.value)} aria-label="Why client assistance is needed" placeholder="Why client assistance is needed, one line" />{!words(f.need) && <div className="tiny red-ink">Write one line: why the client is needed.</div>}</div>}
             {row.state === "closed" && <label className="check"><input type="radio" name="rv" checked={f.route === "keep"} onChange={() => set("route", "keep")} /> Keep it closed (you agree; the biller gets your notes)</label>}
             {f.route === "dept" && <div className="seg2" style={{ marginLeft: 24 }}>{depts.map((d) => <button key={d.id} type="button" className={f.dept === d.id ? "on" : ""} onClick={() => set("dept", d.id)}>{d.label}{row.last_dept === d.id ? " (sent it)" : ""}</button>)}</div>}
           </div>
         </Field>
-        <div className="tiny muted">{f.route === "client" ? `It goes to Client requests to send, with your next action as the note. After you mark it sent, ${DEPT_NAME[cDept] || "the department"} chases the client in 3 working days and works the claim when the client answers.` : f.route === "sender" ? "It goes back on their list with the client's TAT and a notice. Your four notes go on the claim's timeline." : f.route === "dept" ? "It goes back on the department's desk with the client's TAT. Your four notes go on the claim's timeline; the claim's notes and work stay as they are." : atDesk ? "It is with a desk now: it stays there and comes to the biller's list, with a notice, when the desk finishes. Your four notes go on the claim's timeline." : (row.state === "closed" ? (f.route === "keep" ? "The claim stays closed and the biller who sent it gets a notice with your next action. " : "This claim is closed: giving it to a biller opens it again, first on their list. To agree with the closure, pick Keep it closed. ") : "It goes to the top of the biller's list with a notice. ") + "Your four notes go on the claim's timeline (who escalated it, who reviewed it, what was found and where it went); the claim's notes and work stay as they are."}</div>
+        <div className="tiny muted">{f.route === "client" ? `It goes to Client requests to send, with your line. After you mark it sent, ${DEPT_NAME[cDept] || "the department"} chases the client in 3 working days and works the claim when the client answers.` : f.route === "sender" ? "It goes back on their list with the client's TAT and a notice. Your four notes go on the claim's timeline." : f.route === "dept" ? "It goes back on the department's desk with the client's TAT. Your four notes go on the claim's timeline; the claim's notes and work stay as they are." : atDesk ? "It is with a desk now: it stays there and comes to the biller's list, with a notice, when the desk finishes. Your four notes go on the claim's timeline." : (row.state === "closed" ? (f.route === "keep" ? "The claim stays closed and the biller who sent it gets a notice with your next action. " : "This claim is closed: giving it to a biller opens it again, first on their list. To agree with the closure, pick Keep it closed. ") : "It goes to the top of the biller's list with a notice. ") + "Your four notes go on the claim's timeline (who escalated it, who reviewed it, what was found and where it went); the claim's notes and work stay as they are."}</div>
         <ErrorBox error={err} />
       </div>
     </Modal>
@@ -10947,7 +10950,7 @@ function HistEvent({ it, onEdit, onFile }) {
     case "tat_hold": dot = D("#FDF0D7", "⏸"); title = "Can't close yet · on hold until " + fmtMDY(it.data && it.data.until) + who; body = <div className="x"><b>{it.text}</b>{it.data && it.data.note ? ": " + it.data.note : ""}</div>; break;
     case "tat_unhold": dot = D("#E3F4EF", "▶"); title = "Hold cleared · back on the TAT reminders" + who; break;
     case "review_to_biller": case "review_to_dept": dot = D("#E3F4EF", "✓"); title = "Supervisor review · " + (it.kind === "review_to_dept" ? (it.data && it.data.client ? "sent to client assistance (" + (it.text || "the department") + ")" : "returned to " + (it.text || "")) : it.data && it.data.kept ? "kept closed" : "given to " + (it.text || "") + (it.data && it.data.reopened ? " (opened again)" : it.data && it.data.waits ? " (after the desk finishes)" : "")) + who;
-      body = it.data ? <div className="x">{it.data.origin && it.data.origin.by ? <div className="m">{it.data.origin.how === "escalated" ? "Escalated by " : (it.data.origin.how.charAt(0).toUpperCase() + it.data.origin.how.slice(1)) + ": "}{it.data.origin.by}{it.data.origin.at ? " · " + fmtWhen(it.data.origin.at) : ""}{it.data.origin.reason ? " · " + it.data.origin.reason : ""}</div> : null}<div><b>Why it came:</b> {it.data.why}</div><div><b>Reviewed:</b> {it.data.reviewed}</div><div><b>Findings:</b> {it.data.findings}</div>{it.data.need ? <div><b>Needed from the client:</b> {it.data.need}</div> : null}<div><b>Next action:</b> {it.data.next}</div></div> : null; break;
+      body = it.data ? <div className="x">{it.data.origin && it.data.origin.by ? <div className="m">{it.data.origin.how === "escalated" ? "Escalated by " : (it.data.origin.how.charAt(0).toUpperCase() + it.data.origin.how.slice(1)) + ": "}{it.data.origin.by}{it.data.origin.at ? " · " + fmtWhen(it.data.origin.at) : ""}{it.data.origin.reason ? " · " + it.data.origin.reason : ""}</div> : null}{it.data.need ? <div><b>Why the client is needed:</b> {it.data.need}</div> : null}{[["Why it came", "why"], ["Reviewed", "reviewed"], ["Findings", "findings"], ["Next action", "next"]].filter(([, k]) => it.data[k]).map(([l, k]) => <div key={k}><b>{l}:</b> {it.data[k]}</div>)}</div> : null; break;
     case "returned_to_biller": { const d = it.data || {}; dot = D("#FDEAEA", "↩"); title = <>Returned to {it.text || "the biller"}{who}{d.n > 1 ? <span className="badge red" style={{ marginLeft: 6 }}>{ordinal(d.n)} return</span> : null}</>;
       body = <div className="x">{d.kind === "error" ? <div><span className="badge red">Error · QA score {qaPctUi(d.score)}</span><NeedsFixList errors={d.errors} /></div> : d.kind === "update" ? <div><span className="badge blue">No error · new update</span></div> : d.kind === "desk" ? <div><span className="badge amber">{it.text} error · back on the {it.text} desk</span>{d.posted_closed ? <span className="tiny muted"> · was closed by Posting (opened again)</span> : null}</div> : null}<div><b>Why:</b> {d.reason}</div><div><b>To do:</b> {d.todo}</div>{d.waits || d.reopened ? <div className="m">{d.waits ? "with " + (DEPT_NAME[d.waits] || d.waits) + " now: comes to the biller's list when the desk finishes" : "opened again, first on the biller's list"}</div> : null}</div>; break; }
     case "handoff_client": dot = D("#FFF3D6", "⏸"); title = (it.text || "Department") + " needs assistance from client" + who; body = <><div className="x"><b>{it.data && it.data.reason}</b>{it.data && it.data.note ? ": " + it.data.note : ""}</div><div className="m">waiting on the client · the TAT clock keeps running</div></>; break;
@@ -13278,7 +13281,7 @@ function LedgerReviewCard({ data, c, me, ro, onChanged }) {
   return <div className="card tight ledger-review">
     {rv ? <span className={"ar-tag " + (LEDGER_REVIEW_TONE[rv.kind] || "arx")}><b>{rv.kind === "denial" ? "⚠ " : rv.kind === "ar" ? "↗ " : "⏳ "}{rv.label}{rv.kind === "posted" ? ": check every CPT, then close" : ""}</b>
       <span>{LEDGER_KIND_UI[rv.ledger_kind] || "Ledger"} {rv.title} · row {rv.row_no}{data.rows.length > 1 ? ` · ${data.rows.length} ledger rows name this claim (paid in parts?)` : ""}{rv.code ? " · " + rv.code : ""}{rv.reason ? " · " + rv.reason : ""} · {fmtWhen(rv.at)}</span></span>
-      : data.last && <div className="tiny muted">Ledger review: {data.last.cleared_how === "closed" ? "closed" : "kept open"} by {data.last.cleared_name} {fmtWhen(data.last.cleared_at)}{data.last.cleared_note ? ": " + data.last.cleared_note : ""}</div>}
+      : data.last && <div className="tiny muted">Ledger review: {data.last.cleared_how === "closed" ? "closed" : data.last.cleared_how === "reviewed" ? "reviewed" : "kept open"} by {data.last.cleared_name} {fmtWhen(data.last.cleared_at)}{data.last.cleared_note ? ": " + data.last.cleared_note : ""}</div>}
     {data.lines.length > 0 && <div className="table-wrap mt8"><table className="t"><thead><tr><th>CPT</th><th>Billed</th><th>In the posting ledger</th><th></th></tr></thead><tbody>
       {data.lines.map((l, k) => <tr key={k}><td className="mono">{l.cpt || "–"}</td><td>{fmtMoney(l.billed, 2)}</td><td className="small">{l.found ? "row " + l.paid_rows.join(", ") : "–"}</td>
         <td>{l.found ? <span className="badge green">paid</span> : <span className="badge red">no payment found</span>}</td></tr>)}
@@ -13290,7 +13293,7 @@ function LedgerReviewCard({ data, c, me, ro, onChanged }) {
       <Field label="Follow up on"><input className="input" type="date" value={fu} min={todayISO()} onChange={(e) => setFu(e.target.value)} /></Field>
       <Field label={reason === "Other" ? "Note (needed)" : "Note"}><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={600} style={{ width: 260 }} /></Field>
       <button className="btn primary" disabled={busy || !reason || !fu} onClick={keepGo}>Keep open</button><button className="btn link" onClick={() => setKeep(false)}>Cancel</button></div>}
-    {rv && ["denial", "ar"].includes(rv.kind) && <div className="tiny muted mt8">{rv.kind === "denial" ? "Work the denial as usual (Work this claim): the tag clears when you save your work." : "The AR team lead decides this one."}</div>}
+    {rv && ["denial", "ar"].includes(rv.kind) && <div className="tiny muted mt8">{rv.kind === "denial" ? "Work the denial as usual (Work this claim): the tag clears when you save your work." : me.role === "supervisor" ? "The AR team lead decides this one, above: client assistance, a biller, or back to who sent it." : "The AR team lead decides this one."}</div>}
   </div>;
 }
 /* 2.133.0: Needs attention › From ledger: the claims a ledger acted on, waiting for AR (a completed posting closes its claim: 2.260.0) */
@@ -13318,6 +13321,21 @@ function LedgerReviewsView({ ctx, me, clientId }) {
           <td>{r.ledger_review ? <span className={"badge " + (days(r.ledger_review.at) > 2 ? "red" : "")}>{plural(days(r.ledger_review.at), "day")}</span> : ""}</td></tr>)}
         {q.data && !rows.length && <tr><td colSpan={7}><Empty>{flt.on && got.length ? ATTN_NO_MATCH : "Nothing from the ledgers is waiting for AR."}</Empty></td></tr>}</tbody></table></div></div>
     {openId && <ClaimDrawer id={openId} ctx={ctx} me={me} onClose={() => setOpenId("")} onChanged={() => { q.reload(); counts.reload(); }} />}
+  </div>;
+}
+/* The next step on the claim itself (owner, 31 Dec 2026: "There should be action after review"): a claim a desk sent back that waits for
+   the team lead's review. The buttons open the same Review box as Needs attention, with that choice picked. */
+function ClaimReviewCard({ c, onChanged }) {
+  const q = useRpc("attention.fromDesks", { claim_id: c.id }, [c.id, c.updated_at]), [go, setGo] = useState("");
+  const row = ((q.data && q.data.rows) || []).find((r) => !r.reviewed);
+  if (!row) return null;
+  const btn = (k, label, main) => <button className={"btn sm" + (main ? " primary" : "")} onClick={() => setGo(k)}>{label}</button>;
+  return <div className="card tight stack claim-review" style={{ gap: 8 }}>
+    <div><b>Your review: what happens next?</b><div className="small muted">{row.dept_label} sent it{row.done_by_name ? " (" + row.done_by_name + ")" : ""}: {row.reason || "needs assistance from AR"}{row.ask_client && !(row.reason || "").includes(row.ask_client) ? " · " + row.ask_client : ""}</div></div>
+    <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+      {row.dept !== "ev" && btn("client", "Send to client assistance", row.wants_client)}{btn("other", "Assign to a biller", !row.wants_client)}
+      {btn(row.desk_sender ? "sender" : "dept", row.desk_sender ? "Back to " + row.desk_sender : "Back to " + row.dept_label)}</div>
+    {go && <ReviewModal row={{ ...reviewRow(row), go }} people={q.data.people} onClose={() => setGo("")} onDone={() => { setGo(""); q.reload(); onChanged(); }} />}
   </div>;
 }
 /* ---------- claim detail drawer (supervisor and history views) ---------- */
@@ -13353,6 +13371,7 @@ function ClaimDrawer({ id, ctx, me, onClose, onChanged }) {
             {c.locked && <div className="alert info"><b>Posting closed this claim: the payment is posted.</b> {ro ? "Anyone can open it to read; it is not on your desk, so there is nothing to work here." : "Anyone can open it to read."} Its notes can no longer be edited (only QA is left).</div>}
             <ClaimInfo c={c} siblings={q.data.siblings} notes={q.data.notes} />
             <HandoffCard handoffs={q.data.handoffs} role={q.data.handoff_role} onChanged={changed} />
+            {sup && !ro && !c.locked && !deskOf(me, null) && <ClaimReviewCard c={c} onChanged={changed} />}
             <LedgerReviewCard data={q.data.ledger} c={c} me={me} ro={ro} onChanged={changed} />
             {sup && !ro && !q.data.handoff_role && (
               <div className="card tight row" style={{ gap: 8, flexWrap: "wrap" }}>

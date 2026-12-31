@@ -224,8 +224,10 @@ goes on that biller's list, first (Payment posting closes it instead), and the d
 that biller.
 
 **Client assistance from the review (owner, 31 Dec 2026, 2.310.0 / page 2.357.0: "in Sent it to tab give option to send this to client
-assistance").** A claim Payment posting, Submission or Rejections sent back also has **Client assistance** under Send it to. What is needed from
-the client is a must (the desk's own list). The claim goes to **Client requests to send** with the next action as its note, leaves
+assistance").** A claim Payment posting, Submission or Rejections sent back also has **Client assistance** under Send it to. One line, why the
+client is needed, is a must (the four notes are optional then: owner, "directly to client assistance in mentioning one liner note"). When the
+submitter or poster picked Need client assistance in the ledger, Client assistance is picked and their words are in the line. The **claim page**
+gives the supervisor the same choices (Your review: what happens next?). The claim goes to **Client requests to send**, leaves
 Sent back to AR, and waits as "Waiting on client" on the desk that sent it back: that desk chases the client 3 working days after it is marked
 sent and works the claim when the client answers. Its ledger row comes then, not before. A claim a biller flagged that no desk sent back does
 not have it.

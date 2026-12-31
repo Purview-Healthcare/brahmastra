@@ -4292,7 +4292,7 @@ const TYPED_MAX = {
   "notes.add": { comment: [4000, "The note"], "note.clm": [80, "CLM#"], "note.denial": [200, "Denial"], "note.source": [40, "Source"], "note.ref": [80, "REF"], "note.precheck_text": [300, "Pre call check (anything else you verified)"] },
   "notes.update": { "note.clm": [80, "CLM#"], "note.denial": [200, "Denial"], "note.source": [40, "Source"], "note.ref": [80, "REF"], "note.precheck_text": [300, "Pre call check (anything else you verified)"] },
   "queue.complete": { "note.clm": [80, "CLM#"], "note.denial": [200, "Denial"], "note.source": [40, "Source"], "note.ref": [80, "REF"], "note.precheck_text": [300, "Pre call check (anything else you verified)"] },
-  "attention.review": { why: [1000, "Why it came to you"], reviewed: [1000, "What you reviewed"], findings: [2000, "Findings"], next: [2000, "Next action"] },
+  "attention.review": { client_reason: [200, "Why client assistance is needed"], why: [1000, "Why it came to you"], reviewed: [1000, "What you reviewed"], findings: [2000, "Findings"], next: [2000, "Next action"] },
   "attention.answer": { comment: [4000, "Your answer"] },
   "attention.returnToBiller": { reason: [1000, "Why you are returning it"], todo: [2000, "What the biller must do"] },
   "attention.returnToBillerBulk": { reason: [1000, "Why you are returning them"], todo: [2000, "What the biller must do"] },
@@ -9512,6 +9512,10 @@ function addWorkingHours(ms, hours) {
 /* Where a Needs attention claim can go after review: the departments that have a person on this client. */
 // posted: Posting closed it (read only): the review can only keep it closed
 const reviewShape = (r) => ({ ...r, posted: r.state === "closed" && r.handoff_status === "posted", depts: ["posting", "submission", "rejection", "ev"].filter((d) => r[d + "_mode"] === "person" || (d === "submission" && r.resub_person)).map((d) => ({ id: d, label: DEPT_LABEL[d] })) });
+/* The submitter / poster already asked for the client in the ledger: their own words, for the Review's one line ("" when they did not) */
+const askedClient = (reason, note) => { if (!/^Need client assistance/i.test(reason || "")) return "";
+  const own = String(note || "").match(/^(?:Posting|Submission|Fax entry) ledger .*?\brow \d+: ([\s\S]*)$/i), t = (own ? own[1] : "").split(" | ")[0].trim() || String(reason).replace(/^Need client assistance[:\s]*/i, "").trim();
+  return t.replace(/\s+/g, " ").slice(0, 200); };
 /* Who "sent it" on a Review (REC, 31 Dec 2026, 2.310.0: "The biller who sent it: the biller", then "not active any more"). A claim a desk
    sent to AR from its ledger never had an AR biller: the box took the Submission person as one, and the save refused them. sent_by is
    an active AR biller or nobody; desk_sender is the desk's person who sent it back, offered when there is no biller. */
@@ -14906,12 +14910,13 @@ const WFT_CPT = ["One row per CPT: two insurances on one claim number are two cl
   const e = await see(), st = (id) => (e.find((c) => c.id === id) || {}).state; X.check("Work on one insurance leaves the other as it is", st(one1.id) === "completed" && st(two.id) === "assigned", [st(one1.id), st(two.id)]);
   const d = await X.as("al", "inventory.dedupe", { client_id: X.cid, dry_run: true }); X.check("They are not taken for duplicates", !d.duplicates, d);
 }];
+const WFT_NEED = "Test: need the member ID from the client";
 // owner, 31 Dec 2026: Review › Send it to › Client assistance, on the claim the supervisor sent to AR
 const WFT_REVIEW_CLIENT = ["The AR team lead's review sends a claim to client assistance", async (X, env) => {
   const c = ((await X.claims()).i || [])[0]; if (!c) throw new Error("The claim to review is not in AR");
   const asks = async () => (await X.as("al", "attention.clientRequests", {})).rows.find((r) => r.claim_id === c.id), base = { id: c.id, why: "Test: Submission sent it back", reviewed: "Test: the claim and its notes", findings: "Test: the member ID is wrong", next: "Test: ask the client for the member ID", route: "client", today: X.today };
-  let h = await asks(); if (!h && !X.w.asked) { const row = (await X.as("al", "attention.fromDesks", {})).rows.find((r) => r.claim_id === c.id); X.check("The review names the desk's person who sent it, not a biller", !!row && !row.sent_by_id && !!row.desk_sender, row && [row.sent_by_name, row.desk_sender]); const n = await X.no("al", "attention.review", base); X.check("Client assistance needs what the client must give", !n.ok); await X.as("al", "attention.review", { ...base, client_reason: CLIENT_REASONS.submission[0] }); h = await asks(); }
-  X.w.asked = 1; X.check("It is in Client requests to send", !!h && (!!h.client_sent_at || h.reason === CLIENT_REASONS.submission[0]), h && h.reason); if (!h) return;
+  let h = await asks(); if (!h && !X.w.asked) { const row = (await X.as("al", "attention.fromDesks", {})).rows.find((r) => r.claim_id === c.id); X.check("The review names the desk's person who sent it, not a biller", !!row && !row.sent_by_id && !!row.desk_sender, row && [row.sent_by_name, row.desk_sender]); const n = await X.no("al", "attention.review", base); X.check("Client assistance needs what the client must give", !n.ok); await X.as("al", "attention.review", { ...base, client_reason: WFT_NEED }); h = await asks(); }
+  X.w.asked = 1; X.check("It is in Client requests to send", !!h && (!!h.client_sent_at || h.reason === WFT_NEED), h && h.reason); if (!h) return;
   X.check("It left Sent back to AR", !(await X.as("al", "attention.fromDesks", {})).rows.some((r) => r.claim_id === c.id));
   if (!h.client_sent_at) await X.as("al", "attention.clientSent", { id: h.id, how: "Email", note: "Test: sent" });
   await X.as("sl", "handoffs.close", { id: h.id, outcome: "resume", note: "Test: the client gave the member ID" });
@@ -22162,18 +22167,20 @@ const OPS = {
     if (given) await audit(env, user, "attention.tflGive", null, `${given} claims near TFL given: ` + [...per.values()].map((x) => x.name + " " + x.nos.length).join(", "));
     return { given, to: [...per.values()].map((x) => ({ name: x.name, count: x.nos.length })), skipped };
   },
-  "attention.fromDesks": async ({ env, user }) => {
+  /* claim_id: only that claim (the claim page asks whether it waits for a review, 2.310.0) */
+  "attention.fromDesks": async ({ env, user, payload }) => {
+    const cid = str(payload && payload.claim_id, 60);
     const rows = await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.reason, h.note, h.done_at, h.done_by, h.done_by_name, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.state, c.handoff_status,
         c.client_id, c.assigned_to, c.assigned_at, c.reviewed_at, c.reviewed_by_name, h.biller_id, h.created_by, cl.posting_mode, cl.submission_mode, cl.resub_person, cl.rejection_mode, cl.ev_mode,
         cl.name AS client_name, l.name AS location_name, u.name AS biller_name,
         (SELECT COUNT(*) FROM handoffs r WHERE r.claim_id = h.claim_id AND r.status IN ('back','assistance')) AS returns
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations l ON l.id = c.location_id LEFT JOIN users u ON u.id = c.assigned_to
       WHERE h.status IN ('assistance','back') AND h.done_at > ? AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' AND n.created_at > h.done_at)${FILE_WORKED_SINCE("c", "h")}
-        AND NOT EXISTS (SELECT 1 FROM handoffs h2 WHERE h2.claim_id = h.claim_id AND h2.created_at > h.done_at)${scopeSql(user, "h.client_id")}
-      ORDER BY h.done_at ASC`, Date.now() - 30 * 86400000, ...scopeArgs(user));
+        AND NOT EXISTS (SELECT 1 FROM handoffs h2 WHERE h2.claim_id = h.claim_id AND h2.created_at > h.done_at)${cid ? " AND h.claim_id = ?" : ""}${scopeSql(user, "h.client_id")}
+      ORDER BY h.done_at ASC`, Date.now() - 30 * 86400000, ...(cid ? [cid] : []), ...scopeArgs(user));
     const now = Date.now(), sender = await reviewSenders(env), given = (r) => !!(r.assigned_to && r.assigned_at && r.assigned_at > r.done_at), rev = (r) => (!!r.reviewed_at && r.reviewed_at > r.done_at) || given(r);
     return { rows: rows.map((r) => ({ ...reviewShape({ ...r, last_dept: r.dept }), dept_label: DEPT_LABEL[r.dept] || r.dept, late: now > addWorkingHours(r.done_at, ATTN_TAT_HOURS) && !rev(r),
-      ...sender([r.assigned_to, r.biller_id, r.created_by], r.done_by, r.done_by_name), reviewed: rev(r), reviewed_by_name: (r.reviewed_at && r.reviewed_at > r.done_at) ? r.reviewed_by_name : given(r) ? "the team lead (given to " + (r.biller_name || "a biller") + ")" : r.reviewed_by_name })), people: await reviewPeople(env, user) };
+      ...sender([r.assigned_to, r.biller_id, r.created_by], r.done_by, r.done_by_name), ask_client: askedClient(r.reason, r.note), wants_client: /^Need client assistance/i.test(r.reason || ""), reviewed: rev(r), reviewed_by_name: (r.reviewed_at && r.reviewed_at > r.done_at) ? r.reviewed_by_name : given(r) ? "the team lead (given to " + (r.biller_name || "a biller") + ")" : r.reviewed_by_name })), people: await reviewPeople(env, user) };
   },
   /* A desk sends claims to AR (the owner, Dec 2026): Payment posting and Submission people (and their supervisors) send claims that
      need AR's help, mostly fresh claims the client sent the desk directly (not in the AR inventory), from their own Excel or one by
@@ -24663,10 +24670,13 @@ const OPS = {
     if (!c) throw bad("Claim not found.");
     editableOr(user, c.client_id);
     const why = str(payload.why, 1000).trim(), reviewed = str(payload.reviewed, 1000).trim(), findings = str(payload.findings, 2000).trim(), next = str(payload.next, 2000).trim();
-    if (why.length < 3) throw bad("Write why it came to you.");
-    if (!commentOk(reviewed)) throw bad("Write what you reviewed, a few words at least.");
-    if (!commentOk(findings)) throw bad("Write your findings, a few words at least.");
-    if (!commentOk(next)) throw bad("Write the next action, a few words at least.");
+    // Client assistance needs one line only: why the client is needed (owner, 31 Dec 2026: "directly to client assistance in mentioning one liner note")
+    const forClient = payload.route === "client", need = str(payload.client_reason, 200).replace(/\s+/g, " ").trim();
+    if (forClient && !commentOk(need)) throw bad("Write why client assistance is needed, a few words at least.");
+    if (!forClient && why.length < 3) throw bad("Write why it came to you.");
+    if (forClient) { /* the four notes are optional */ } else if (!commentOk(reviewed)) throw bad("Write what you reviewed, a few words at least.");
+    if (!forClient && !commentOk(findings)) throw bad("Write your findings, a few words at least.");
+    if (!forClient && !commentOk(next)) throw bad("Write the next action, a few words at least.");
     const route = ["biller", "other", "dept", "sender", "client", "keep"].includes(payload.route) ? payload.route : "";
     if (!route) throw bad("Pick where it goes: the biller who sent it, another biller, back to the department, or client assistance.");
     if (route === "keep" && c.state !== "closed") throw bad("Only a closed claim can be kept closed: pick where it goes.");
@@ -24681,7 +24691,9 @@ const OPS = {
     if (!c.escalated && sentBack && c.reviewed_at && c.reviewed_at > sentBack.done_at) throw bad(`This claim was already reviewed${c.reviewed_by_name ? " by " + c.reviewed_by_name : ""} after it was sent back. It stays under Sent back until a biller saves an entry on it.`);
     if (!c.escalated && !sentBack) throw bad("This claim is not waiting for a review: it was not escalated or sent back by a department.");
     const origin = c.escalated ? { by: from ? from.name : "", at: c.escalated_at, how: "escalated" } : sentBack ? { by: sentBack.done_by_name, at: sentBack.done_at, how: "sent back by " + DEPT_LABEL[sentBack.dept], reason: sentBack.reason } : {};
-    const stmts = [env.DB.prepare("UPDATE claims SET escalated = 0, escalation_answered_at = ?, escalation_answered_by = ?, reviewed_at = ?, reviewed_by_name = ?, updated_at = ? WHERE id = ?").bind(now, user.id, now, user.name, now, c.id)];
+    const stmts = [env.DB.prepare("UPDATE claims SET escalated = 0, escalation_answered_at = ?, escalation_answered_by = ?, reviewed_at = ?, reviewed_by_name = ?, updated_at = ? WHERE id = ?").bind(now, user.id, now, user.name, now, c.id),
+      // the ledger's "With AR team lead · pending review" ends with the review
+      env.DB.prepare("UPDATE ledger_reviews SET cleared_at = ?, cleared_by = ?, cleared_name = ?, cleared_how = 'reviewed' WHERE claim_id = ? AND kind = 'ar' AND cleared_at IS NULL").bind(now, user.id, user.name, c.id)];
     let to = "", waits = "", reopened = false, sentTo = "";
     if (route === "keep") {
       // The team lead agrees with the closure: the claim stays closed and the biller who sent it gets the review as a notice.
@@ -24721,8 +24733,6 @@ const OPS = {
       const last = open || await one(env, "SELECT dept FROM handoffs WHERE claim_id = ? AND status IN ('back','assistance') ORDER BY done_at DESC LIMIT 1", c.id);
       const dept = last ? (last.dept === "subcheck" ? "submission" : last.dept) : "";
       if (!["posting", "submission", "rejection"].includes(dept)) throw bad("Client assistance is for a claim Payment posting, Submission or Rejections sent back.");
-      const need = str(payload.client_reason, 80).trim();
-      if (!(CLIENT_REASONS[dept] || CLIENT_REASONS.submission).includes(need)) throw bad("Pick what is needed from the client.");
       const cl = await one(env, "SELECT * FROM clients WHERE id = ?", c.client_id), people = await deskPeople(env, cl, dept);
       if (!people) throw bad(`${DEPT_LABEL[dept]} has no active responsible person on this client's profile.`);
       const label = DEPT_LABEL[dept];
