@@ -92,6 +92,7 @@ setting is needed. Sessions last at least 24 hours after the last use and extend
   call the API from a browser; without `APP_URL`, any page, as before.
 - **SheetJS (reads and makes Excel files)** is kept in the app: `lib/xlsx-0.20.3.full.min.js` (owner, 29 Dec 2026, page 2.314.0). The one on
   cdnjs (0.18.5) has two known holes and newer ones are only on cdn.sheetjs.com. A new version: replace the file, its hash in index.html and tools/package.json.
+  Read rows only through sheetRows(): the new version turns numbers and text in cells with a date format into dates ("Invalid Date" for a title; page 2.348.0, suite285).
 - **The page's scripts** (React and ReactDOM from cdnjs, SheetJS) carry their `integrity` hash (SHA-512 of the exact files)
   and `crossorigin="anonymous"`, so a changed file is not run.
 - **meta.info** gives the signed-out only whether codes are on; the allowed domains, the email provider and the sender
