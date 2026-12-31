@@ -1,4 +1,4 @@
-/* Suite 285 (owner, 31 Dec 2026; page 2.348.0): the Master Conso's 2,523 rows were left out. Its titles Service Date, Allocation Date and DOW are in
+/* Suite 286 (owner, 31 Dec 2026; page 2.351.0): the Master Conso's 2,523 rows were left out. Its titles Service Date, Allocation Date and DOW are in
    cells with a date format, and the Excel reader gave "Invalid Date" for them. Made-up claims only. */
 import XLSX from "xlsx"; import { S, ok, done, setup } from "./qa_common.mjs";
 const { app } = await setup();
