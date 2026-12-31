@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.300.0";
+const VERSION = "2.307.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -626,6 +626,8 @@ const EXTRA_COLUMNS = {
     ["location_id", "TEXT"], ["location_name", "TEXT NOT NULL DEFAULT ''"], ["channels", "TEXT NOT NULL DEFAULT ''"], ["review_on", "TEXT NOT NULL DEFAULT ''"], ["rework", "TEXT NOT NULL DEFAULT ''"]],
   locations: [["team_json", "TEXT NOT NULL DEFAULT '[]'"], ["auto_allocate", "INTEGER NOT NULL DEFAULT 1"], ["workbook_link", "TEXT NOT NULL DEFAULT ''"]],
   // the money owed (positive balances, credits left out) and its over-90 part, for the over-90 share on the trend; empty on readings kept before
+  // the biller's "Fixed it" on a rework whose claim is not on their list (at a desk, closed by Posting, with someone else)
+  qa_audits: [["fixed_at", "INTEGER"], ["fixed_note", "TEXT NOT NULL DEFAULT ''"]],
   client_snapshots: [["ar_owed", "REAL"], ["over90_owed", "REAL"], ["unassigned", "INTEGER"], ["unassigned_balance", "REAL"]],
   clients: [["team_json", "TEXT NOT NULL DEFAULT '[]'"], ["auto_allocate", "INTEGER NOT NULL DEFAULT 1"], ["workbook_link", "TEXT NOT NULL DEFAULT ''"],
     ["roster_names_json", "TEXT NOT NULL DEFAULT '[]'"], ["caps_json", "TEXT NOT NULL DEFAULT '{}'"], ["team_hand_json", "TEXT NOT NULL DEFAULT '[]'"], ["team_off_json", "TEXT NOT NULL DEFAULT '[]'"],
@@ -667,6 +669,8 @@ const EXTRA_COLUMNS = {
     ["mails_off_json", "TEXT NOT NULL DEFAULT '[]'"],
     // 2.278.0 (owner, 30 Dec 2026): show the ledger and production files to the team, a "yes" or "no" for each scope (showOf)
     ["files_show_json", "TEXT NOT NULL DEFAULT ''"],
+    // 2.297.0 (owner, 30 Dec 2026): the client's inventory file has one row per CPT (joinOf): {"on":true,"by":"number","money":"auto"}
+    ["inv_join_json", "TEXT NOT NULL DEFAULT ''"],
     // the client's own way, set on its card (owner, 30 Dec 2026, 2.297.0): a paid claim closes in the PMS with no payment posting ('pms'),
     // and the one person who gets every claim AR sends to be resubmitted
     ["pay_close", "TEXT NOT NULL DEFAULT ''"], ["resub_person", "TEXT"]],
@@ -838,7 +842,7 @@ async function graphAppToken(env) {
   return (await tr.json()).access_token;
 }
 async function graphCall(tok, method, path, body) {
-  const r = await fetchT("https://graph.microsoft.com/v1.0" + path, { method, headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: body == null ? undefined : JSON.stringify(body) });
+  const r = await fetchT("https://graph.microsoft.com/v1.0" + path, { method, headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json", ...(tok && tok.session ? { "workbook-session-id": tok.session } : {}) }, body: body == null ? undefined : JSON.stringify(body) });
   if (!r.ok) { let t = ""; try { t = (await r.text()).slice(0, 240); } catch {} throw new ApiError(502, `Microsoft Graph ${method} ${path.split("?")[0].slice(0, 80)} failed (${r.status}${t ? ": " + t : ""})`); }
   if (r.status === 204) return null;
   return r.json();
@@ -1362,9 +1366,37 @@ const qaStatusOf = (a) => (!a ? "not" : a.state !== "submitted" ? "draft" : a.rb
 const qaAuditOut = (a) => a && ({ id: a.id, note_id: a.note_id, claim_id: a.claim_id, client_id: a.client_id, biller_id: a.biller_id, biller_name: a.biller_name, worked_at: a.worked_at,
   auditor_id: a.auditor_id, auditor_name: a.auditor_name, audit_type: a.audit_type, voip: a.voip, category: a.category, errors: jsonListAny(a.errors_json), fatal: a.fatal, major: a.major,
   nonfatal: a.nonfatal, deduction: a.deduction, score: a.score, qa_status: a.qa_status, qa_note: a.qa_note, suggestion: a.suggestion, rework: !!a.rework, state: a.state,
-  submitted_at: a.submitted_at, accepted_at: a.accepted_at, rb_state: a.rb_state, rb_keys: jsonList(a.rb_keys_json), rb_reason: a.rb_reason, rb_at: a.rb_at, rb_tl_name: a.rb_tl_name,
+  submitted_at: a.submitted_at, accepted_at: a.accepted_at, fixed_at: a.fixed_at || null, fixed_note: a.fixed_note || "", rb_state: a.rb_state, rb_keys: jsonList(a.rb_keys_json), rb_reason: a.rb_reason, rb_at: a.rb_at, rb_tl_name: a.rb_tl_name,
   rb_tl_note: a.rb_tl_note, rb_by_name: a.rb_by_name, rb_verdict_note: a.rb_verdict_note, rb_verdict_at: a.rb_verdict_at, before: a.orig_errors_json ? jsonListAny(a.orig_errors_json) : null,
   claim_no: a.claim_no, payer: a.payer, plan: a.plan, client_name: a.client_name });
+/* a rework's claim the biller can open and work from their own list, and where it is when they cannot */
+const reworkOnList = (a, user) => a.assigned_to === user.id && ["assigned", "in_progress", "completed"].includes(a.claim_state);
+const reworkWhere = (a) => a.claim_state === "in_process" ? (/^With /.test(a.state_reason || "") ? a.state_reason : /_back$/.test(a.handoff_status || "") ? "With the team lead (" + (DEPT_LABEL[a.handoff_status.replace(/_back$/, "")] || "desk") + ")" : "With a desk")
+  : a.claim_state === "closed" ? (a.handoff_status === "posted" ? "Payment posted, closed" : "Closed") : a.claim_state === "open" || !a.assigned_to ? "In the pool: comes back to you" : a.holder ? "With " + a.holder : a.claim_state;
+/* An audit's rework is still to do (2.301.0, owner, 30 Dec 2026: 14 claims in rework, 6 on the user's list): asked, no rebuttal waiting,
+   not marked fixed, and no entry of that biller on the claim since. a: the qa_audits row. */
+const REWORK_OPEN = (a = "a") => `${a}.state = 'submitted' AND ${a}.rework = 1 AND ${a}.fixed_at IS NULL AND COALESCE(${a}.rb_state, '') NOT IN ('raised','reviewed')
+  AND NOT EXISTS (SELECT 1 FROM notes rwn WHERE rwn.claim_id = ${a}.claim_id AND rwn.user_id = ${a}.biller_id AND rwn.kind = 'work' AND rwn.created_at > ${a}.submitted_at)`;
+/* a claim (c) held by the biller who still owes its rework: a take-back to the pool leaves it on their list */
+const REWORK_HELD = (c = "claims") => `EXISTS (SELECT 1 FROM qa_audits rwa WHERE rwa.claim_id = ${c}.id AND rwa.biller_id = ${c}.assigned_to AND ${REWORK_OPEN("rwa")})`;
+/* Hourly: a claim in the pool whose rework is still to do goes back to the biller who owes it, first on their list, while they still
+   work the client. The allocation never gives it to someone else as a fresh claim. */
+async function reworkHome(env) {
+  const list = await all(env, `SELECT c.id, c.client_id, a.biller_id, a.biller_name FROM qa_audits a JOIN claims c ON c.id = a.claim_id
+    WHERE (c.state = 'open' OR (c.state = 'completed' AND c.assigned_to IS NULL)) AND ${REWORK_OPEN("a")} ORDER BY a.submitted_at DESC LIMIT 500`);
+  const seen = new Set(), who = AUTO_ALLOC_WHO; let back = 0;
+  for (const x of list) {
+    if (seen.has(x.id)) continue;
+    const b = await billerFor(env, x.biller_id, x.client_id);
+    if (!b || joinsLater(b, isoToday())) continue;
+    seen.add(x.id);
+    const now = Date.now();
+    if (!changesOf(await run(env, "UPDATE claims SET assigned_to = ?, assigned_at = ?, state = 'assigned', state_reason = 'Back for QA rework', follow_up_on = ?, first_up = 1, skipped_at = NULL, updated_at = ? WHERE id = ? AND (state = 'open' OR (state = 'completed' AND assigned_to IS NULL))", b.id, now, isoToday(), now, x.id))) continue;
+    await claimEvent(env, x.id, who, "assigned", x.biller_name || b.name, { via: "rework" }).run();
+    back++;
+  }
+  return { back };
+}
 const jsonListAny = (s) => { try { const v = JSON.parse(s || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
 const QA_AUDIT_SQL = `SELECT a.*, c.claim_no, c.payer, c.plan, cl.name AS client_name FROM qa_audits a LEFT JOIN claims c ON c.id = a.claim_id LEFT JOIN clients cl ON cl.id = a.client_id`;
 /* the timeline line of an audit: No error and the score, or each error with its deduction, the score, the QA note and suggestion */
@@ -1385,7 +1417,7 @@ function qaTrackerRow(H, a, done) {
   return H.map((h) => { const m = /^(.*)\s\((F|M|NF)\)\s*$/i.exec(h); if (m) return errs.includes(m[1].trim().toLowerCase()) ? "Yes" : "No"; return Object.prototype.hasOwnProperty.call(v, h) ? v[h] : null; });
 }
 async function qaWrite(env, tok, max = 40) {
-  const rows = await all(env, `SELECT a.*, c.claim_no, c.payer, c.dos, c.balance, cl.name AS client_name, (SELECT MIN(n.created_at) FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at) AS done_at
+  const rows = await all(env, `SELECT a.*, c.claim_no, c.payer, c.dos, c.balance, cl.name AS client_name, COALESCE(a.fixed_at, (SELECT MIN(n.created_at) FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at)) AS done_at
     FROM qa_audits a LEFT JOIN claims c ON c.id = a.claim_id LEFT JOIN clients cl ON cl.id = a.client_id WHERE a.state = 'submitted' AND a.written_at IS NULL ORDER BY a.submitted_at LIMIT ?`, max);
   let wrote = 0; const sheets = new Map();
   for (const a of rows) {
@@ -2095,6 +2127,10 @@ const subCountClient = (c) => !!c && /\bNAEC\b/i.test((c.code || "") + " " + (c.
    should scope wise"): the client card says, for each scope, whether its team sees the ledger and the production files. No: they see their
    claims to work and today's work, earlier days as a count by date (subwork.mine). Not answered: as it always was, and NAEC's Submission is No.
    Rejections not asked follow Submission: the same desk does them. Never for leads, backups, team leads or the admin (showFor). */
+/* 2.297.0 (owner, 30 Dec 2026, "specifically this is the scene for this client"): Hagion's inventory file has one row per CPT, so the upload page
+   joins them into one claim (buildClaims in app.jsx). On for Hagion until someone changes it; any other client can switch it on. */
+const joinOf = (c) => { const j = jsonObj(c && c.inv_join_json), on = typeof j.on === "boolean" ? j.on : /^hagion\b|^hagion_/i.test(String((c && c.name) || "").trim());
+  return { on, by: j.by === "visit" ? "visit" : "number", money: j.money === "add" || j.money === "once" ? j.money : "auto" }; };
 const SHOW_SCOPES = ["ar", "posting", "submission", "rejection"];
 const showOf = (c) => { const m = jsonObj(c && c.files_show_json), v = (k) => (m[k] === "yes" || m[k] === "no" ? m[k] : ""), sub = v("submission") || (subCountClient(c) ? "no" : ""); return { ar: v("ar"), posting: v("posting"), submission: sub, rejection: v("rejection") || sub }; };
 const showScopesOf = (user) => { const d = deskOf(user); return d === "both" ? ["posting", "submission", "rejection"] : d === "submission" ? ["submission", "rejection"] : d ? [d] : ["ar"]; };
@@ -4287,7 +4323,7 @@ const TYPED_MAX = {
   "team.setTargets": { reason: [300, "The comment"] },
   "clients.setDeskTarget": { reason: [300, "The comment"] },
   "sqa.save": { sop_ref: [1000, "The SOP reference"], remarks: [1000, "The remarks"], rca: [1000, "The RCA"] },
-  "sqa.fixed": { note: [1000, "The note"] }, "sqa.rebut": { reason: [1500, "The reason"] }, "sqa.verdict": { note: [1500, "The answer"] },
+  "sqa.fixed": { note: [1000, "The note"] }, "qaa.fixed": { note: [1000, "The note"] }, "sqa.rebut": { reason: [1500, "The reason"] }, "sqa.verdict": { note: [1500, "The answer"] },
   "pqa.returnLine": { reason: [600, "Why"], todo: [600, "What to do"] },
   "pteam.saveNote": { comment: [500, "The comment"] },
   "pteam.coachNote": { text: [2000, "The note"] },
@@ -5787,7 +5823,7 @@ async function auditLost(env, action, e) {
   try { await tellAdmins(env, "Brahmastra: the audit trail missed a line", "Brahmastra could not write to its audit trail (action: " + action + "). Work goes on, but what people do may not be recorded until this is fixed. Please tell whoever looks after Brahmastra."); } catch (x) { console.error("Audit trail email: " + errText(x)); }
 }
 const WATCH_WRONG = 40, WATCH_LOCKS = 5;
-/* One person opening far more claims, or taking far more files, in an hour than work needs (2.300.0): the admins get a line on the bell with
+/* One person opening far more claims, or taking far more files, in an hour than work needs (2.307.0): the admins get a line on the bell with
    the name, and an email with none. At most once in six hours for each person. */
 const WATCH_OPENS = 250, WATCH_FILES = 40;
 async function unusualWatch(env) {
@@ -6792,8 +6828,10 @@ async function mayActAs(env, user, targetId) {
    mode "span": their own span only: everyone below them and everyone on their own projects. Only these are theirs as people
      (sign-in codes, password resets, edits, switching off, coaching notes). Holding a share of a client, or putting someone on a
      client's team, never makes a person theirs. */
+/* the workflow test's made-up people are on the site while a test runs: only its own people and clients may see them, never a real list or Excel */
+const testId = (id) => String(id || "").startsWith("wft-"), noTest = (rows, id) => (testId(id) ? rows : rows.filter((u) => !testId(u.id)));
 async function visibleUsers(env, user, mode) {
-  const users = await all(env, "SELECT * FROM users ORDER BY role DESC, name, email");
+  const users = noTest(await all(env, "SELECT * FROM users ORDER BY role DESC, name, email"), user.id);
   if (!user.scope) return users;
   const names = new Set(user.scope_projects.map(projKey));
   const below = new Set([user.id]);
@@ -7971,7 +8009,7 @@ const COLS_FILES = {
 };
 const COLS_PROD = { ar: "ar", posting: "posting_prod", submission: "submission_prod", rejection: "rejection" };   // a scope's Production file
 const COLS_KIND = { text: "Text", number: "Number", money: "Amount ($)", date: "Date", list: "List", yesno: "Yes / No" };
-const COLS_MAX = 15, COLS_TRY_MS = 5 * 60000;
+const COLS_MAX = 15, COLS_TRY_MS = 5 * 60000, COLS_HOLD_MS = 40000;
 /* what Brahmastra uses a column for. 2.286.0 (owner, 30 Dec 2026: "No locks has to be there"): only said, every column can be taken off. It is hidden, so
    Brahmastra still reads and fills it; a ledger row is not asked for what is in a hidden column (colsQuiet). A ledger's come from its layout */
 const COLS_ID = "It says which claim the row is.", COLS_COUNT = "Brahmastra counts the work from it.", COLS_AUTO = "Brahmastra fills it.", COLS_NEED = "Brahmastra needs it to work the row.";
@@ -8161,12 +8199,17 @@ async function colsMay(env, user, clientId, file) {
 }
 /* ---- the Excel files */
 const colsTodo = async (env, clientId, files) => { try { await run(env, `UPDATE client_columns SET todo = 1, next_at = 0, tries = 0 WHERE client_id = ? AND file IN ${IN_LIST}`, clientId, listArg(files.filter(Boolean))); } catch (e) { console.log("Report columns: " + errText(e)); } };
-/* one sheet: hidden and shown columns, and the new headers after the last one. Safe to run again: only what differs is new */
-async function colsToSheet(tok, base, cfg, layout, isLedger) {
+/* a sheet's header row: its number (from 0), its keys and where each one is */
+async function colsHeads(tok, base, layout) {
   const top = await graphCall(tok, "GET", base + "/range(address='A1:CZ8')?$select=values"), vals = (top && top.values) || [], known = new Set(layout.map((c) => c.k));
   let hi = -1, best = 2; vals.forEach((r, i) => { const n = colsKeys(r).filter((k) => known.has(k)).length; if (n > best) { best = n; hi = i; } });
   if (hi < 0) throw new ApiError(409, "Its header row was not found.");
   const keys = colsKeys(vals[hi]), at = new Map(keys.map((k, i) => [k, i]).filter(([k]) => k));
+  return { hi, keys, at };
+}
+/* one sheet: hidden and shown columns, and the new headers after the last one. Safe to run again: only what differs is new */
+async function colsToSheet(tok, base, cfg, layout, isLedger) {
+  const { hi, keys, at } = await colsHeads(tok, base, layout);
   let w = keys.length; while (w > 0 && !keys[w - 1]) w--;
   const fresh = cfg.add.filter((a) => !at.has(a.h)), want = new Map();
   for (const k of new Set([...cfg.hid, ...cfg.hide])) if (at.has(k)) want.set(at.get(k), cfg.hide.has(k));
@@ -8183,12 +8226,115 @@ async function colsToSheet(tok, base, cfg, layout, isLedger) {
       try { await graphCall(tok, "PATCH", base + `/range(address='${one1}')/format/font`, { bold: true, color: "#FFFFFF" }); await graphCall(tok, "PATCH", base + `/range(address='${one1}')/format/fill`, { color: "#111B4D" });
         await graphCall(tok, "PATCH", base + `/range(address='${whole}')/format`, { columnWidth: 96 }); } catch (e) {}
     }
-    const cols = [...want.keys()].sort((a, b) => a - b), runs = [];
-    for (const c of cols) { const l = runs[runs.length - 1]; if (l && l.b === c - 1 && l.hide === want.get(c)) l.b = c; else runs.push({ a: c, b: c, hide: want.get(c) }); }
-    for (const x of runs) await graphCall(tok, "PATCH", base + `/range(address='${colLetter(x.a + 1)}:${colLetter(x.b + 1)}')`, { columnHidden: x.hide });
+    // one column at a time, and through ONE cell of it (its header), never "B:B" (31 Dec 2026, a real client's ledger): OneDrive answers a change of a whole
+    // column with the million cells in it, which is more than the server can hold, so the run died there without an error, the sheet stayed unprotected
+    // and nothing after the first column was done, at every try. Hiding one cell's column hides the whole column. One that is refused, or did not take,
+    // never stops the rest: its width goes to nothing, which looks the same in Excel. What still fails is tried again
+    let bad1 = null;
+    for (const c of [...want.keys()].sort((x, y) => x - y)) {
+      const l = colLetter(c + 1), hide = want.get(c);
+      try { const r = await graphCall(tok, "PATCH", base + `/range(address='${l}${hi + 1}:${l}${hi + 1}')`, { columnHidden: hide }); if (r && r.columnHidden === !hide) throw new ApiError(502, `Excel did not ${hide ? "hide" : "show"} column ${l}.`); }
+      catch (e) { try { await graphCall(tok, "PATCH", base + `/range(address='${l}:${l}')/format`, { columnWidth: hide ? 0 : 84 }); } catch (e2) { bad1 = bad1 || e; } }
+    }
+    if (bad1) throw bad1;
   } finally { if (isLedger) await ledgerProtect(tok, base, true); }
 }
 const colsBook = (t) => `/drives/${encodeURIComponent(t.driveId)}/items/${encodeURIComponent(t.itemId)}/workbook/worksheets`;
+/* ---- a client's own List and Yes / No columns are real drop downs in the Excel (2.300.0; owner, 30 Dec 2026, on a real client: "i removed cpt column and added
+   dropdown test 1 and dropdown test 2": only the title went in). Microsoft Graph cannot make a drop down, so the file itself gets it: the choices go on the hidden Lists
+   tab (COLS_SLOT columns, the column's name on top), and the sheet's own part of the .xlsx gets the rule that reads them. Later choices need the Lists tab only.
+   Never over somebody's typing: only when the file was still for a minute, only on the very version that was read (If-Match), and never while it is locked. */
+const COLS_SLOT = [15, 50], COLS_SLOT_N = 31, COLS_STILL_MS = 60000, COLS_FILE_MAX = 12e6;
+const colsDrops = (cfg) => cfg.add.filter((a) => a.k === "list" || a.k === "yesno").map((a) => ({ h: a.h, o: a.k === "yesno" ? ["Yes", "No"] : a.o || [] }));
+const colsSlotRef = (l) => `Lists!$${l}$2:$${l}$${COLS_SLOT_N}`;
+const colsSlots = async (tok, li) => { const a = colLetter(COLS_SLOT[0]), b = colLetter(COLS_SLOT[1]), r = await graphCall(tok, "GET", li + `/range(address='${a}1:${b}1')?$select=values`); return (((r && r.values) || [])[0] || []).map(xlStr); };
+async function colsSlotsToFile(tok, li, drops) {
+  if (!drops.length) return;
+  const have = await colsSlots(tok, li), names = new Set(drops.map((d) => d.h));
+  for (const d of drops) {
+    let i = have.indexOf(d.h); if (i < 0) i = have.findIndex((x) => !x); if (i < 0) i = have.findIndex((x) => !names.has(x)); if (i < 0) continue;
+    have[i] = d.h; const l = colLetter(COLS_SLOT[0] + i);
+    await writeRange(tok, li + `/range(address='${l}1:${l}${COLS_SLOT_N}')`, [[d.h], ...Array.from({ length: COLS_SLOT_N - 1 }, (_, k) => [d.o[k] || ""])]);
+  }
+}
+/* an .xlsx is a zip: its parts, and the same zip again with some parts changed (the others are copied as they are) */
+const ZIP_CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const zipCrc = (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = ZIP_CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+const zipPipe = async (b, stream) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(stream)).arrayBuffer());
+function zipOpen(b) {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), bad1 = () => new ApiError(502, "The Excel file could not be opened."); let e = b.length - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw bad1();
+  const n = v.getUint16(e + 10, true), out = []; let p = v.getUint32(e + 16, true); if (n === 0xffff || p === 0xffffffff) throw bad1();
+  for (let i = 0; i < n; i++) {
+    if (v.getUint32(p, true) !== 0x02014b50) throw bad1();
+    const nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), at = v.getUint32(p + 42, true), size = v.getUint32(p + 20, true), from = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), name = b.slice(p + 46, p + 46 + nl);
+    if (size === 0xffffffff || at === 0xffffffff || (v.getUint16(p + 8, true) & 1)) throw bad1();
+    out.push({ name: new TextDecoder().decode(name), raw: name, flag: v.getUint16(p + 8, true) & 0x800, how: v.getUint16(p + 10, true), time: v.getUint32(p + 12, true), crc: v.getUint32(p + 16, true), full: v.getUint32(p + 24, true), data: b.subarray(from, from + size) });
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+const zipText = async (z, name) => { const x = z.find((y) => y.name.toLowerCase() === name.toLowerCase()); if (!x) throw new ApiError(502, "The Excel file has no " + name + "."); return new TextDecoder().decode(x.how === 8 ? await zipPipe(x.data, new DecompressionStream("deflate-raw")) : x.data); };
+async function zipSet(z, name, text) { const x = z.find((y) => y.name.toLowerCase() === name.toLowerCase()), b = new TextEncoder().encode(text); x.crc = zipCrc(b); x.full = b.length; x.how = 8; x.data = await zipPipe(b, new CompressionStream("deflate-raw")); }
+function zipMake(z) {
+  const size = z.reduce((a, x) => a + 76 + x.raw.length * 2 + x.data.length, 22), out = new Uint8Array(size), v = new DataView(out.buffer), ats = []; let p = 0;
+  const same = (x, q) => { v.setUint16(q, x.flag, true); v.setUint16(q + 2, x.how, true); v.setUint32(q + 4, x.time, true); v.setUint32(q + 8, x.crc, true); v.setUint32(q + 12, x.data.length, true); v.setUint32(q + 16, x.full, true); v.setUint16(q + 20, x.raw.length, true); };
+  for (const x of z) { ats.push(p); v.setUint32(p, 0x04034b50, true); v.setUint16(p + 4, 20, true); same(x, p + 6); out.set(x.raw, p + 30); out.set(x.data, p + 30 + x.raw.length); p += 30 + x.raw.length + x.data.length; }
+  const dir = p;
+  z.forEach((x, i) => { v.setUint32(p, 0x02014b50, true); v.setUint16(p + 4, 20, true); v.setUint16(p + 6, 20, true); same(x, p + 8); v.setUint32(p + 42, ats[i], true); out.set(x.raw, p + 46); p += 46 + x.raw.length; });
+  v.setUint32(p, 0x06054b50, true); v.setUint16(p + 8, z.length, true); v.setUint16(p + 10, z.length, true); v.setUint32(p + 12, p - dir, true); v.setUint32(p + 16, dir, true);
+  return out;
+}
+/* a sheet's XML with exactly these drop downs of the client's own: [{ l: its column's letter, s: its Lists column }], from this row on. null: it has them already */
+function colsDropXml(xml, want, row) {
+  const slots = new Set(); for (let i = COLS_SLOT[0]; i <= COLS_SLOT[1]; i++) slots.add(colLetter(i));
+  const slotOf = (dv) => { const m = dv.match(/Lists'?!\$([A-Z]{1,2})\$2:\$([A-Z]{1,2})\$(\d+)/); return m && m[1] === m[2] && Number(m[3]) === COLS_SLOT_N && slots.has(m[1]) ? m[1] : ""; };
+  const covers = (dv) => new Set((((dv.match(/<xm:sqref>([^<]*)</) || dv.match(/\ssqref="([^"]*)"/) || [])[1] || "").match(/[A-Z]+(?=\d)/g)) || []);
+  const DV = /<(x14:)?dataValidation\b[^>]*?(?:\/>|>[\s\S]*?<\/\1dataValidation>)/g, have = new Map();
+  for (const m of xml.match(DV) || []) { const s = slotOf(m); if (s) have.set(s, covers(m)); }
+  if (want.length === have.size && want.every((w) => have.has(w.s) && have.get(w.s).size === 1 && have.get(w.s).has(w.l))) return null;
+  let out = xml.replace(DV, (m) => (slotOf(m) ? "" : m));
+  // a group that lost its rules says the right number, and an empty one goes
+  out = out.replace(/<(x14:)?dataValidations\b([^>]*)>([\s\S]*?)<\/\1dataValidations>/g, (m, x, at, body) => { const n = (body.match(/<(?:x14:)?dataValidation\b/g) || []).length; return n ? `<${x || ""}dataValidations${at.replace(/\scount="\d+"/, "")} count="${n}">${body}</${x || ""}dataValidations>` : ""; })
+    .replace(/<ext\b[^>]*>\s*<\/ext>/g, "").replace(/<extLst>\s*<\/extLst>/g, "");
+  if (!want.length) return out;
+  const mine = want.map((w) => `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="Pick from the list" error="Pick a value from the list." sqref="${w.l}${row}:${w.l}5002"><formula1>${colsSlotRef(w.s)}</formula1></dataValidation>`).join("");
+  const g = out.match(/<dataValidations\b([^>]*)>([\s\S]*?)<\/dataValidations>/);
+  if (g) return out.replace(g[0], () => `<dataValidations${g[1].replace(/\scount="\d+"/, "")} count="${(g[2].match(/<dataValidation\b/g) || []).length + want.length}">${g[2]}${mine}</dataValidations>`);
+  // its place in the sheet's fixed order: after the cells, merged cells and colour rules, before links, margins and the rest
+  const cf = out.lastIndexOf("</conditionalFormatting>"), from = cf >= 0 ? cf + 24 : Math.max(out.indexOf("</sheetData>"), out.indexOf("<sheetData/>")), k = out.slice(from).search(/<(?:hyperlinks|printOptions|pageMargins|pageSetup|headerFooter|rowBreaks|colBreaks|customProperties|cellWatches|ignoredErrors|smartTags|drawing|legacyDrawing|legacyDrawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b|<\/worksheet>/);
+  if (from < 0 || k < 0) throw new ApiError(502, "The Excel file could not be read.");
+  return out.slice(0, from + k) + `<dataValidations count="${want.length}">${mine}</dataValidations>` + out.slice(from + k);
+}
+/* the file as OneDrive has it now, and the part of the zip a sheet is in */
+async function xlsxGet(tok, at) { const r = await fetchT("https://graph.microsoft.com/v1.0" + at + "/content", { headers: { Authorization: "Bearer " + tok } }); if (!r.ok) throw new ApiError(502, "OneDrive did not give the file (" + r.status + ")."); return zipOpen(new Uint8Array(await r.arrayBuffer())); }
+async function xlsxPart(z, sheet) {
+  const wb = await zipText(z, "xl/workbook.xml"), rels = await zipText(z, "xl/_rels/workbook.xml.rels"), attr = (tag, k) => ((tag || "").match(new RegExp("\\s" + k + '="([^"]*)"')) || [])[1] || "";
+  const tag = (wb.match(/<sheet\b[^>]*>/g) || []).find((x) => attr(x, "name").replace(/&apos;/g, "'").replace(/&amp;/g, "&") === sheet), rel = tag && (rels.match(/<Relationship\b[^>]*>/g) || []).find((x) => attr(x, "Id") === attr(tag, "r:id"));
+  if (!rel) throw new ApiError(502, "The Excel file has no " + sheet + " sheet.");
+  const t = attr(rel, "Target"); return t.startsWith("/") ? t.slice(1) : "xl/" + t;
+}
+const colsLater = (msg) => Object.assign(new ApiError(409, msg), { later: true });
+async function colsDropsToFile(tok, t, li, sheets, cfg, layout) {
+  const drops = colsDrops(cfg); if (!drops.length && !cfg.gone.length) return;
+  const slots = await colsSlots(tok, li); if (!slots.some(Boolean)) return;
+  const at = `/drives/${encodeURIComponent(t.driveId)}/items/${encodeURIComponent(t.itemId)}`, it = await graphCall(tok, "GET", at + "?$select=id,size,eTag,lastModifiedDateTime");
+  if (it.size > COLS_FILE_MAX) throw new ApiError(502, "The Excel file is too big for a new drop down.");
+  const url = "https://graph.microsoft.com/v1.0" + at + "/content", z = await xlsxGet(tok, at);
+  let n = 0;
+  for (const s of sheets) {
+    const top = await colsHeads(tok, s.base, layout), part = await xlsxPart(z, s.name), xml = await zipText(z, part), want = [];
+    for (const d of drops) { const c = top.at.get(d.h), i = slots.indexOf(d.h); if (c == null || i < 0) continue; const l = colLetter(c + 1); if (!new RegExp(`\\sr="${l}${top.hi + 1}"`).test(xml)) throw colsLater("OneDrive is still saving the file."); want.push({ l, s: colLetter(COLS_SLOT[0] + i) }); }
+    const made = colsDropXml(xml, want, top.hi + 2); if (made != null) { await zipSet(z, part, made); n++; }
+  }
+  if (!n) return;
+  // somebody works in it, or Brahmastra wrote in it just now: OneDrive must have it whole first
+  if (Date.now() - Date.parse(it.lastModifiedDateTime || 0) < COLS_STILL_MS) throw colsLater("The file was changed a moment ago.");
+  const w = await fetchT(url, { method: "PUT", headers: { Authorization: "Bearer " + tok, "If-Match": it.eTag || "", "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }, body: zipMake(z) });
+  if (w.status === 412 || w.status === 409) throw colsLater("The file was changed meanwhile.");
+  if (!w.ok) throw new ApiError(502, w.status === 423 ? "The file is open in Excel: the new drop down goes in when it is closed." : "OneDrive did not take the drop down (" + w.status + ").");
+}
 /* the client's blank appointment sheet, still as Brahmastra made it: one tab, only the header row, only known columns */
 async function colsBlankOurs(tok, t, tabs, cfg) {
   if (tabs.length !== 1) return false;
@@ -8199,27 +8345,42 @@ async function colsBlankNew(tok, t) {
   const r = await fetchT(`https://graph.microsoft.com/v1.0/drives/${encodeURIComponent(t.driveId)}/items/${encodeURIComponent(t.itemId)}/content`, { method: "PUT", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }, body: b64Bytes(APT_TPL_B64) });
   if (!r.ok) throw new ApiError(502, "OneDrive did not save the blank sheet (" + r.status + ").");
 }
+/* many small writes in one workbook go in one session: OneDrive opens the file once, not at every call. Without one it works too, only slower */
+async function graphSession(tok, t, fn) {
+  const at = `/drives/${encodeURIComponent(t.driveId)}/items/${encodeURIComponent(t.itemId)}/workbook`; let id = "";
+  try { const r = await graphCall(tok, "POST", at + "/createSession", { persistChanges: true }); id = (r && r.id) || ""; } catch (e) { /* no session */ }
+  if (!id) return fn(tok);
+  const own = Object.assign(new String(tok), { session: id });
+  try { return await fn(own); } finally { try { await graphCall(own, "POST", at + "/closeSession", {}); } catch (e) { /* it closes by itself */ } }
+}
 /* one Excel file gets the client's columns (its first tab, the desk's own tab, or the ledger's sheets) */
-async function colsToFile(env, tok, t, clientId, file, cfg0, layout) {
+async function colsToFile(env, tok, t, clientId, file, cfg0, layout, lockMs = LEDGER_LOCK_MS) {
   const F = COLS_FILES[file], cfg = COLS_PLANNED(file) && !cfg0.hide.has(PLAN_COL) && !colsOwnPlan(cfg0.add) ? { ...cfg0, add: [{ h: PLAN_COL, k: "text" }, ...cfg0.add] } : cfg0;
+  // the columns and choices are in, only a drop down is left: not written again each time (that would keep the file from being still)
+  const step = file + "#cols", half = async () => (F.kind || file === "ev") && one(env, "SELECT 1 AS y FROM client_column_files WHERE client_id = ? AND file = ? AND item_id = ? AND v = ?", clientId, step, t.itemId, cfg.v),
+    halfDone = () => run(env, "INSERT OR REPLACE INTO client_column_files (client_id, file, item_id, v, at) VALUES (?,?,?,?,?)", clientId, step, t.itemId, cfg.v, Date.now());
   if (t.ledger) {
     // never while the ledger's own sync writes in it
-    const now = Date.now();
-    if (!changesOf(await run(env, "UPDATE ledgers SET sync_lock = ? WHERE id = ? AND (sync_lock IS NULL OR sync_lock < ?)", now, t.ledger.id, now - LEDGER_LOCK_MS))) throw new ApiError(409, "The ledger is being synced.");
-    try { const two = ledgerIsTwo(t.ledger); for (const s of two ? [LEDGER_TWO.fresh.name, LEDGER_TWO.ar.name] : ["Ledger"]) await colsToSheet(tok, ledgerSheetBase(t.ledger, s), cfg, layout, true);
-      await colsListsToFile(tok, ledgerSheetBase(t.ledger, "Lists"), colsLists(file, { two }), cfg.lists, 600); }
+    // (a run right after a save can be cut off after 30 seconds: its lock ends soon after, so the next minute's run goes on)
+    const at0 = Date.now(), now = at0 - LEDGER_LOCK_MS + lockMs;
+    if (!changesOf(await run(env, "UPDATE ledgers SET sync_lock = ? WHERE id = ? AND (sync_lock IS NULL OR sync_lock < ?)", now, t.ledger.id, at0 - LEDGER_LOCK_MS))) throw colsLater("The ledger is being synced.");
+    try { const two = ledgerIsTwo(t.ledger), names = two ? [LEDGER_TWO.fresh.name, LEDGER_TWO.ar.name] : ["Ledger"], li = ledgerSheetBase(t.ledger, "Lists");
+      if (!(await half())) { await graphSession(tok, t, async (tk) => { await colsListsToFile(tk, li, colsLists(file, { two }), cfg.lists, 600); await colsSlotsToFile(tk, li, colsDrops(cfg));
+        for (const s of names) await colsToSheet(tk, ledgerSheetBase(t.ledger, s), cfg, layout, true); }); await halfDone(); }
+      await colsDropsToFile(tok, t, li, names.map((n) => ({ name: n, base: ledgerSheetBase(t.ledger, n) })), cfg, layout); }
     finally { await run(env, "UPDATE ledgers SET sync_lock = NULL WHERE id = ? AND sync_lock = ?", t.ledger.id, now); }
   } else if (F.prod) { const d = deskSheetOf(F.prod); await colsToSheet(tok, (await deskSheetReady(tok, t, d.header, d.sheet)).ws, cfg, layout, false); }
   else {
     const look = async () => ((await graphCall(tok, "GET", colsBook(t) + "?$select=id,name,visibility")) || {}).value || [];
     let l = await look();
     // the blank sheet from before 2.286.0 has its choices inside the drop downs: a new blank one goes in its place, once, when nobody changed its columns by hand
-    if (t.blank && Object.keys(cfg.lists).length && !l.some((x) => x.name === "Lists") && await colsBlankOurs(tok, t, l, cfg)) { await colsBlankNew(tok, t); l = await look(); }
+    if (t.blank && (Object.keys(cfg.lists).length || colsDrops(cfg).length) && !l.some((x) => x.name === "Lists") && await colsBlankOurs(tok, t, l, cfg)) { await colsBlankNew(tok, t); l = await look(); }
     const s = (file === "ev" && l.find((x) => x.name === "EV Log")) || l.find((x) => !x.visibility || x.visibility === "Visible") || l[0];
     if (!s) throw new ApiError(400, "The workbook has no worksheet.");
-    await colsToSheet(tok, colsBook(t) + "/" + encodeURIComponent(s.id), cfg, layout, false);
-    const li = l.find((x) => x.name === "Lists"), month = l.some((x) => x.name === "EV Log");
-    if (li) await colsListsToFile(tok, colsBook(t) + "/" + encodeURIComponent(li.id), colsLists(file, { evMode: month ? "month" : "daily" }), cfg.lists, 200);
+    const li = l.find((x) => x.name === "Lists"), month = l.some((x) => x.name === "EV Log"), sb = colsBook(t) + "/" + encodeURIComponent(s.id), lb = li ? colsBook(t) + "/" + encodeURIComponent(li.id) : "";
+    if (!(await half())) { if (li) { await colsListsToFile(tok, lb, colsLists(file, { evMode: month ? "month" : "daily" }), cfg.lists, 200); await colsSlotsToFile(tok, lb, colsDrops(cfg)); }
+      await colsToSheet(tok, sb, cfg, layout, false); await halfDone(); }
+    if (li) await colsDropsToFile(tok, t, lb, [{ name: s.name, base: sb }], cfg, layout);
   }
   await run(env, "INSERT OR REPLACE INTO client_column_files (client_id, file, item_id, v, at) VALUES (?,?,?,?,?)", clientId, file, t.itemId, colsFileV(file, cfg.v), Date.now());
 }
@@ -8245,25 +8406,23 @@ async function colsTargets(env, tok, clientId, file, ctx) {
 const colsCtx = async (env, clientId, file) => { const c = clientId ? await one(env, "SELECT id, name, code, scope_json FROM clients WHERE id = ?", clientId) : null;
   return { client: c, two: file === "submission" && ledgerTwoClient(c), evMode: file === "ev" && c ? await colsEvMode(env, clientId) : "daily" }; };
 /* the client's files of one kind get its columns, some at a time; what is left or did not work waits for the every-minute run */
-async function colsApply(env, clientId, file, { max = 12, tok = null } = {}) {
+async function colsApply(env, clientId, file, { max = 12, tok = null, hold = COLS_TRY_MS } = {}) {
   const now = Date.now();
-  if (!changesOf(await run(env, "UPDATE client_columns SET next_at = ? WHERE client_id = ? AND file = ? AND todo = 1 AND next_at <= ?", now + COLS_TRY_MS, clientId, file, now))) return { left: 0 };
-  const cfg = await colsOf(env, clientId, file); let n = 0, left = 0, err = "";
+  if (!changesOf(await run(env, "UPDATE client_columns SET next_at = ? WHERE client_id = ? AND file = ? AND todo = 1 AND next_at <= ?", now + hold, clientId, file, now))) return { left: 0 };
+  const cfg = await colsOf(env, clientId, file); let left = 0, err = "", soon = false;
   try {
     const ctx = await colsCtx(env, clientId, file), layout = colsLayout(file, ctx);
     if (file === "ev" && ctx.evMode === "own") throw new ApiError(409, "This client uses its own sheets.");
     tok = tok || await graphAppToken(env);
     const done = new Set((await all(env, "SELECT item_id FROM client_column_files WHERE client_id = ? AND file = ? AND v = ?", clientId, file, colsFileV(file, cfg.v))).map((r) => r.item_id));
-    for (const t of await colsTargets(env, tok, clientId, file, ctx)) {
-      if (done.has(t.itemId)) continue;
-      if (n >= max) { left++; continue; }
-      n++;
-      try { await colsToFile(env, tok, t, clientId, file, cfg, layout); } catch (e) { left++; err = err || String((e && e.message) || e).slice(0, 300); }
-    }
+    const todo = (await colsTargets(env, tok, clientId, file, ctx)).filter((t) => !done.has(t.itemId)), go = todo.slice(0, max); left += todo.length - go.length;
+    // two files at a time: this month's and next month's ledger are both there soon
+    const next = async () => { for (let t; (t = go.shift());) { try { await colsToFile(env, tok, t, clientId, file, cfg, layout, Math.min(hold, LEDGER_LOCK_MS)); } catch (e) { left++; if (e && e.later) soon = true; else err = err || String((e && e.message) || e).slice(0, 300); } } };
+    await Promise.all([next(), next()]);
   } catch (e) { left++; err = String((e && e.message) || e).slice(0, 300); }
   // saved again meanwhile (v): that save is still to do
   if (!left) await run(env, "UPDATE client_columns SET todo = 0, error = '', tries = 0, done_at = ? WHERE client_id = ? AND file = ? AND v = ?", Date.now(), clientId, file, cfg.v);
-  else await run(env, "UPDATE client_columns SET next_at = ?, error = ?, tries = tries + ? WHERE client_id = ? AND file = ? AND v = ?", err ? Date.now() + Math.min(60, 2 ** Math.min(6, (cfg.row ? cfg.row.tries : 0) + 1)) * 60000 : 0, err, err ? 1 : 0, clientId, file, cfg.v);
+  else await run(env, "UPDATE client_columns SET next_at = ?, error = ?, tries = tries + ? WHERE client_id = ? AND file = ? AND v = ?", err ? Date.now() + Math.min(60, 2 ** Math.min(6, (cfg.row ? cfg.row.tries : 0) + 1)) * 60000 : soon ? Date.now() + 50000 : 0, err, err ? 1 : 0, clientId, file, cfg.v);
   await run(env, "UPDATE client_columns SET next_at = 0 WHERE client_id = ? AND file = ? AND todo = 1 AND v <> ?", clientId, file, cfg.v);
   return { left, err };
 }
@@ -9489,6 +9648,26 @@ const generatedClaimNo = (fp) => "BR-" + fnv1a(fp).toUpperCase();
    of adding a second claim. Two different real claim numbers are always two claims. */
 const isGeneratedNo = (r) => !!r && !!r.fp_key && r.claim_no === generatedClaimNo(r.fp_key);
 const samePayer = (a, b) => { const x = normText(a), y = normText(b); return !x || !y || x === y; };
+/* One claim number can be several claims (owner, 31 Dec 2026, one row per CPT): one for each insurance and DOS. partOf says which one. */
+const partOf = (c) => normText(c.payer) + "|" + isoDate(c.dos);
+// the same insurance written another way: one name inside the other, or the same first word
+const payerLike = (a, b) => { const x = normText(a), y = normText(b), w = (t) => String(t || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)[0] || ""; return !x || !y || x.includes(y) || y.includes(x) || (w(a).length > 3 && w(a) === w(b)); };
+/* of the claims on file with one number, the one this insurance and DOS is about; null when none is (list: those not taken yet) */
+function pickPart(list, c, sameNo) {
+  const own = partOf(c), hit = list.find((r) => partOf(r) === own);
+  if (hit) return hit;
+  if (sameNo.length < 2 && list.length === 1) return list[0];   // the only one, before and now: refreshed, also when its payer is written another way
+  const others = list.filter((r) => !sameNo.includes(partOf(r)));
+  return others.find((r) => isoDate(r.dos) === isoDate(c.dos) && payerLike(r.payer, c.payer)) || null;
+}
+/* a claim found by its number (its key, else the number alone); when several have it, by the insurance and DOS too */
+async function claimByNo(env, clientId, key, alt, c, cols = "*") {
+  const rows = await all(env, `SELECT ${cols === "*" ? cols : cols + ", match_key, payer, dos"} FROM claims WHERE client_id = ? AND (match_key = ? OR (? <> '' AND alt_key = ?)) ORDER BY created_at`, clientId, key, alt, alt);
+  const exact = rows.find((r) => r.match_key === key) || rows[0] || null;
+  if (rows.length < 2) return exact;
+  const pay = normText(c.payer), dos = isoDate(c.dos), fit = rows.filter((r) => (!pay || normText(r.payer) === pay) && (!dos || isoDate(r.dos) === dos));
+  return (pay || dos) && fit.length && !fit.includes(exact) ? fit[0] : exact;
+}
 /* What one worked-file row said about a claim, kept with that upload. "Worked by" is read from the file's own column when it has one. */
 function fileSnapshot(kind, vals, c, lastWorked, followUp, aliases) {
   const raw = c.raw && typeof c.raw === "object" ? c.raw : {};
@@ -11981,7 +12160,9 @@ function ledgerFind(ix, f) {
   if (f.claim_no) { tries.push(ix.no.get(normText(f.claim_no))); const a = altKeyOf(f.claim_no); if (a) tries.push(ix.alt.get(a)); }
   if (f.account_no && f.dos) tries.push(ix.acct.get(normText(f.account_no) + "|" + f.dos));
   if (f.patient && f.dos) { tries.push(ix.fp.get(fpKeyOf(f.patient, f.dos))); tries.push((ix.nm.get(nameKey(f.patient) + "|" + f.dos) || []).filter((c) => !ledgerNameOff(f, c))); }
-  for (const t0 of tries) { const t = ix.own && t0 ? t0.filter((c) => !ledgerOtherNo(f, c)) : t0; if (t && t.length) { const k = t.length === 1 ? ledgerClash(ix, f, t[0]) : 0; return k ? { clash: k } : t.length === 1 ? { claim: t[0] } : { many: t.length }; } }
+  for (const t0 of tries) { const t = ix.own && t0 ? t0.filter((c) => !ledgerOtherNo(f, c)) : t0; if (t && t.length) { const k = t.length === 1 ? ledgerClash(ix, f, t[0]) : 0; if (k) return { clash: k }; if (t.length === 1) return { claim: t[0] };
+    // one number, several insurances or DOS: the row's own payer and DOS say which claim it is
+    const fit = t.filter((c) => f.payer && normText(c.payer) === normText(f.payer) && (!f.dos || c.dos === f.dos)); return fit.length === 1 ? { claim: fit[0] } : { many: t.length }; } }
   return {};
 }
 /* the key a new claim is stored under, as desk.toAR and an upload make it: the Claim # when it has a digit, else the patient and DOS */
@@ -12165,7 +12346,7 @@ async function ledgerLists(env, tok, lg) {
     const full = await subledFullNames(env, lg.client_id, []), mine = (await all(env, "SELECT carrier AS n FROM subled_names WHERE client_id = ?1 UNION SELECT payer AS n FROM subled_master WHERE client_id = ?1 AND payer <> ''", lg.client_id)).map((r) => full(r.n));
     payers = [...new Set([...mine, ...payers.map((p) => full(p))])].slice(0, 599).sort();
   }
-  const people = (await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> '' ORDER BY emp_id")).map(publicUser);
+  const people = noTest(await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> '' ORDER BY emp_id"), lg.client_id).map(publicUser);
   const pre = await scopePre(env), team = [];
   for (const u of people) {
     const d = userDesk(u);
@@ -13945,7 +14126,7 @@ async function ledgerMorning(env, now = Date.now()) {
 async function ledgerTeam(env, lg) {
   const dept = lg.kind === "posting" ? "posting" : "submission";
   const rows = await all(env, `SELECT id, name, emp_id FROM users WHERE active = 1 AND (lower(department) LIKE ? OR lower(departments_also) LIKE ? OR role = 'supervisor') ORDER BY name LIMIT 400`, "%" + dept + "%", "%" + dept + "%");
-  return rows.map((u) => ({ id: u.id, name: u.name, emp_id: u.emp_id || "" }));
+  return noTest(rows, lg.client_id).map((u) => ({ id: u.id, name: u.name, emp_id: u.emp_id || "" }));
 }
 /* ---- Posting audit, check-wise (owner, 16 Dec 2026) ----
    The posting team audits a whole check / EFT at once: the auditor types the true check amount (from the EOB or the bank), Brahmastra
@@ -14272,7 +14453,7 @@ async function ledgerMonthMake(env, month, limit, early) {
    (REC: two sheets; NAEC: upload and assign; all others: one sheet), and walks the claims from the Excel in OneDrive to the audit, each
    step as that role's person, through the same door the page uses (handleRequest), with the real automatic sync. Then it takes away
    everything it made. It writes, and deletes, ONLY what belongs to the ids below: a real client, claim or person is never touched. */
-const WFT_ID = "wft-", WFT_LIMIT_MS = 75 * 60000, WFT_READ_MS = 12 * 60000, WFT_STEPS_A_RUN = 6, WFT_STOP_MS = 25000, WFT_QUERIES = 350, WFT_RETRY = 4, WFT_HIST = 20;
+const WFT_ID = "wft-", WFT_LIMIT_MS = 100 * 60000, WFT_READ_MS = 12 * 60000, WFT_STEPS_A_RUN = 6, WFT_STOP_MS = 25000, WFT_QUERIES = 350, WFT_RETRY = 4, WFT_HIST = 20;
 const WFT_WAYS = { rec: { id: "wft-rec", name: "Test client REC way", code: "TREC", label: "REC way: two sheets" }, naec: { id: "wft-naec", name: "Test client NAEC way", code: "TNAEC", label: "NAEC way: upload and assign" },
   one: { id: "wft-one", name: "Test client one sheet", code: "TONE", label: "All other clients: one sheet" } };
 const WFT_PEOPLE = { al: ["Test AR Lead", "supervisor", "AR", "Team Lead"], bi: ["Test Biller", "user", "AR", "Agent"], sl: ["Test Submission Lead", "supervisor", "Submission", "Team Lead"], sb: ["Test Submission Backup", "supervisor", "Submission", "Team Lead"],
@@ -14548,6 +14729,25 @@ const WFT_OLD_AGAIN = ["The same inventory is uploaded again: closed and waiting
   X.cell("l", "ar", o.l && !p.ids.includes(o.l.id) && o.l.state !== "open" ? "Waits for its day" : "Offered for allocation", !!o.l && !p.ids.includes(o.l.id) && o.l.state !== "open", "Not in allocation before its follow-up date");
   X.check("Allocation offers no closed and no waiting claim", !p.ids.length, p.names.join(", ")); X.check("An empty preview says why", !!p.ids.length || !!p.reason, "no reason given");
 }];
+const wftAuditErr = async (X, env, want) => {
+  const e = (await qaErrors(env))[0], ents = (await X.as("al", "qaa.claims", { client_id: X.cid, day_from: addDays(X.today, -1), day_to: X.today })).rows;
+  for (const [k, c] of Object.entries(want)) { const r = ents.find((x) => c && x.claim_id === c.id); X.cell(k, "audit", r ? "On AR's audit list" : "Not on AR's audit list", !!r, "The biller's work is on Audit › Claims");
+    if (r) await X.as("al", "qaa.save", { note_id: r.note_id || r.id, errors: [{ key: e.key, note: "Test: the note is not complete" }], qa_note: "Test: please look at this claim again", suggestion: "Test: correct the note", submit: true }); }
+};
+// the auditor's count and the biller's list, claim by claim: the same, wherever the claim is now
+const wftSameRework = async (X, want, when) => {
+  const n = Object.keys(want).length, open = (await X.as("al", "qaa.rework", {})).rows.filter((r) => r.client_id === X.cid && !r.done_at), q = (await X.as("bi", "qaa.myRework", {})).rows.filter((r) => r.client_id === X.cid), me = (await X.as("bi", "qaa.mine", {})).rows.filter((r) => r.client_id === X.cid && r.rework_open);
+  const on = (c) => !!c && q.some((x) => x.claim_id === c.id), has = Object.values(want).filter(on).length;
+  X.check(`${when}: the auditor and the biller count the same rework`, open.length === n && me.length === n && has === n, `auditor ${open.length}, My quality ${me.length}, the biller's list ${has}, audited ${n}`);
+  for (const [k, c] of Object.entries(want)) X.cell(k, "audit", on(c) ? "Rework, on the biller's list" : "Rework, not on the biller's list", on(c), "On the biller's list, as the auditor counts it");
+};
+const WFT_REWORK_DESK = ["Audit errors on claims at Posting and Submission: the biller sees them", async (X, env) => { const ar = await X.claims(), want = { a: (ar.a || [])[0], b: (ar.b || [])[0] }; await wftAuditErr(X, env, want); await wftSameRework(X, want, "At the desks"); }];
+const WFT_REWORK = ["Audit errors: the biller has every rework claim the auditor counts", async (X, env) => {
+  const o = await X.old(), ar = await X.claims(), want = { a: (ar.a || [])[0], b: (ar.b || [])[0], j: o.j, k: o.k }; await wftAuditErr(X, env, { j: o.j, k: o.k }); await wftSameRework(X, want, "In the end");
+  // taking work back never drops a claim that waits for rework, and it is not offered to another biller
+  const q = await X.mine(); await X.as("al", "alloc.unassign", { client_id: X.cid, user_id: wftUid("bi") }); const q2 = await X.mine(), p = await wftPool(X, "k"), gone = Object.entries(want).filter(([k, c]) => c && q.some((x) => x.id === c.id) && !q2.some((x) => x.id === c.id)).map(([k]) => WFT_ALL[k][0]);
+  X.check("Taking claims back leaves the rework with the biller", !gone.length, "lost: " + gone.join(", ")); X.check("A rework claim is not offered in allocation", !Object.values(want).some((c) => c && p.ids.includes(c.id)), p.names.join(", "));
+}];
 const WFT_AUDIT = ["The audit", async (X, env) => {
   const from = addDays(X.today, -1), s = await X.as("sl", "sqa.list", { client_id: X.cid, from, to: X.today }), by = X.byKey(s.rows.slice().sort((a, b) => a.row_no - b.row_no));
   for (const k of ["a", "c", "d"]) X.cell(k, "audit", by[k] ? "On the audit list" : "Not on the audit list", !!by[k], "On Audit › Submission of the team lead");
@@ -14621,11 +14821,71 @@ const WFT_WAY = ["The client's own way: paid closes in the PMS, resubmissions go
   X.cell("d", "sub", mine.length ? "With the one person" : "Not with the one person", mine.length === 1 && !s1.length, "With the person every resubmission goes to"); X.check("The Submission team lead sees it too, with that person's name", sl.some((h) => h.claim_id === d.id && h.assigned_to === wftUid("no")), sl.length);
   if (mine.length) { await X.as("no", "handoffs.close", { id: mine[0].id, outcome: "complete", note: "Test: sent again", proof: { date: X.today, mode: "Electronic" } }); const d2 = ((await X.claims()).d || [])[0] || {}; X.check("That person sends it again, AR follows up", d2.handoff_status === "submitted" && !!d2.follow_up_on, d2.handoff_status); }
 }];
-const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_AR_ROWS, WFT_CLOSE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_LAST];
+// one row per CPT (owner, 31 Dec 2026, Hagion): one claim number, one DOS, two insurances with two CPTs each = two claims, as the page sends them
+const wftCptRows = (today) => { const dos = addDays(today, -30), pays = ["Test Medicaid", "Test Molina"], same_no = pays.map((p) => normText(p) + "|" + dos);
+  return pays.map((payer) => ({ match_key: "claim:wft-3001|" + normText(payer) + "|" + dos, same_no, claim_no: "WFT-3001", patient: "Testpatient Cptrows", dos, payer, cpt: "E0143, E0156", billed: 120, balance: 120, lines: 2,
+    lines_json: [{ cpt: "E0143", dos, billed: 100, balance: 100 }, { cpt: "E0156", dos, billed: 20, balance: 20 }], raw: {} })); };
+const WFT_CPT = ["One row per CPT: two insurances on one claim number are two claims", async (X, env) => {
+  const up = (claims) => X.as("al", "inventory.upload", { client_id: X.cid, location_id: X.cid + "-loc", kind: "fresh", file_name: "Test one row per CPT.xlsx", claims, rows_read: 4, final: true, today: X.today });
+  const see = async () => (await X.as("al", "claims.list", { client_id: X.cid, page_size: 100, q: "Testpatient Cptrows", state: "" })).rows, say = (l) => l.map((c) => `${c.payer} $${c.balance}`).join(", ") || "nothing";
+  const n = await X.no("bi", "inventory.joinCpt", { client_id: X.cid, on: true }); X.check("A biller cannot change how the file is joined", !n.ok);
+  await X.as("al", "inventory.joinCpt", { client_id: X.cid, on: true, by: "number", money: "auto" }); X.check("The choice is kept for the client", (((await X.as("al", "clients.list")).clients.find((c) => c.id === X.cid) || {}).inv_join || {}).on === true);
+  const rows = wftCptRows(X.today); await up(rows); const a = await see(); X.check("4 rows are 2 claims, one for each insurance", a.length === 2 && new Set(a.map((c) => c.payer)).size === 2 && a.every((c) => c.balance === 120), say(a));
+  if (a.length !== 2) throw new Error("The joined claims are not in Brahmastra: " + say(a));
+  await up([rows[1], rows[0]]); const b = await see(), is = (l) => l.map((c) => c.id + c.payer).sort().join(); X.check("The same file again: the same two claims", is(b) === is(a), say(b));
+  await X.as("al", "alloc.apply", { client_id: X.cid, assignments: a.map((c) => ({ id: c.id, user_id: wftUid("bi") })) });
+  const q = (await X.mine()).filter((c) => a.some((x) => x.id === c.id)); X.check("Both are on the biller's My day, each with its own insurance", q.length === 2 && new Set(q.map((c) => c.payer)).size === 2, say(q));
+  const [one1, two] = a; await X.as("bi", "queue.open", { id: one1.id }); await X.as("bi", "queue.complete", { id: one1.id, saag: WFT_SAAG.wait, note: { source: "Portal", findings: "Test: this insurance has the claim in process" } });
+  const e = await see(), st = (id) => (e.find((c) => c.id === id) || {}).state; X.check("Work on one insurance leaves the other as it is", st(one1.id) === "completed" && st(two.id) === "assigned", [st(one1.id), st(two.id)]);
+  const d = await X.as("al", "inventory.dedupe", { client_id: X.cid, dry_run: true }); X.check("They are not taken for duplicates", !d.duplicates, d);
+}];
+const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_REWORK_DESK, WFT_AR_ROWS, WFT_CLOSE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_REWORK, WFT_LAST];
+/* a client's own columns, on the real Excel (owner, 30 Dec 2026: a column taken off and two drop downs added did not show in the file) */
+const WFT_COLS = ["A column off, two drop downs added: in the Excel", async (X, env) => {
+  const lg = await X.lg(), tok = await graphAppToken(env);
+  if (!X.w.cols) { const f = (await X.as("sl", "columns.get", { client_id: X.cid, file: "submission" })).files[0];
+    await X.as("sl", "columns.save", { client_id: X.cid, file: "submission", hide: ["Account # / MRN", "Payer ID", "CPT", "Claim kind"], add: [{ h: "Test list", k: "list", o: ["Test one", "Test two"] }, { h: "Test yes no", k: "yesno" }], lists: { mode: { off: ["Fax"], add: ["Test mode"] } }, seen: f.seen }); X.w.cols = Date.now(); return WFT_WAIT("Waiting for the Excel to have the columns"); }
+  const c = await one(env, "SELECT todo, error FROM client_columns WHERE client_id = ? AND file = 'submission'", X.cid);
+  if (c.todo && Date.now() - X.w.cols < WFT_READ_MS) return WFT_WAIT("Waiting for the Excel to have the columns");
+  X.check("The Excel has the changed columns", !c.todo, c.error || "still waiting"); if (c.todo) return;
+  const top = await colsHeads(tok, ledgerSheetBase(lg, "Ledger"), colsLayout("submission")), L = (h) => colLetter(top.at.get(h) + 1), off = [];
+  for (const h of ["Account # / MRN", "Payer ID", "CPT", "Claim kind"]) { const r = await graphCall(tok, "GET", ledgerSheetBase(lg, "Ledger") + `/range(address='${L(h)}${top.hi + 1}:${L(h)}${top.hi + 1}')?$select=columnHidden`); if (!r || r.columnHidden !== true) off.push(h); }
+  const li = await graphCall(tok, "GET", ledgerSheetBase(lg, "Lists") + "/range(address='C2:C20')?$select=values"), modes = ((li && li.values) || []).map((r) => xlStr(r[0]));
+  X.check("All four columns are hidden", !off.length, off); X.check("The new Mode choice is in, the one taken off is out", modes.includes("Test mode") && !modes.includes("Fax"), modes);
+  X.check("Both new columns are there", top.at.has("Test list") && top.at.has("Test yes no"), [...top.at.keys()].slice(-3));
+  const z = await xlsxGet(tok, `/drives/${encodeURIComponent(lg.drive_id)}/items/${encodeURIComponent(lg.item_id)}`), xml = await zipText(z, await xlsxPart(z, "Ledger")), want = ["Test list", "Test yes no"].map((h, i) => ({ l: L(h), s: colLetter(COLS_SLOT[0] + i) }));
+  X.check("Both are real drop downs", colsDropXml(xml, want, top.hi + 2) === null, want);
+}];
+/* the same on every file the client works in: this month's and next month's, one sheet or two. What is asked for is read back from the real Excel */
+const wftColsStep = (title, key, ask, files, sheets, want) => [title, async (X, env) => {
+  if (!X.w[key]) { const f = (await X.as("sl", "columns.get", { client_id: X.cid, file: "submission" })).files[0]; await X.as("sl", "columns.save", { client_id: X.cid, file: "submission", ...ask, seen: f.seen }); X.w[key] = Date.now(); return WFT_WAIT("Waiting for the Excel to have the columns"); }
+  const c = await one(env, "SELECT todo, error FROM client_columns WHERE client_id = ? AND file = 'submission'", X.cid);
+  if (c.todo && Date.now() - X.w[key] < WFT_READ_MS) return WFT_WAIT("Waiting for the Excel to have the columns");
+  X.check("The change reached the Excel", !c.todo, c.error || "still waiting"); if (c.todo) return;
+  const tok = await graphAppToken(env), two = sheets.length > 1;
+  for (const [name, month] of files()) {
+    const lg = await X.lg("submission", month); if (!lg) { X.check(`${name}: the ledger is there`, false); continue; }
+    const li = ledgerSheetBase(lg, "Lists"), slots = await colsSlots(tok, li), z = await xlsxGet(tok, `/drives/${encodeURIComponent(lg.drive_id)}/items/${encodeURIComponent(lg.item_id)}`), wrong = [];
+    for (const [h, o] of Object.entries(want.drops)) { const l = colLetter(COLS_SLOT[0] + slots.indexOf(h)), r = slots.includes(h) ? await graphCall(tok, "GET", li + `/range(address='${l}2:${l}${COLS_SLOT_N}')?$select=values`) : null, got = ((r && r.values) || []).map((x) => xlStr(x[0])).filter(Boolean); if (got.join("|") !== o.join("|")) wrong.push(`${h}: its choices are ${got.join(", ") || "not there"}`); }
+    for (const sh of sheets) {
+      const base = ledgerSheetBase(lg, sh), top = await colsHeads(tok, base, colsLayout("submission", { two })), L = (h) => colLetter(top.at.get(h) + 1);
+      for (const [h, off] of Object.entries(want.cols)) { if (!top.at.has(h)) { wrong.push(`${sh}, ${h}: not in the sheet`); continue; } const r = await graphCall(tok, "GET", base + `/range(address='${L(h)}${top.hi + 1}:${L(h)}${top.hi + 1}')?$select=columnHidden`); if (!r || r.columnHidden !== off) wrong.push(`${sh}, ${h}: ${off ? "still shown" : "still hidden"}`); }
+      const miss = Object.keys(want.drops).filter((h) => !top.at.has(h)); if (miss.length) { wrong.push(`${sh}: no column ${miss.join(", ")}`); continue; }
+      if (colsDropXml(await zipText(z, await xlsxPart(z, sh)), Object.keys(want.drops).filter((h) => slots.includes(h)).map((h) => ({ l: L(h), s: colLetter(COLS_SLOT[0] + slots.indexOf(h)) })), top.hi + 2) !== null) wrong.push(`${sh}: not real drop downs`);
+    }
+    X.check(`${name}: the Excel is as asked`, !wrong.length, wrong);
+  }
+}];
+const WFT_COLS_BACK = wftColsStep("Columns back, other choices: in this month's and next month's Excel", "cols2",
+  { hide: ["Payer ID"], add: [{ h: "Test list", k: "list", o: ["Test three", "Test four"] }, { h: "Test yes no", k: "yesno" }], lists: {} }, () => [["This month's ledger"], ["Next month's ledger", ledgerNextMonth()]], ["Ledger"],
+  { cols: { "Payer ID": true, "Account # / MRN": false, CPT: false, "Claim kind": false }, drops: { "Test list": ["Test three", "Test four"], "Test yes no": ["Yes", "No"] } });
+const WFT_COLS_TWO = wftColsStep("Two sheets: columns off, a drop down added, in both", "cols2",
+  { hide: ["Payer ID", "CPT"], add: [{ h: "Test list", k: "list", o: ["Test one", "Test two"] }], lists: {} }, () => [["This month's ledger"]], [LEDGER_TWO.fresh.name, LEDGER_TWO.ar.name],
+  { cols: { "Payer ID": true, CPT: true, "Account # / MRN": false }, drops: { "Test list": ["Test one", "Test two"] } });
 const WFT_WALK = {
-  rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), ...WFT_AR_PART],
+  rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), ...WFT_AR_PART, WFT_COLS_TWO],
   naec: [...WFT_MAKE, WFT_UPLOAD, wftAutoRead("the first read", WFT_NAEC_WHO), WFT_ASSIGN, wftWorkAll(["s1", "s2"]), ...WFT_AR_PART],
-  one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT, WFT_WAY],
+  one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT, WFT_WAY, WFT_CPT, WFT_COLS, WFT_COLS_BACK],
 };
 
 /* the real clients, only read: is each open claim with someone who works that client's desk? Counts, never a patient */
@@ -14641,22 +14901,25 @@ async function wftReal(env) {
   const lost = await by1("SELECT c.client_id, COUNT(DISTINCT c.id) AS n FROM qa_audits a JOIN claims c ON c.id = a.claim_id WHERE a.state = 'submitted' AND a.rework = 1 AND COALESCE(a.rb_state, '') NOT IN ('raised','reviewed') AND (c.state = 'open' OR (c.state IN ('assigned','in_progress') AND c.assigned_to <> a.biller_id)) AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at) GROUP BY c.client_id");
   const cut = await by1("SELECT client_id, COUNT(*) AS n FROM claims WHERE LENGTH(file_comments) IN (200, 4000) GROUP BY client_id");
   const early = await by1("SELECT client_id, COUNT(*) AS n FROM claims WHERE state = 'open' AND (last_bucket = 'Closed' OR COALESCE(follow_up_on, '') > ?) GROUP BY client_id", today);
+  // saved in Brahmastra more than an hour ago and still not in the Excel (owner, 30 Dec 2026: the action was done, the file never changed); ledgers whose last read failed
+  const hour = Date.now() - 3600000, stuck = await by1("SELECT client_id, COUNT(*) AS n FROM (SELECT client_id FROM client_columns WHERE todo = 1 AND at < ? UNION ALL SELECT l.client_id FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.active = 1 AND r.gone = 0 AND r.work_json LIKE '{%' AND json_extract(r.work_json, '$.at') < ?) GROUP BY client_id", hour, hour);
+  const unread = await by1("SELECT client_id, COUNT(*) AS n FROM ledgers WHERE active = 1 AND history = 0 AND month >= ? AND json_extract(sync_json, '$.ok') = 0 GROUP BY client_id", today.slice(0, 7));
   const pre = await scopePre(env), sees = new Map(), byId = new Map(users.map((u) => [u.id, u]));
   const blind = async (id, cid) => { if (!sees.has(id)) sees.set(id, await scopeOf(env, publicUser(byId.get(id)), pre)); const x = sees.get(id); return !!x && !x.includes(cid); };
   for (const c of cls) {
     if (String(c.id).startsWith(WFT_ID)) continue;
-    const r = { id: c.id, name: c.name, open: 0, nobody: 0, left: 0, other: 0, blind: [], lost: lost.get(c.id) || 0, cut: cut.get(c.id) || 0, early: early.get(c.id) || 0 };
+    const r = { id: c.id, name: c.name, open: 0, nobody: 0, left: 0, other: 0, blind: [], lost: lost.get(c.id) || 0, cut: cut.get(c.id) || 0, early: early.get(c.id) || 0, stuck: stuck.get(c.id) || 0, unread: unread.get(c.id) || 0 };
     for (const d of ["posting", "submission"]) if (jsonList(c.scope_json).includes(d)) for (const id of deskResponsible(c, d, users).ids) if (await blind(id, c.id)) r.blind.push(byId.get(id).name);
     for (const h of hs) if (h.client_id === c.id) { r.open += h.n; const ok = new Set([...deskResponsible(c, h.dept, users).ids, ...(h.dept === "rejection" ? deskResponsible(c, "submission", users).ids : []), ...deskSetOn(c, h.dept), ...(h.dept !== "posting" && c.resub_person ? [c.resub_person] : [])]); if (!h.assigned_to) r.nobody += h.n; else if (!act.get(h.assigned_to)) r.left += h.n; else if (ok.size && !ok.has(h.assigned_to)) r.other += h.n; }
     for (const l of ls) if (l.client_id === c.id) { r.open += l.n; if (!l.emp) r.nobody += l.n; else if (!emps.has(l.emp)) r.left += l.n; }
     for (const x of cs) if (x.client_id === c.id) { r.open += x.n; if (!act.get(x.assigned_to)) r.left += x.n; }
-    if (r.open || r.blind.length || r.lost || r.cut || r.early) out.push(r);
+    if (r.open || r.blind.length || r.lost || r.cut || r.early || r.stuck || r.unread) out.push(r);
   }
   return { at: Date.now(), clients: out };
 }
 
 /* once a day (India time): the real clients again, kept for the page; the admins get a bell line when more is wrong than the day before */
-const wftRealBad = (c) => c.nobody + c.left + c.lost + c.early + c.blind.length;
+const wftRealBad = (c) => c.nobody + c.left + c.lost + c.early + c.stuck + c.unread + c.blind.length;
 async function wftDaily(env) {
   const day = isoToday(), old = await getSetting(env, "wft_real", null); if (old && old.day === day) return null;
   if (!changesOf(await run(env, "INSERT INTO settings (key, value_json) VALUES ('wft_real_day', ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json WHERE settings.value_json <> excluded.value_json", JSON.stringify(day)))) return null;
@@ -14671,6 +14934,8 @@ async function wftCron(env0) {
   const cnt = countingDb(env0.DB), env = { ...env0, DB: cnt.db };   // a run of the job may ask the database only so much
   if (!env.MS_CLIENT_SECRET || env.WORKFLOW_TEST === "off") return null;
   let r = await getSetting(env, "wft_run", null); const last = await getSetting(env, "wft_last", null);
+  // 2.303.0, once: the tests of 30 and 31 Dec 2026 left their Emp IDs in the Lists tab of real ledgers; each is written again at its next read
+  if (!r && !(last && last.version === VERSION) && !(await getSetting(env, "wft_lists", 0))) { await run(env, "UPDATE ledgers SET lists_at = NULL WHERE lists_at >= 1798657200000"); await setSetting(env, "wft_lists", 1); }
   if (!r) { if (last && last.version === VERSION) return null; r = wftNew("release"); const left = await wftWipe(env); if (left.length) return { wait: left }; await setSetting(env, "wft_run", r); }
   // one at a time: two runs of the job can overlap
   const now = Date.now(); if (!changesOf(await run(env, "INSERT INTO settings (key, value_json) VALUES ('wft_lock', ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json WHERE CAST(settings.value_json AS INTEGER) < ?", String(now), now - 3 * 60000))) return null;
@@ -15041,7 +15306,7 @@ const OPS = {
     const r = await one(env, "SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND token <> ? AND expires_at > ?", user.id, token || "", Date.now());
     return { others: r ? r.n : 0 };
   },
-  /* The key this person's unsaved typing is locked with in their browser (2.300.0): the same on every sign-in, never kept in the browser */
+  /* The key this person's unsaved typing is locked with in their browser (2.307.0): the same on every sign-in, never kept in the browser */
   "auth.typingKey": async ({ env, user }) => {
     if (!(await getSetting(env, "typing_secret", ""))) await run(env, "INSERT INTO settings (key, value_json) VALUES ('typing_secret', ?) ON CONFLICT (key) DO NOTHING", JSON.stringify(randomHex(32)));
     return { key: await sha256Hex("typing:" + (await getSetting(env, "typing_secret", "")) + ":" + user.id) };
@@ -15264,7 +15529,7 @@ const OPS = {
     const colsWaiting = (c) => (c.active ? LEDGER_KINDS.filter((k) => jsonList(c.scope_json).includes(k) && ![...colAll, ...hadLg].some((r) => r.client_id === c.id && r.file === k)).map((k) => LEDGER_LABEL[k]) : []);
     // a team that does not see the files gets no link to the client's folders (2.278.0)
     const noLinks = (c) => (cutAny(user, c.id) ? { ...c, od_link: "", od_inventory_link: "", od_production_link: "", od_prod_json: "{}", workbook_link: "" } : c);
-    return { services: SERVICES, wf_reader: await isFeedbackReader(env, user), clients: clients.map(noLinks).map((c) => ({ ...shape(c), files_show: showOf(c), stamp: clientStamp(c), wf_asks: wfAsks.filter((a) => a.client_id === c.id).slice(0, 20), cols_changed: colsChanged(c), cols_wait: colsWaiting(c), locations: locs.filter((l) => l.client_id === c.id).map(shape),
+    return { services: SERVICES, wf_reader: await isFeedbackReader(env, user), clients: clients.map(noLinks).map((c) => ({ ...shape(c), files_show: showOf(c), inv_join: joinOf(c), stamp: clientStamp(c), wf_asks: wfAsks.filter((a) => a.client_id === c.id).slice(0, 20), cols_changed: colsChanged(c), cols_wait: colsWaiting(c), locations: locs.filter((l) => l.client_id === c.id).map(shape),
       scope_of_work: jsonList(c.scope_json), targets: jsonObj(c.targets_json), mails_off: mailsOff(c), od: { name: c.od_name || "", link: c.od_link || "", inventory: c.od_inventory_link || "", production: c.od_production_link || "", status: jsonObj(c.od_status_json),
         scopes: Object.fromEntries(Object.entries(jsonObj(c.od_prod_json)).map(([k, v]) => [k, { link: v.link || "", path: v.path || "" }])) }, resp_names: Object.fromEntries(RESP_PEOPLE.map(([, l]) => [l, c[l] ? nm.get(c[l]) || "someone" : ""])), resub_name: c.resub_person ? nm.get(c.resub_person) || "someone" : "",
       profile_gaps: profileGaps(c, locs.filter((l) => l.client_id === c.id && l.active).length, activeIds), team_names: Object.fromEntries(parseTeam(c.team_json).map((id) => [id, nm.get(id) || ""])), qa_people: jsonList(c.qa_people_json).filter((id) => activeIds.has(id)).map((id) => ({ id, name: nm.get(id) || "" })),
@@ -15298,7 +15563,7 @@ const OPS = {
     // the client's first ledger of this kind waited for this: it is made now, with the columns and choices in it; else the files that are there follow
     if (env.MS_CLIENT_SECRET && (r.live || wait)) {
       const c = wait ? await one(env, "SELECT active FROM clients WHERE id = ?", cid) : null;
-      const job = (wait && c && c.active ? ledgerMake(env, user, cid, payload.file, isoToday().slice(0, 7)) : colsApply(env, cid, payload.file)).catch((e) => console.log("Report columns: " + errText(e)));
+      const job = (wait && c && c.active ? ledgerMake(env, user, cid, payload.file, isoToday().slice(0, 7)) : colsApply(env, cid, payload.file, { hold: COLS_HOLD_MS })).catch((e) => console.log("Report columns: " + errText(e)));
       if (run_ctx && run_ctx.waitUntil) run_ctx.waitUntil(job); else await job;
     }
     return { ok: true, seen: r.seen, changes: r.changes, ...(r.same ? { same: true } : {}), ...(wait ? { ledger: true } : {}) };
@@ -15420,7 +15685,7 @@ const OPS = {
     const toAudit = ids.length ? await one(env, `SELECT COUNT(*) AS n FROM qa_picks p WHERE p.picked = 1 AND p.client_id IN ${IN_LIST} AND p.biller_id <> ? AND NOT EXISTS (SELECT 1 FROM qa_audits a WHERE a.note_id = p.note_id AND a.state = 'submitted')`, listArg(ids), user.id) : null;
     const rbQa = await one(env, `SELECT COUNT(*) AS n FROM qa_audits WHERE rb_state = 'reviewed' AND biller_id <> ? AND (auditor_id = ?${ids.length ? ` OR client_id IN ${IN_LIST}` : ""})`, user.id, user.id, ...(ids.length ? [listArg(ids)] : []));
     const rbTl = user.role === "supervisor" ? await one(env, `SELECT COUNT(*) AS n FROM qa_audits WHERE rb_state = 'raised' AND biller_id <> ?${scopeSql(user, "client_id")}`, user.id, ...scopeArgs(user)) : null;
-    const rework = ids.length ? await one(env, `SELECT COUNT(*) AS n FROM qa_audits a WHERE a.state = 'submitted' AND a.rework = 1 AND a.client_id IN ${IN_LIST} AND NOT EXISTS
+    const rework = ids.length ? await one(env, `SELECT COUNT(*) AS n FROM qa_audits a WHERE a.state = 'submitted' AND a.rework = 1 AND a.fixed_at IS NULL AND a.client_id IN ${IN_LIST} AND NOT EXISTS
       (SELECT 1 FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at)`, listArg(ids)) : null;
     const mine = await one(env, "SELECT COUNT(*) AS n, SUM(CASE WHEN accepted_at IS NULL AND rb_state = '' THEN 1 ELSE 0 END) AS fresh FROM qa_audits WHERE biller_id = ? AND state = 'submitted'", user.id);
     return { auditor: ids.length > 0, clients: cls, errors: await qaErrors(env), stages: Object.entries(QA_STAGES).map(([k, [label, min, max]]) => ({ key: k, label, min, max })),
@@ -15440,7 +15705,7 @@ const OPS = {
     const bid = str(payload.biller_id, 60);
     const ents = (await all(env, qaEntriesSql() + " ORDER BY n.created_at DESC LIMIT 3000", d0, d1, listArg(ids))).filter((e) => !bid || e.biller_id === bid);
     const monthN = await all(env, `SELECT n.user_id AS biller_id, MAX(n.user_name) AS name, COUNT(*) AS n FROM notes n JOIN claims c ON c.id = n.claim_id WHERE n.kind = 'work' AND n.created_at >= ? AND n.created_at < ? AND c.client_id IN ${IN_LIST} GROUP BY n.user_id`, m0, m1, listArg(ids));
-    const auds = await all(env, `SELECT a.*, (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at) AS rework_at
+    const auds = await all(env, `SELECT a.*, COALESCE(a.fixed_at, (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at)) AS rework_at
       FROM qa_audits a WHERE a.client_id IN ${IN_LIST} AND a.worked_at >= ? AND a.worked_at < ?`, listArg(ids), Math.min(m0, d0), Math.max(m1, d1));
     const sub = auds.filter((a) => a.state === "submitted" && a.worked_at >= m0 && a.worked_at < m1);
     const picks = new Map((await all(env, `SELECT note_id, picked FROM qa_picks WHERE day >= ? AND day <= ? AND client_id IN ${IN_LIST}`, day, dayTo, listArg(ids))).map((p) => [p.note_id, p.picked]));
@@ -15500,7 +15765,7 @@ const OPS = {
     const people = [...new Set(ents.map((e) => e.biller_id))];
     const stages = await qaStages(env, people, today);
     const auds = new Map((await all(env, `SELECT a.note_id, a.state, a.score, a.fatal, a.major, a.nonfatal, a.rework, a.rb_state, a.errors_json, a.qa_note, a.suggestion, a.auditor_name,
-        (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at) AS rework_at
+        COALESCE(a.fixed_at, (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at)) AS rework_at
       FROM qa_audits a WHERE a.client_id IN ${IN_LIST} AND a.worked_at >= ? AND a.worked_at < ?`, listArg(ids), d0, d1)).map((a) => [a.note_id, a]));
     const picks = new Map((await all(env, `SELECT note_id, picked FROM qa_picks WHERE day >= ? AND day <= ? AND client_id IN ${IN_LIST}`, from, to, listArg(ids))).map((p) => [p.note_id, p.picked]));
     // today's sampling is made tomorrow morning; until then work it out the same way on what is worked so far
@@ -15573,7 +15838,7 @@ const OPS = {
     for (const part of chunks(want, 400)) rows.push(...await all(env, `SELECT n.id AS note_id, n.claim_id, n.user_id AS biller_id, n.user_name AS biller_name, n.created_at AS worked_at, n.status, n.sub_status, n.action, n.comment,
         c.client_id, c.claim_no, c.payer, c.plan, c.balance, c.dos, cl.name AS client_name, a.id AS audit_id, a.state, a.score, a.errors_json, a.qa_status, a.qa_note, a.suggestion, a.rework, a.submitted_at, a.auditor_name, a.audit_type,
         a.category, a.rb_state, a.rb_reason, a.rb_verdict_note, a.rb_by_name,
-        (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at) AS rework_at
+        COALESCE(a.fixed_at, (SELECT MIN(w.created_at) FROM notes w WHERE w.claim_id = a.claim_id AND w.user_id = a.biller_id AND w.kind = 'work' AND w.created_at > a.submitted_at)) AS rework_at
       FROM notes n JOIN claims c ON c.id = n.claim_id LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN qa_audits a ON a.note_id = n.id
       WHERE n.kind = 'work' AND n.id IN ${IN_LIST} AND c.client_id IN ${IN_LIST}`, listArg(part), listArg(ids)));
     return { rows: rows.map((r) => {
@@ -15657,10 +15922,10 @@ const OPS = {
     const rows = await all(env, QA_AUDIT_SQL + " WHERE a.biller_id = ? AND a.state = 'submitted' ORDER BY a.submitted_at DESC LIMIT 500", user.id);
     const now = Date.now(), month = istISO(now).slice(0, 7), [m0, m1] = qaMonthRange(month), w0 = now - 7 * 86400000;
     const m = rows.filter((a) => a.worked_at >= m0 && a.worked_at < m1), w = rows.filter((a) => a.submitted_at >= w0);
-    const open = await all(env, `SELECT a.id FROM qa_audits a WHERE a.biller_id = ? AND a.state = 'submitted' AND a.rework = 1 AND COALESCE(a.rb_state, '') NOT IN ('raised','reviewed') AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at)`, user.id);
+    const open = await all(env, `SELECT a.id FROM qa_audits a WHERE a.biller_id = ? AND ${REWORK_OPEN("a")}`, user.id);
     const openIds = new Set(open.map((r) => r.id)), late = subWorkingHours(now, QA_REBUT_HOURS);
     return { month: qaFig(m), week: qaFig(w), rework_open: open.length, pass: QA_PASS,
-      rows: rows.map((a) => ({ ...qaAuditOut(a), rework_open: openIds.has(a.id), can_rebut: !a.accepted_at && !a.rb_state && a.fatal + a.major + a.nonfatal > 0 && a.submitted_at >= late })) };
+      rows: rows.map((a) => ({ ...qaAuditOut(a), rework_open: openIds.has(a.id), can_rebut: !a.accepted_at && !a.fixed_at && !a.rb_state && a.fatal + a.major + a.nonfatal > 0 && a.submitted_at >= late })) };
   },
   "qaa.accept": async ({ env, user, payload }) => {
     const a = await one(env, "SELECT * FROM qa_audits WHERE id = ? AND biller_id = ? AND state = 'submitted'", str(payload.id, 60), user.id);
@@ -15674,6 +15939,7 @@ const OPS = {
     const a = await one(env, "SELECT * FROM qa_audits WHERE id = ? AND biller_id = ? AND state = 'submitted'", str(payload.id, 60), user.id);
     if (!a) throw bad("Audit not found.");
     if (a.rb_state) throw bad("This audit is already rebutted.");
+    if (a.fixed_at) throw bad("You marked this rework fixed.");
     if (a.accepted_at) throw bad("You accepted this audit.");
     if (a.submitted_at < subWorkingHours(Date.now(), QA_REBUT_HOURS)) throw bad(`A rebuttal is raised within ${QA_REBUT_HOURS} working hours of the audit.`);
     const errs = jsonListAny(a.errors_json), keys = [...new Set((Array.isArray(payload.keys) ? payload.keys : []).map((k) => str(k, 40)))].filter((k) => errs.some((e) => e.key === k));
@@ -15731,10 +15997,37 @@ const OPS = {
     await audit(env, user, "qa.verdict", a.client_id, `Rebuttal ${v} (${a.biller_name})`);
     return { ok: true, score: b.score };
   },
+  /* My day › QA rework to do (2.301.0): every rework this biller owes, wherever the claim is now. on_list: open it and save an entry;
+     otherwise the claim stays where it is (a desk works it, Posting closed it) and the biller corrects the work and marks it fixed. */
+  "qaa.myRework": async ({ env, user }) => {
+    const rows = await all(env, `SELECT a.*, c.claim_no, c.payer, c.plan, c.patient, c.dos, c.balance, c.state AS claim_state, c.handoff_status, c.state_reason, c.assigned_to, u.name AS holder, cl.name AS client_name, l.name AS location_name
+      FROM qa_audits a JOIN claims c ON c.id = a.claim_id LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id
+      WHERE a.biller_id = ? AND ${REWORK_OPEN("a")} ORDER BY a.submitted_at LIMIT 500`, user.id);
+    return { rows: rows.filter((a) => inScope(user, a.client_id)).map((a) => { const on = reworkOnList(a, user);
+      return { ...qaAuditOut(a), patient: a.patient, dos: a.dos, balance: a.balance, location_name: a.location_name || "", on_list: on, where: on ? "On your list" : reworkWhere(a) }; }) };
+  },
+  /* the biller fixed the work on a claim that is not on their list, with a note: the rework is done, the claim does not move */
+  "qaa.fixed": async ({ env, user, payload }) => {
+    const a = await one(env, "SELECT * FROM qa_audits WHERE id = ? AND biller_id = ? AND state = 'submitted'", str(payload.id, 60), user.id);
+    if (!a) throw bad("Audit not found.");
+    ownClientOr(user, a.client_id);
+    if (!a.rework) throw bad("This audit has no error to fix.");
+    if (a.fixed_at) throw bad("Already marked fixed.");
+    if (["raised", "reviewed"].includes(a.rb_state)) throw bad("Your rebuttal is waiting for the auditor.");
+    const c = await one(env, "SELECT * FROM claims WHERE id = ?", a.claim_id);
+    if (!c) throw bad("Claim not found.");
+    if (reworkOnList({ claim_state: c.state, assigned_to: c.assigned_to }, user)) throw bad("This claim is on your list: open it, fix it and save an entry.");
+    const note = str(payload.note, 1000).trim(); if (!commentOk(note)) throw bad("Write what you fixed, a few words at least.");
+    const now = Date.now();
+    if (!changesOf(await run(env, "UPDATE qa_audits SET fixed_at = ?, fixed_note = ?, accepted_at = COALESCE(accepted_at, ?), updated_at = ? WHERE id = ? AND fixed_at IS NULL", now, note, now, now, a.id))) throw bad("Already marked fixed.");
+    await claimEvent(env, a.claim_id, user, "qa_fixed", "QA rework done", { note }).run();
+    await qaNotice(env, a.auditor_id, `${user.name} fixed the rework on claim ${c.claim_no}. Audit › Rework.`, a.client_id);
+    return { ok: true };
+  },
   /* Audit › Rework: rework asked on audits; done once the biller saves an entry on the claim after the audit */
   "qaa.rework": async ({ env, user }) => {
     const ids = (await qaClientsOf(env, user)).map((c) => c.id); if (!ids.length) return { rows: [] };
-    const rows = await all(env, `SELECT a.*, c.claim_no, c.payer, cl.name AS client_name, (SELECT MIN(n.created_at) FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at) AS done_at
+    const rows = await all(env, `SELECT a.*, c.claim_no, c.payer, cl.name AS client_name, COALESCE(a.fixed_at, (SELECT MIN(n.created_at) FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at)) AS done_at
       FROM qa_audits a LEFT JOIN claims c ON c.id = a.claim_id LEFT JOIN clients cl ON cl.id = a.client_id
       WHERE a.state = 'submitted' AND a.rework = 1 AND a.client_id IN ${IN_LIST} ORDER BY a.submitted_at DESC LIMIT 1000`, listArg(ids));
     return { rows: rows.map((a) => ({ ...qaAuditOut(a), done_at: a.done_at || null })) };
@@ -15859,7 +16152,7 @@ const OPS = {
     return { ok: true, team: after.ids, auto: after.auto, moved };
   },
   /* Every active person, name and designation only: for pickers that must reach outside the caller's own span (shares, RACI). */
-  "users.directory": async ({ env }) => ({ people: (await all(env, "SELECT id, name, designation, department, role FROM users WHERE active = 1 ORDER BY name")).map((u) => ({
+  "users.directory": async ({ env, user }) => ({ people: noTest(await all(env, "SELECT id, name, designation, department, role FROM users WHERE active = 1 ORDER BY name"), user.id).map((u) => ({
     id: u.id, name: u.name, designation: u.designation || (u.role === "user" ? "Biller" : "Supervisor"), department: u.department || "", lead: u.role !== "user" })) }),
 
   /* ---- crossover access: share one client with a person outside its span ---- */
@@ -18365,7 +18658,7 @@ const OPS = {
   "export.log": async ({ env, user, payload }) => {
     const name = (typeof payload.name === "string" ? payload.name : "").slice(0, 160).replace(/[\u0000-\u001f]/g, " ").trim();
     if (!name) throw bad("The file has no name.");
-    // print: a page printed or saved as a PDF; no rows sent: a file of Third Eye or Drishti, made inside Brahmastra (2.300.0)
+    // print: a page printed or saved as a PDF; no rows sent: a file of Third Eye or Drishti, made inside Brahmastra (2.307.0)
     const n = Math.max(0, Math.min(10000000, Math.round(num(payload.rows, 0))));
     await auditFile(env, user, payload.print === true ? "export.print" : "export.page", name, payload.rows == null ? "" : rowsWord(n, payload.lines === true ? "line" : "row"), payload.clients);
     return { ok: true };
@@ -19119,7 +19412,7 @@ const OPS = {
       c._num = c._gen ? "" : c._alt;                      // the claim number's key; none for a made-up number
     });
     const byMatch = new Map(), byAlt = new Map(), byFp = new Map();
-    const SEL = "SELECT id, match_key, alt_key, fp_key, claim_no, payer, carrier, plan, state, touches, assigned_to, worked_before, last_worked_on, follow_up_on, inventory_kind, handoff_status, state_reason, last_status_code, billed, balance, raw_json FROM claims WHERE client_id = ? AND ";
+    const SEL = "SELECT id, match_key, alt_key, fp_key, claim_no, payer, dos, carrier, plan, state, touches, assigned_to, worked_before, last_worked_on, follow_up_on, inventory_kind, handoff_status, state_reason, last_status_code, billed, balance, raw_json FROM claims WHERE client_id = ? AND ";
     for (const chunk of chunks(rows.map((c) => str(c.match_key, 300)), 80)) (await all(env, SEL + `match_key IN (${chunk.map(() => "?").join(",")})`, client.id, ...chunk)).forEach((r) => byMatch.set(r.match_key, r));
     for (const chunk of chunks([...new Set(rows.map((c) => c._num).filter(Boolean))], 80)) (await all(env, SEL + `alt_key IN (${chunk.map(() => "?").join(",")}) ORDER BY created_at`, client.id, ...chunk)).forEach((r) => { if (isGeneratedNo(r)) return; if (!byAlt.has(r.alt_key)) byAlt.set(r.alt_key, []); byAlt.get(r.alt_key).push(r); });
     // the claim on file with this number: the same letters first, else one where a side has none (sameLetters)
@@ -19139,12 +19432,16 @@ const OPS = {
     const nameStmt = (id, c) => { const raw = namedOf ? str(c.assign_to, 80).trim() : ""; if (!raw) return null; const u = namedOf(raw);
       return env.DB.prepare("UPDATE claims SET named_raw = ?, named_to = ?, named_why = '' WHERE id = ?").bind(raw, u ? u.id : null, id); };
     for (const c of rows) {
-      const key = str(c.match_key, 300);
+      let key = str(c.match_key, 300);
+      const sameNo = Array.isArray(c.same_no) && c._num ? c.same_no.map((x) => str(x, 200)) : null;   // the insurance + DOS pairs of this number in the file
       // Two rows of one file whose claim numbers differ only in format ("D-55555" and "d55555") are one claim: the first row counts
       // (other letters, "E-55555", are another claim).
-      if (c._num && !byMatch.has(key)) { if ((altSeen.get(c._num) || []).some((no) => sameLetters(no, c.claim_no))) { counts.skipped++; continue; } }
+      if (c._num && !byMatch.has(key) && !(sameNo && sameNo.length > 1)) { if ((altSeen.get(c._num) || []).some((no) => sameLetters(no, c.claim_no))) { counts.skipped++; continue; } }
       if (c._num) altSeen.set(c._num, [...(altSeen.get(c._num) || []), c.claim_no]);
-      let ex = byMatch.get(key) || (c._num && altHit(c)) || null;
+      let ex = null;
+      if (sameNo) { const m = byMatch.get(key), list = (byAlt.get(c._num) || []).filter((r) => !taken.has(r.id) && sameLetters(r.claim_no, c.claim_no)); if (m && !taken.has(m.id) && !list.some((r) => r.id === m.id)) list.push(m);
+        ex = pickPart(list, c, sameNo); if (!ex && byMatch.has(key)) key = (key + "|" + partOf(c)).slice(0, 300); }
+      else ex = byMatch.get(key) || (c._num && altHit(c)) || null;
       // Patient + DOS (and the payer, when both have one) only when one side has no claim number of its own.
       if (!ex && c._fp) ex = (byFp.get(c._fp) || []).find((f) => !taken.has(f.id) && (isGeneratedNo(f) || !f.alt_key || !c._num || (f.alt_key === c._num && sameLetters(f.claim_no, c.claim_no))) && (samePayer(f.payer, c.payer) || (pms && samePayer(f.payer, pmsOf(c, str(c.plan, 200)) || c.payer)))) || null;
       if (ex && taken.has(ex.id)) ex = null; // two rows of one file cannot both refresh the same claim
@@ -19286,6 +19583,16 @@ const OPS = {
   /* Closed claims an upload opened again before 2.260.0, still on a list or in the pool with nothing done on them since: the team lead sees
      them on Upload inventory and closes them again (close: true, only the ids shown). Also the claims Posting completed: opened by an upload, or left
      open for AR by a ledger. Never a claim only a file had closed, or one a person sent back (returned, QA rework, review, reopened by hand). */
+  "inventory.joinCpt": async ({ env, user, payload }) => {
+    const c = await one(env, "SELECT id, name, inv_join_json FROM clients WHERE id = ?", str(payload.client_id, 60));
+    if (!c) throw bad("Pick a client.");
+    editableOr(user, c.id);
+    if (typeof payload.on !== "boolean") throw bad("Say if the file has one row per CPT: on or off.");
+    const was = joinOf(c), j = joinOf({ inv_join_json: JSON.stringify({ on: payload.on, by: payload.by, money: payload.money }) });
+    await run(env, "UPDATE clients SET inv_join_json = ? WHERE id = ?", JSON.stringify(j), c.id);
+    if (JSON.stringify(was) !== JSON.stringify(j)) await audit(env, user, "inventory.joinCpt", c.id, j.on ? `on: ${j.by === "visit" ? "same patient, DOS and payer" : "same claim number"}; amounts ${{ add: "added up", once: "counted once", auto: "read from the file" }[j.money]}` : "off");
+    return { ok: true, inv_join: j };
+  },
   "inventory.cameBack": async ({ env, user, payload }) => {
     const cid = str(payload.client_id, 60);
     if (!cid) throw bad("Pick a client.");
@@ -19391,10 +19698,10 @@ const OPS = {
      conflicting claim number; a made-up BR-... number is no claim number). The oldest row is kept; notes, work history and
      the biller move onto it, and it takes the real claim number when it only had a made-up one. */
   "inventory.dedupe": async ({ env, payload }) => {
-    const client = await one(env, "SELECT id FROM clients WHERE id = ?", payload.client_id);
+    const client = await one(env, "SELECT id, name, inv_join_json FROM clients WHERE id = ?", payload.client_id);
     if (!client) throw bad("Pick a client.");
     await backfillKeys(env);
-    const rows = await all(env, `SELECT id, claim_no, payer, alt_key, fp_key, created_at, state, assigned_to, assigned_at, touches, worked_before, inventory_kind, last_worked_on, follow_up_on,
+    const rows = await all(env, `SELECT id, claim_no, payer, alt_key, fp_key, created_at, state, assigned_to, assigned_at, touches, worked_before, inventory_kind, last_worked_on, follow_up_on, match_key, dos,
         last_status_code, last_action_code, last_sub_status, last_bucket, last_effective, last_note_action, last_note, last_worked_by FROM claims WHERE client_id = ? ORDER BY created_at`, client.id);
     const numOf = (r) => (isGeneratedNo(r) ? "" : r.alt_key);
     // the same claim number written differently (with other letters, MAP-7300001 and MPB-7300001, two claims: sameLetters; one
@@ -19422,7 +19729,10 @@ const OPS = {
       const keep = [...fresh].sort((a, b) => (b.touches - a.touches) || (a.created_at - b.created_at))[0];
       merged.push({ keep, others: fresh.filter((r) => r.id !== keep.id) });
     };
-    groups.forEach(consider); fpGroups.forEach((list) => byPayer(list).forEach(consider));
+    // a number loaded as a claim for each insurance and DOS: only the same insurance and DOS are one claim
+    const join = joinOf(client).on, byPart = (list) => { if (!join && !list.some((r) => /^claim:[^|]*\|/.test(r.match_key))) return [list];
+      const m = new Map(); for (const r of list) { const k = partOf(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); } return [...m.values()]; };
+    groups.forEach((list) => byPart(list).forEach(consider)); fpGroups.forEach((list) => byPayer(list).forEach(consider));
     const total = merged.reduce((n, g) => n + g.others.length, 0);
     if (payload.dry_run) return { groups: merged.length, duplicates: total };
     const stmts = [];
@@ -20090,24 +20400,27 @@ const OPS = {
     return res;
   },
   "alloc.unassign": async ({ env, user, payload }) => {
-    const now = Date.now();
-    const logOff = async (where, args) => { const rows = await all(env, `SELECT c.id, u.name AS prev FROM claims c LEFT JOIN users u ON u.id = c.assigned_to WHERE ${where}${editScopeSql(user, "c.client_id")}`, ...args, ...editScopeArgs(user)); if (rows.length) await batchAll(env, rows.map((r) => claimEvent(env, r.id, user, "unassigned", r.prev || "")), 50); };
+    // a claim whose biller still owes its QA rework stays on their list (2.301.0): it went to the pool, and on to other billers
+    const now = Date.now(), free = ` AND NOT ${REWORK_HELD("claims")}`, freeC = ` AND NOT ${REWORK_HELD("c")}`;
+    const keptOf = async (where, args) => { const x = await one(env, `SELECT COUNT(*) AS n FROM claims c WHERE ${where} AND ${REWORK_HELD("c")}${editScopeSql(user, "c.client_id")}`, ...args, ...editScopeArgs(user)); return (x && x.n) || 0; };
+    const logOff = async (where, args) => { const rows = await all(env, `SELECT c.id, u.name AS prev FROM claims c LEFT JOIN users u ON u.id = c.assigned_to WHERE ${where}${freeC}${editScopeSql(user, "c.client_id")}`, ...args, ...editScopeArgs(user)); if (rows.length) await batchAll(env, rows.map((r) => claimEvent(env, r.id, user, "unassigned", r.prev || "")), 50); };
     if (payload.user_id) {
       const where = ["assigned_to = ?", "state IN ('assigned','in_progress')"], params = [str(payload.user_id, 60)];
       if (payload.client_id) { where.push("client_id = ?"); params.push(payload.client_id); }
-      await logOff(where.map((w) => "c." + w).join(" AND "), params);
-      const r = await run(env, `UPDATE claims SET assigned_to = NULL, assigned_at = NULL, started_at = NULL, state = 'open', skipped_at = NULL, first_up = 0, updated_at = ? WHERE ${where.join(" AND ")}${editScopeSql(user, "client_id")}`, now, ...params, ...editScopeArgs(user));
-      return { changed: changesOf(r) };
+      const cw = where.map((w) => "c." + w).join(" AND "), kept = await keptOf(cw, params);
+      await logOff(cw, params);
+      const r = await run(env, `UPDATE claims SET assigned_to = NULL, assigned_at = NULL, started_at = NULL, state = 'open', skipped_at = NULL, first_up = 0, updated_at = ? WHERE ${where.join(" AND ")}${free}${editScopeSql(user, "client_id")}`, now, ...params, ...editScopeArgs(user));
+      return { changed: changesOf(r), kept };
     }
     const ids = (Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)).filter(Boolean).slice(0, 2000);
     if (!ids.length) throw bad("Pick claims to unassign.");
-    let changed = 0;
-    for (const part of chunks(ids, 80)) await logOff(`c.id IN (${part.map(() => "?").join(",")}) AND c.state IN ('assigned','in_progress')`, part);
+    let changed = 0, kept = 0;
+    for (const part of chunks(ids, 80)) { const w = `c.id IN (${part.map(() => "?").join(",")}) AND c.state IN ('assigned','in_progress')`; kept += await keptOf(w, part); await logOff(w, part); }
     for (const chunk of chunks(ids, 60)) {
-      const r = await run(env, `UPDATE claims SET assigned_to = NULL, assigned_at = NULL, started_at = NULL, state = 'open', skipped_at = NULL, first_up = 0, updated_at = ? WHERE id IN (${chunk.map(() => "?").join(",")}) AND state IN ('assigned','in_progress')${editScopeSql(user, "client_id")}`, now, ...chunk, ...editScopeArgs(user));
+      const r = await run(env, `UPDATE claims SET assigned_to = NULL, assigned_at = NULL, started_at = NULL, state = 'open', skipped_at = NULL, first_up = 0, updated_at = ? WHERE id IN (${chunk.map(() => "?").join(",")}) AND state IN ('assigned','in_progress')${free}${editScopeSql(user, "client_id")}`, now, ...chunk, ...editScopeArgs(user));
       changed += changesOf(r);
     }
-    return { changed };
+    return { changed, kept };
   },
 
   /* The team lead's own numbers after a short allocation (today's inventory less than the team's daily target and ALLOC_BUFFER
@@ -20339,7 +20652,7 @@ const OPS = {
         CASE WHEN c.state IN ('assigned','in_progress') AND EXISTS (SELECT 1 FROM claim_events re WHERE re.claim_id = c.id AND re.kind = 'returned_to_biller'
           AND NOT EXISTS (SELECT 1 FROM notes rn WHERE rn.claim_id = c.id AND rn.kind = 'work' AND rn.created_at > re.at)) THEN 1 ELSE 0 END AS returned,
         (SELECT json_extract(rf.data_json, '$.fix_by') FROM claim_events rf WHERE rf.claim_id = c.id AND rf.kind = 'returned_to_biller' ORDER BY rf.at DESC LIMIT 1) AS return_fix_by,
-        CASE WHEN c.state IN ('assigned','in_progress') AND EXISTS (SELECT 1 FROM qa_audits qa WHERE qa.claim_id = c.id AND qa.state = 'submitted' AND qa.rework = 1 AND qa.biller_id = c.assigned_to
+        CASE WHEN c.state IN ('assigned','in_progress') AND EXISTS (SELECT 1 FROM qa_audits qa WHERE qa.claim_id = c.id AND qa.state = 'submitted' AND qa.rework = 1 AND qa.fixed_at IS NULL AND qa.biller_id = c.assigned_to
           AND NOT EXISTS (SELECT 1 FROM notes qn WHERE qn.claim_id = c.id AND qn.kind = 'work' AND qn.user_id = qa.biller_id AND qn.created_at > qa.submitted_at)) THEN 1 ELSE 0 END AS qa_rework
       FROM claims c LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id WHERE ${where.join(" AND ")}
       ORDER BY CASE c.state WHEN 'in_progress' THEN 0 WHEN 'assigned' THEN 1 ELSE 2 END, CASE WHEN ${URGENT("c.")} THEN 0 ELSE 1 END, c.first_up DESC, CASE WHEN c.skipped_at IS NULL THEN 0 ELSE 1 END, c.priority + ${TURN90_BOOST("c.")} DESC, c.balance DESC LIMIT 1000`, ...params, isoDate(payload.today) || istISO(Date.now()), isoDate(payload.today) || istISO(Date.now()));
@@ -23437,8 +23750,7 @@ const OPS = {
       if (seen.has(key)) { out.push({ ...base, result: "skip", why: "The same claim twice in the file" }); continue; }
       seen.add(key);
       const alt = claim_no ? altKeyOf(claim_no) : "";
-      const ex = await one(env, "SELECT id, state, assigned_to, handoff_status FROM claims WHERE client_id = ? AND match_key = ?", cl.id, key)
-        || (alt ? await one(env, "SELECT id, state, assigned_to, handoff_status FROM claims WHERE client_id = ? AND alt_key = ? ORDER BY created_at LIMIT 1", cl.id, alt) : null);
+      const ex = await claimByNo(env, cl.id, key, alt, { payer, dos }, "id, state, assigned_to, handoff_status");
       if (ex) { out.push({ ...base, result: "skip", why: "Already in Brahmastra: left as it is (AR sends it to Submission with its own entry)", claim_id: ex.id }); continue; }
       out.push({ ...base, result: "new", to: people.lead, to_name: names.get(people.lead) || "", why: "The client's Submission person" });
       if (apply) {
@@ -23566,8 +23878,7 @@ const OPS = {
       if (seen.has(key)) { out.push({ ...base, result: "skip", why: "The same claim twice in the file" }); continue; }
       seen.add(key);
       const alt = claim_no ? altKeyOf(claim_no) : "";
-      const ex = await one(env, "SELECT id, claim_no, state, handoff_status FROM claims WHERE client_id = ? AND match_key = ?", cl.id, key)
-        || (alt ? await one(env, "SELECT id, claim_no, state, handoff_status FROM claims WHERE client_id = ? AND alt_key = ? ORDER BY created_at LIMIT 1", cl.id, alt) : null)
+      const ex = await claimByNo(env, cl.id, key, alt, { payer: x.payer, dos }, "id, claim_no, state, handoff_status")
         || (fp ? await one(env, "SELECT id, claim_no, state, handoff_status FROM claims WHERE client_id = ? AND fp_key = ? ORDER BY created_at LIMIT 1", cl.id, fp) : null);
       if (what === "exclude") {
         if (!ex) { out.push({ ...base, result: "none", why: "Not in Brahmastra: nothing to exclude, it stays out" }); continue; }
@@ -23628,8 +23939,7 @@ const OPS = {
     const alt = claim_no ? altKeyOf(claim_no) : "", fp = fpKeyOf(patient, dos);
     const key = claim_no && /\d/.test(claim_no) ? "claim:" + claim_no.toLowerCase().replace(/\s+/g, "") : "fp:" + fp;
     if (key === "fp:") throw bad("Type the claim number (or the patient and the date of service).");
-    const ex = await one(env, "SELECT * FROM claims WHERE client_id = ? AND match_key = ?", cl.id, key)
-      || (alt ? await one(env, "SELECT * FROM claims WHERE client_id = ? AND alt_key = ? ORDER BY created_at LIMIT 1", cl.id, alt) : null)
+    const ex = await claimByNo(env, cl.id, key, alt, { payer: payload.payer, dos })
       || (!claim_no && fp ? await one(env, "SELECT * FROM claims WHERE client_id = ? AND fp_key = ? ORDER BY created_at LIMIT 1", cl.id, fp) : null);
     const balance = ex ? Math.round((Number(ex.balance) || 0) * 100) / 100 : given != null ? given : billed != null ? billed : 0;
     let post = null, proof = {}, line;
@@ -23792,8 +24102,7 @@ const OPS = {
       const key = str(c.match_key, 300) || (claim_no && /\d/.test(claim_no) ? "claim:" + claim_no.toLowerCase().replace(/\s+/g, "") : "fp:" + fp);
       if (seen.has(key)) { skip("the same claim is in the list twice"); continue; }
       seen.add(key);
-      const ex = await one(env, "SELECT * FROM claims WHERE client_id = ? AND match_key = ?", cl.id, key)
-        || (alt ? await one(env, "SELECT * FROM claims WHERE client_id = ? AND alt_key = ? ORDER BY created_at LIMIT 1", cl.id, alt) : null)
+      const ex = await claimByNo(env, cl.id, key, alt, { payer: c.payer, dos })
         || (!claim_no && fp ? await one(env, "SELECT * FROM claims WHERE client_id = ? AND fp_key = ? ORDER BY created_at LIMIT 1", cl.id, fp) : null);
       const text = `${label} needs assistance from AR (${reason}): ${note}`;
       let cid, toLead = true, reopened = false;
@@ -23913,7 +24222,7 @@ const OPS = {
       sla = { month: monthLabel(month), target: ESC_SLA_TARGET, n, met: n <= ESC_SLA_TARGET, by_dept: ex.map((x) => ({ dept: x.dept, n: x.n })),
         internal: inn.reduce((t, x) => t + x.n, 0), by_dept_internal: inn.map((x) => ({ dept: x.dept, n: x.n })) };
     }
-    const people = (await all(env, "SELECT id, name, designation, source FROM users WHERE active = 1 AND role IN ('supervisor','admin') ORDER BY name"))
+    const people = noTest(await all(env, "SELECT id, name, designation, source FROM users WHERE active = 1 AND role IN ('supervisor','admin') ORDER BY name"), "")
       .map((u) => ({ id: u.id, name: u.name, tag: isSME(u) ? "SME" : /manager|vice|director|head/i.test(u.designation || "") ? (u.designation || "") : "TL" }));
     return { rows: shown, stats, file, sla_file: slaFile, sla, onedrive: !env.DEMO && !!env.MS_CLIENT_SECRET, people, depts: ESC_DEPTS, kinds: ESC_KINDS, channels: ESC_CHANNELS, can_reason: isTL };
   },
@@ -25194,7 +25503,7 @@ async function claimBundle(env, user, c, opts = {}) {
   const returned = rt && !notes.some((n) => n.kind === "work" && n.created_at > rt.at) ? (() => { const d = jsonObj(rt.data_json); return { at: rt.at, by: rt.user_name, to: rt.text, reason: d.reason || "", todo: d.todo || "", n: d.n || 1, kind: d.kind || "", fix_by: d.fix_by || null, errors: d.errors || [], score: d.score == null ? null : d.score }; })() : null;
   const earlier = earlierWork(c, await all(env, "SELECT at, text, data_json FROM claim_events WHERE claim_id = ? AND kind = 'file_work' ORDER BY at DESC LIMIT 40", c.id));
   // a QA rework still to do (2.161.0): the latest submitted audit with an error, until its biller saves an entry after it
-  const qr = await one(env, "SELECT id, biller_id, biller_name, auditor_name, submitted_at, score, errors_json, qa_note, suggestion FROM qa_audits WHERE claim_id = ? AND state = 'submitted' AND rework = 1 ORDER BY submitted_at DESC LIMIT 1", c.id);
+  const qr = await one(env, "SELECT id, biller_id, biller_name, auditor_name, submitted_at, score, errors_json, qa_note, suggestion FROM qa_audits WHERE claim_id = ? AND state = 'submitted' AND rework = 1 AND fixed_at IS NULL ORDER BY submitted_at DESC LIMIT 1", c.id);
   const qa_rework = qr && !(returned && returned.kind === "error" && Math.abs(returned.at - qr.submitted_at) < 5000) && !notes.some((n) => n.kind === "work" && n.user_id === qr.biller_id && n.created_at > qr.submitted_at)
     ? { at: qr.submitted_at, by: qr.auditor_name, biller: qr.biller_name, score: qr.score, qa_note: qr.qa_note || "", suggestion: qr.suggestion || "", errors: (() => { try { return JSON.parse(qr.errors_json || "[]").map((e) => ({ name: e.name, crit: e.crit, note: e.note || "" })); } catch { return []; } })() } : null;
   const limits = payerKey(c.payer) ? await one(env, "SELECT tfl_days, afl_days, note, updated_at, updated_by_name FROM payer_limits WHERE client_id = ? AND payer_key = ?", c.client_id, payerKey(c.payer)) : null;
@@ -25226,9 +25535,9 @@ const WORKER = {
       try { await ensureReady(env); await postingBucketBefore(env); } catch (e) { console.log("Bucket of claims with Posting: " + errText(e)); }
       try { await lastNoteWhole(env); } catch (e) { console.log("Latest notes: " + errText(e)); }
       if (!env.DEMO) { try { await ensureReady(env); const r = await deskShareRun(env); if (r.given) console.log(`Desk claims given out: ${r.given}`); } catch (e) { console.log("Desk claims given out: " + errText(e)); } }
+      // 2.268.0: report files still to get their client's own columns. 2.300.0: before the ledgers are read, somebody waits for it
+      if (env.MS_CLIENT_SECRET && !env.DEMO) { try { await ensureReady(env); await colsCron(env); } catch (e) { console.log("Report columns: " + errText(e)); } }
       try { await ensureReady(env); await ledgerCron(env); } catch (e) { console.log("Ledgers: " + errText(e)); }
-      // 2.268.0: report files still to get their client's own columns
-      if (env.MS_CLIENT_SECRET && !env.DEMO) { try { await colsCron(env); } catch (e) { console.log("Report columns: " + errText(e)); } }
       // 2.272.0: NAEC's current claims take the PMS's carrier (one settings read a minute after that)
       if (!env.DEMO) { try { const r = await pmsCron(env); if (r.fixed) console.log(`NAEC insurance names: ${r.fixed} put right`); } catch (e) { console.log("NAEC insurance names: " + errText(e)); } }
       // the EV sheets (owner, 23 Dec 2026): each folder every 3 minutes
@@ -25275,6 +25584,8 @@ const WORKER = {
       if (!isDigestCron(event.cron)) { try { const r = await tflNamedEvening(env); if (r.sent) console.log(`TFL soon, named biller: ${r.sent} bell lines`); } catch (e) { console.log("TFL soon: " + errText(e)); } }
       // worked claims whose TFL / AFL ends within 15 days come back today, before their follow-up date (once a day)
       if (!isDigestCron(event.cron)) { try { const r = await deadlineFollowUps(env); if (r.moved) console.log(`TFL/AFL follow-ups moved to today: ${r.moved}`); } catch (e) { console.log("TFL/AFL follow-ups: " + errText(e)); } }
+      // QA rework that fell into the pool goes back to the biller who owes it (2.301.0)
+      if (!isDigestCron(event.cron)) { try { const r = await reworkHome(env); if (r.back) console.log(`QA rework back to its biller: ${r.back}`); } catch (e) { console.log("QA rework back: " + errText(e)); } }
       // claims at Submission by mistake (not Need to Resubmit) go back to AR by themselves (2.145.0)
       if (!isDigestCron(event.cron)) { try { const r = await misroutedAutoReturn(env); if (r.returned) console.log(`Back to AR from Submission: ${r.returned}`); } catch (e) { console.log("Back to AR from Submission: " + errText(e)); } }
       // Submission without AR notes, Payment posting without AR notes or the EOB: back to AR by themselves (owner, 15 Dec 2026)

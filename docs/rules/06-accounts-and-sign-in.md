@@ -215,7 +215,7 @@ Save, and deploy if the editor asks.
 - **Audit trail (point 12, 2.273.0):** also a set or changed password, signing out, and opening a client's claim list (one line an hour, never what was
   searched). A line that cannot be kept, and 40 wrong passwords or 5 locks in an hour, are emailed to the admin (numbers only). Start fresh keeps
   the claims' history in `claim_events_kept`, off the screens.
-- **Second check (owner, 30 Dec 2026, server 2.300.0 / page 2.348.0):** typing kept for a power cut is locked in the browser with a key the server gives at sign-in (auth.typingKey), held in memory only.
+- **Second check (owner, 30 Dec 2026, server 2.307.0 / page 2.355.0):** typing kept for a power cut is locked in the browser with a key the server gives at sign-in (auth.typingKey), held in memory only.
   A page printed or saved as a PDF, and the files Third Eye and Drishti print or save inside Brahmastra, are in the Audit trail. One person who opens 250 claims or takes 40 files in an hour: a bell line for the
   admin with the name, an email with none (unusualWatch). The Drishti sign-in Brahmastra made goes when the tab was closed without Sign out. The workflow test's made-up people are not on the sign-in page.
   Suite 290 asks every action of the server for another client's data; a new action or table is covered by itself.

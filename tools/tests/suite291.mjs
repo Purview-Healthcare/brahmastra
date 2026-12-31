@@ -1,4 +1,4 @@
-/* Suite 291 (owner, 30 Dec 2026: "whatever gaps you will find fiix all of them"; 2.300.0 / page 2.348.0): unsaved typing is locked in the browser, prints and the files of
+/* Suite 291 (owner, 30 Dec 2026: "whatever gaps you will find fiix all of them"; 2.307.0 / page 2.355.0): unsaved typing is locked in the browser, prints and the files of
    Third Eye and Drishti are in the Audit trail, the admin hears of unusual use, the test's made-up people are not on the sign-in page. Made-up people only. */
 import fs from "fs";
 import { makeRig, REPO } from "./rig.mjs";
