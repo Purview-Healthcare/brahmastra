@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.310.0";
+const VERSION = "2.311.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -10646,8 +10646,14 @@ async function tgPeople(env, user) {
   const byCard = new Map();
   for (const [desk, on] of [["ev", evC], ["submission", subC]]) if (on.size) { const now = istISO(Date.now());
     for (const [id, days] of await tgWork(env, desk, addDays(now, -45), now)) if ([...days.values()].some((x) => [...x.by.keys()].some((c) => on.has(c)))) byCard.set(id + "|" + desk, true); }
+  const act = await all(env, "SELECT * FROM users WHERE role = 'user' AND active = 1");
+  // and whoever is put on such a client (their Shastra project, its team, a share to edit), with or without work on it yet (owner, 31 Dec 2026:
+  // a verifier with no line on the sheets in the last 45 days was on none of the backup's people pages)
+  if (evC.size || subC.size) { const pre = await scopePre(env);
+    for (const u of act) { const desk = tgDeskOf(u), on = desk === "ev" ? evC : desk === "submission" ? subC : null; if (!on || !on.size || mine.has(u.id)) continue;
+      const pu = publicUser(u), sc = await scopeOf(env, pu, pre); if ((sc || []).some((c) => on.has(c) && !viewOnlyOf(pu, c))) byCard.set(u.id + "|" + desk, true); } }
   mine.delete(user.id);
-  const mates = (await all(env, "SELECT * FROM users WHERE role = 'user' AND active = 1")).filter((u) => mine.has(u.id) || (u.id !== user.id && byCard.has(u.id + "|" + tgDeskOf(u))));
+  const mates = act.filter((u) => mine.has(u.id) || (u.id !== user.id && byCard.has(u.id + "|" + tgDeskOf(u))));
   const people = mates.filter((u) => tgDeskOf(u));
   return { people, others: mates.length - people.length, mayAll: !!user.is_admin };
 }
@@ -14670,6 +14676,9 @@ const wftCounts = async (X, env, lg, name) => {
   const ex = await X.excel(lg), sl = await X.as("sl", "ledger.rows", { id: lg.id }), sb = await X.as("sb", "ledger.rows", { id: lg.id }), n = (r) => r.rows.filter((x) => !x.gone).length;
   if (!(ex.length === n(sl) && n(sl) === n(sb)) && Date.now() - (X.w.uneven = X.w.uneven || Date.now()) < 6 * 60000) throw Object.assign(new Error("The counts are not the same yet"), { again: true });
   X.w.uneven = 0; X.w.counts = { excel: ex.length, lead: n(sl), backup: n(sb) }; X.check(name + ": the Excel, the team lead and the backup show the same count", ex.length === n(sl) && n(sl) === n(sb), `Excel ${ex.length}, team lead ${n(sl)}, backup ${n(sb)}`);
+  // people put on the client show for its backup too, though they report to someone else (2.311.0)
+  const lv = (await X.as("sb", "live.people", { scope: "submission" })).rows.map((r) => r.id), sub = ["s1", "s2"].filter((k) => !lv.includes(wftUid(k)));
+  X.check(name + ": the backup sees the client's submitters on Live", !sub.length, sub.length ? "Missing: " + sub.map((k) => WFT_PEOPLE[k][0]).join(", ") : "Both submitters are there");
   return { ex: X.byKey(ex), sl: X.byKey(sl.rows.filter((x) => !x.gone)) };
 };
 const wftAutoRead = (what, then) => ["The ledger is read by itself (every 5 minutes)", async (X, env) => {
