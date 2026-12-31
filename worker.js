@@ -5278,13 +5278,14 @@ async function poolWaits(env) {
 /* Once (owner, 30 Dec 2026: "this closed claim still came to allocation"): the closed claims an upload before 2.260.0 had opened are closed
    again by themselves, the ones "Close them again" on Upload inventory lists; nobody had pressed it. */
 async function closedBackOnce(env) {
-  if (await getSetting(env, "closed_back_done", 0)) return;
+  // 2: once more (31 Dec 2026, NAEC): 2 posted claims were left with a biller, because the insurance name corrected by itself counted as work on them
+  if (await getSetting(env, "closed_back_done", 0) >= 2) return;
   for (const c of await all(env, "SELECT id FROM clients")) {
     const { rows } = await OPS["inventory.cameBack"]({ env, user: DAY_SYS, payload: { client_id: c.id } });
     if (rows.length) { const x = await OPS["inventory.cameBack"]({ env, user: DAY_SYS, payload: { client_id: c.id, close: true, ids: rows.map((y) => y.id) } }); console.log(`Closed again: ${x.closed}`); }
   }
   await poolWaits(env);
-  await setSetting(env, "closed_back_done", 1);
+  await setSetting(env, "closed_back_done", 2);
 }
 // the pool is read up to this many claims, highest priority first (claims.eligible says when it was cut: Allocate shows it)
 const ELIGIBLE_MAX = 20000;
@@ -12996,7 +12997,11 @@ async function ledgerArFill(env, lg) {
 /* which rows are AR's, and which of AR's claims the desk already finished. rows: [{ claimId, comment, at (first read), was }] */
 async function ledgerArMap(env, clientId, kind) {
   const by = new Map(), done = new Map();
-  for (const h of await all(env, `SELECT h.claim_id, h.status, h.created_at, h.done_at FROM handoffs h WHERE h.client_id = ? AND ${AR_SENT_SQL("h", kind)} ORDER BY h.created_at`, clientId)) {
+  // a claim AR sent as Need to submit is no "AR submission" (by), but its row is finished with the desk too (31 Dec 2026, NAEC: 3 rows stayed to work)
+  const last = new Map();
+  for (const h of await all(env, `SELECT h.claim_id, h.status, h.created_at, h.done_at, h.saag_action FROM handoffs h WHERE h.client_id = ? AND h.dept IN ${ledgerDeptsIn(kind)} AND COALESCE(h.from_dept, '') IN ('', 'review') ORDER BY h.created_at`, clientId)) {
+    last.set(h.claim_id, h);
+    if (h.saag_action === "Need to submit") continue;
     if (!by.has(h.claim_id)) by.set(h.claim_id, []);
     by.get(h.claim_id).push(h);
   }
@@ -13005,7 +13010,7 @@ async function ledgerArMap(env, clientId, kind) {
   // Posting: a claim can have a row a line. Posting one line in the ledger ends the desk's hand-off, but its other lines are still to work
   const inSheet = kind === "posting" ? new Map((await all(env, `SELECT r.claim_id, MAX(r.acted_at) AS at FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.client_id = ? AND l.kind = 'posting' AND l.history = 0
     AND r.claim_id IS NOT NULL AND r.acted_at IS NOT NULL GROUP BY r.claim_id`, clientId)).map((r) => [r.claim_id, r.at])) : new Map();
-  for (const [id, hs] of by) { const l = hs[hs.length - 1]; if ((inSheet.get(id) || 0) >= l.created_at) continue; if (!open.has(id) && l.done_at) done.set(id, l.status === "complete" ? "complete" : "back"); }
+  for (const [id, l] of last) { if ((inSheet.get(id) || 0) >= l.created_at) continue; if (!open.has(id) && l.done_at) done.set(id, l.status === "complete" ? "complete" : "back"); }
   return { by, done };
 }
 /* 2.251.0: the row's Claim type (Medical / Vision): one typed in the sheet stays, else what Brahmastra had, the inventory's own word in Comment, the Master Conso */
@@ -13434,6 +13439,11 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     for (const [e, rids] of give) if (rids.length) stmts.push(env.DB.prepare(`UPDATE ledger_rows SET emp_set = COALESCE((SELECT UPPER(TRIM(u.emp_id)) FROM handoffs h JOIN users u ON u.id = h.assigned_to WHERE h.claim_id = ledger_rows.claim_id AND h.dept IN ${ledgerDeptsIn("submission")}
         AND h.status IN ('pending','assigned') AND u.active = 1 AND u.emp_id <> '' ORDER BY h.created_at DESC LIMIT 1), ?) WHERE ledger_id = ? AND emp_set = '' AND rid IN (SELECT value FROM json_each(?))`).bind(e, lg.id, JSON.stringify(rids)));
   }
+  // 31 Dec 2026 (NAEC: 5 rows with nobody's name): on one sheet, a claim AR sent that the desk gave to someone before its row was in the sheet
+  // goes to that person here too; with nobody on it at the desk it stays free for the team lead
+  const bare = withCat && !two && !ro ? rows.filter((x) => x.status === "todo" && !x.f.next && !x.f.emp && /^From AR/.test(x.f.comment) && !(x.prev && (x.prev.emp_set || x.prev.work_json))) : [];
+  if (bare.length) stmts.push(env.DB.prepare(`UPDATE ledger_rows SET emp_set = COALESCE((SELECT UPPER(TRIM(u.emp_id)) FROM handoffs h JOIN users u ON u.id = h.assigned_to WHERE h.claim_id = ledger_rows.claim_id AND h.dept IN ${ledgerDeptsIn(lg.kind)}
+      AND h.status IN ('pending','assigned') AND u.active = 1 AND u.emp_id <> '' ORDER BY h.created_at DESC LIMIT 1), '') WHERE ledger_id = ? AND emp_set = '' AND rid IN (SELECT value FROM json_each(?))`).bind(lg.id, JSON.stringify(bare.map((x) => x.rid))));
   // rows gone from the sheet: kept (marked deleted); one bell line to the team leads for rows Brahmastra had acted on
   const goneRows = [...old.values()].filter((r) => !seen.has(r.rid) && !r.gone);
   if (goneRows.length) {
@@ -14529,9 +14539,9 @@ function wftKit(env, run0, way) {
   const ctx = { waitUntil: (p) => { pend.push(Promise.resolve(p).catch(() => {})); } };
   const X = { w, way, W, cid, run: run0, today: isoToday(), now: Date.now() };
   // what each call of this step answered is kept as it goes: a step done again after a stop takes those answers and does not press the button twice
-  let kept = null, at = 0; const keep = async (x) => { kept.push(x); const v = JSON.stringify(kept); if (v.length < 900000) await setSetting(env, "wft_step", kept); };
+  let kept = null, at = 0; const keep = async (x) => { kept.push(x); const v = JSON.stringify(kept); if (v.length < 900000) await setSetting(env, "wft_step_" + way, kept); };
   X.as = async (who, op, payload = {}) => {
-    if (!kept) kept = X.redo ? await getSetting(env, "wft_step", []) : [];
+    if (!kept) kept = X.redo ? await getSetting(env, "wft_step_" + way, []) : [];
     const key = `${who} ${op} ${JSON.stringify(payload).slice(0, 2000)}`;
     if (at < kept.length) { const x = kept[at++]; if (x.key === key) { if (x.e) { const e = new Error(x.e); e.status = x.status; throw e; } return x.r; } kept = kept.slice(0, at - 1); }
     at++;
@@ -14715,8 +14725,10 @@ const WFT_GIVE = ["The AR team lead gives claims to the biller", async (X, env) 
   for (const [k, c, why] of [["a", a, r.message], ["b", b, (g.skipped[0] || {}).why]]) X.cell(k, "ar", q.some((x) => x.id === c.id) ? "With the biller" : "Not on the biller's list", q.some((x) => x.id === c.id), "On the biller's My day" + (why ? " (" + why + ")" : ""));
   X.check("The biller has only these two", q.length === 2, q.length);
 }];
-const WFT_SAAG = { post: { status: "Claim Paid", sub_status: "EOB Available", action: "Need to Post/Posting Correction", bucket: "Closed", effective: "AR Closed-Pending Posting" }, resub: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Purview", effective: "Pending-Submission" },
+const WFT_SAAG = { submit: { status: "Claim Denied", sub_status: "Correction, Resubmission & Reprocessing", action: "Need to submit", bucket: "Purview", effective: "Pending-Submission" }, post: { status: "Claim Paid", sub_status: "EOB Available", action: "Need to Post/Posting Correction", bucket: "Closed", effective: "AR Closed-Pending Posting" }, resub: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Purview", effective: "Pending-Submission" },
   wait: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need Follow Up", bucket: "Payer", effective: "Pending-Collectible Insurance" }, closed: { status: "Partially Paid", sub_status: "CPT Missing/Invalid", action: "Adjustment / Write-off", bucket: "Closed", effective: "Processing-Closed" } };
+// both ways AR sends a claim to Submission are tried: Need to Resubmit (REC way), Need to submit (the others)
+const wftSend = (X) => (X.way === "rec" ? WFT_SAAG.resub : WFT_SAAG.submit);
 const WFT_BILLER = ["The biller works them: each first to the client, then corrected to our desk, by the bucket", async (X, env) => {
   const q = await X.mine(), by = (k) => q.find((c) => c.patient === WFT_CLAIMS[k][0]), a = by("a"), b = by("b"); if (!a || !b) throw new Error("The biller does not have the claims");
   await X.as("bi", "queue.open", { id: a.id }); await X.as("bi", "attachments.add", { claim_id: a.id, name: "test EOB.pdf", type: "application/pdf", data: btoa("%PDF-1.4 made-up test EOB\n%%EOF") });
@@ -14728,10 +14740,10 @@ const WFT_BILLER = ["The biller works them: each first to the client, then corre
   await X.as("bi", "notes.update", { id: na.id, saag: { ...WFT_SAAG.post, bucket: "Purview" }, note: { ...paid, post_by: "Purview team" } });
   // who submits it (owner, 31 Dec 2026): first the client, so nothing goes to Submission; then the biller corrects the entry to Purview team, and it goes
   const again = { source: "Portal", findings: "Test: the member ID is corrected, send it again" };
-  await X.as("bi", "queue.open", { id: b.id }); const cw = await X.as("bi", "queue.complete", { id: b.id, saag: { ...WFT_SAAG.resub, bucket: "Client" }, note: again, desk: true });
+  await X.as("bi", "queue.open", { id: b.id }); const cw = await X.as("bi", "queue.complete", { id: b.id, saag: { ...wftSend(X), bucket: "Client" }, note: again, desk: true });
   X.check("The client submits it: no desk gets it", !cw.handoff, cw.handoff); X.check("The submitters do not see it", !(await wftDesk(X, "sl", "submission")).some((h) => h.claim_id === b.id));
   const nb = (await X.as("bi", "claims.get", { id: b.id })).notes.find((n) => n.kind === "work"); X.check("It is in the bucket Client, and the note says who submits", nb.bucket === "Client" && /SUBMIT BY: Client/.test(nb.comment), nb.comment);
-  await X.as("bi", "notes.update", { id: nb.id, saag: WFT_SAAG.resub, note: { ...again, submit_by: "Purview team" } });
+  await X.as("bi", "notes.update", { id: nb.id, saag: wftSend(X), note: { ...again, submit_by: "Purview team" } });
   X.cell("a", "ar", "Sent to Posting"); X.cell("b", "ar", "Sent to Submission"); X.w.since = Date.now();
 }];
 const wftDesk = async (X, who, dept) => (await X.as(who, "handoffs.list", { client_id: X.cid, dept, view: "open" })).rows;
@@ -14750,7 +14762,10 @@ const WFT_AR_ROWS = ["AR's claims are in the ledgers too", async (X, env) => {
   const has = async (kind, k) => { const l = await X.lg(kind); return !l || (await X.excel(l)).filter((r) => xlStr(r["Patient name"]) === WFT_CLAIMS[k][0] && (/^From AR/.test(xlStr(r.Comment)) || r.sheet === "ar")).length === 1; };
   const s = await has("submission", "b"), p = X.way === "one" ? await has("posting", "a") : true;
   if (!(s && p) && Date.now() - X.w.since < WFT_READ_MS) return WFT_WAIT("Waiting for AR's claims to be in the ledgers");
-  X.check("The claim AR sent back is in the Submission ledger, once", s); if (X.way === "one") X.check("The claim AR sent to Posting is in the Posting ledger, once", p);
+  X.check("The claim AR sent back is in the Submission ledger, once", s);
+  const cb = ((await X.claims()).b || [])[0] || {}, named = async () => { const r = (await X.as("sl", "ledger.rows", { id: lg.id })).rows.find((x) => !x.gone && x.claim_id === cb.id && x.status === "todo"); return !!r && !!r.emp_id; };
+  if (!(await named()) && Date.now() - X.w.since < WFT_READ_MS) return WFT_WAIT("Waiting for the claim's row to have the person's name");
+  X.check("Its row has the name of the person it is with", await named()); if (X.way === "one") X.check("The claim AR sent to Posting is in the Posting ledger, once", p);
 }];
 const WFT_CLOSE = ["The poster posts, the submitter sends it again", async (X, env) => {
   const a = (await wftDesk(X, "po", "posting")).find((h) => h.patient === WFT_CLAIMS.a[0]); if (!a) throw new Error("The poster does not have the claim");
@@ -14764,6 +14779,13 @@ const WFT_CLOSE = ["The poster posts, the submitter sends it again", async (X, e
   const left = (await all(env, "SELECT h.dept, h.status FROM handoffs h WHERE h.claim_id = ? AND (h.dept = 'subcheck' OR h.status IN ('pending','assigned','client'))", cb.id || "")).map((h) => h.dept + " " + h.status);
   const seen = []; for (const [p, n] of [[who, "submitter"], ["sl", "team lead"]]) if ((await wftDesk(X, p, "submission")).some((h) => h.claim_id === cb.id)) seen.push(n);
   X.check("Once sent, no follow-up is left with the submitter or the team lead", !!cb.id && !left.length && !seen.length, [...left, ...seen].join(", "));
+}];
+/* 31 Dec 2026 (found on NAEC's real ledger): a claim done on the desk page stayed "to work" in the ledger, and a row had nobody's name */
+const WFT_AR_ROW_DONE = ["What the desk finished is not to work in the ledger any more", async (X, env) => {
+  const lg = await X.lg(); if (lg.month !== X.today.slice(0, 7)) return;
+  const c = ((await X.claims()).b || [])[0] || {}, rs = (await X.as("sl", "ledger.rows", { id: lg.id })).rows.filter((r) => !r.gone && r.claim_id === c.id && (r.category === LEDGER_DESK.submission.ar || /^From AR/.test(r.comment || (r.data || {}).Comment || ""))), open = rs.filter((r) => r.status === "todo");
+  if ((!rs.length || open.length) && Date.now() - (X.w.done_at = X.w.done_at || Date.now()) < WFT_READ_MS) return WFT_WAIT("Waiting for the ledger to be read again");
+  X.check("The claim's row in the Submission ledger says it is done", rs.length === 1 && !open.length, rs.map((r) => r.result).join(", ") || "no row");
 }];
 // AR's old inventory: what comes to allocation, and what must not
 const wftOldRows = (today) => [["j", -20, "", "Need Follow Up"], ["k", -21, "", "Need Follow Up"], ["l", -1, addDays(today, 14), "Need Follow Up"]].map(([k, d, fu, act]) => ({ match_key: "claim:wft-old-" + k, claim_no: "WFT-20" + k.toUpperCase(), account_no: "TO-" + k.toUpperCase(), patient: WFT_OLD[k][0],
@@ -14902,7 +14924,7 @@ const WFT_CPT = ["One row per CPT: two insurances on one claim number are two cl
   const e = await see(), st = (id) => (e.find((c) => c.id === id) || {}).state; X.check("Work on one insurance leaves the other as it is", st(one1.id) === "completed" && st(two.id) === "assigned", [st(one1.id), st(two.id)]);
   const d = await X.as("al", "inventory.dedupe", { client_id: X.cid, dry_run: true }); X.check("They are not taken for duplicates", !d.duplicates, d);
 }];
-const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_REWORK_DESK, WFT_AR_ROWS, WFT_CLOSE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_REWORK, WFT_LAST];
+const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_REWORK_DESK, WFT_AR_ROWS, WFT_CLOSE, WFT_AR_ROW_DONE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_REWORK, WFT_LAST];
 /* a client's own columns, on the real Excel (owner, 30 Dec 2026: a column taken off and two drop downs added did not show in the file) */
 const WFT_COLS = ["A column off, two drop downs added: in the Excel", async (X, env) => {
   const lg = await X.lg(), tok = await graphAppToken(env);
@@ -14973,7 +14995,7 @@ async function wftReal(env) {
   const by1 = async (sql, ...a) => new Map((await all(env, sql, ...a)).map((r) => [r.client_id, r.n])), today = isoToday();
   const lost = await by1("SELECT c.client_id, COUNT(DISTINCT c.id) AS n FROM qa_audits a JOIN claims c ON c.id = a.claim_id WHERE a.state = 'submitted' AND a.rework = 1 AND COALESCE(a.rb_state, '') NOT IN ('raised','reviewed') AND (c.state = 'open' OR (c.state IN ('assigned','in_progress') AND c.assigned_to <> a.biller_id)) AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at) GROUP BY c.client_id");
   const cut = await by1("SELECT client_id, COUNT(*) AS n FROM claims WHERE LENGTH(file_comments) IN (200, 4000) GROUP BY client_id");
-  const early = await by1("SELECT client_id, COUNT(*) AS n FROM claims WHERE state = 'open' AND (last_bucket = 'Closed' OR COALESCE(follow_up_on, '') > ?) GROUP BY client_id", today);
+  const early = await by1("SELECT client_id, COUNT(*) AS n FROM claims WHERE (state = 'open' AND ((last_bucket = 'Closed' AND COALESCE(handoff_status, '') NOT LIKE '%back') OR COALESCE(follow_up_on, '') > ?)) OR (state IN ('open','assigned') AND handoff_status = 'posted' AND NOT EXISTS (SELECT 1 FROM claim_events e WHERE e.claim_id = claims.id AND e.kind IN ('returned_to_biller','review_to_biller','qa_rework'))) GROUP BY client_id", today);
   // saved in Brahmastra more than an hour ago and still not in the Excel (owner, 30 Dec 2026: the action was done, the file never changed); ledgers whose last read failed
   const hour = Date.now() - 3600000, stuck = await by1("SELECT client_id, COUNT(*) AS n FROM (SELECT client_id FROM client_columns WHERE todo = 1 AND at < ? UNION ALL SELECT l.client_id FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.active = 1 AND r.gone = 0 AND r.work_json LIKE '{%' AND json_extract(r.work_json, '$.at') < ?) GROUP BY client_id", hour, hour);
   const unread = await by1("SELECT client_id, COUNT(*) AS n FROM ledgers WHERE active = 1 AND history = 0 AND month >= ? AND json_extract(sync_json, '$.ok') = 0 GROUP BY client_id", today.slice(0, 7));
@@ -15041,7 +15063,7 @@ async function wftCron(env0) {
     r.left = left; r.clean = !left.length; r.done = Date.now(); r.failed = wftFailed(r) + (left.length ? 1 : 0); r.state = r.stopped ? "stopped" : r.failed ? "failed" : "passed";
     const h = await getSetting(env, "wft_hist", []); await setSetting(env, "wft_hist", [{ version: r.version, at: r.at, done: r.done, state: r.state, failed: r.failed }, ...h].slice(0, WFT_HIST));
     if (r.state !== "stopped") await setSetting(env, "wft_last", r);
-    await run(env, "DELETE FROM settings WHERE key IN ('wft_run', 'wft_step')");
+    await run(env, "DELETE FROM settings WHERE key = 'wft_run' OR substr(key, 1, 8) = 'wft_step'");
     await audit(env, { id: null, name: "Workflow test" }, "wft.done", null, `Workflow test of ${r.version}: ${r.state === "passed" ? "all passed" : r.state === "stopped" ? "stopped, a new release came" : r.failed + " wrong"}. Test clients and claims taken away: ${r.clean ? "yes" : "NO, " + left.join("; ")}`);
     if (r.state === "failed") for (const a of await all(env, "SELECT id FROM users WHERE role = 'admin' AND active = 1")) await ledgerNotice(env, a.id, `Workflow test of ${r.version}: ${plural5(r.failed, "thing is", "things are")} wrong. See Manage › Workflow test.`, null);
     return { state: r.state };
@@ -19676,7 +19698,7 @@ const OPS = {
         c.last_worked_on, e.at AS back_at, e.text AS file_name, CASE WHEN c.handoff_status = 'posted' OR e.data_json LIKE '%"posted_closed":true%' THEN 1 ELSE 0 END AS posted
       FROM claims c JOIN claim_events e ON e.claim_id = c.id AND ${REOPEN} LEFT JOIN users u ON u.id = c.assigned_to
       WHERE c.client_id = ?${editScopeSql(user, "c.client_id")} AND c.state IN ('open','assigned','completed')${ids ? ` AND c.id IN ${IN_LIST}` : ""}
-        AND NOT EXISTS (SELECT 1 FROM claim_events x WHERE x.claim_id = c.id AND x.at > e.at AND (x.kind NOT IN ('refreshed','file_work','assigned','unassigned','opened','returned','priority') OR (x.kind = 'refreshed' AND x.data_json LIKE '%"state":["closed",%')))
+        AND NOT EXISTS (SELECT 1 FROM claim_events x WHERE x.claim_id = c.id AND x.at > e.at AND (x.kind NOT IN ('refreshed','file_work','assigned','unassigned','opened','returned','priority','insurance','follow_up_moved') OR (x.kind = 'refreshed' AND x.data_json LIKE '%"state":["closed",%')))
         AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = c.id AND n.kind = 'work' AND n.created_at > e.at)
         AND NOT EXISTS (SELECT 1 FROM handoffs h WHERE h.claim_id = c.id AND h.status IN ('pending','assigned','client'))
         AND (c.last_bucket = 'Closed' OR c.last_effective = 'AR Closed-Pending Posting' OR e.data_json LIKE '%"posted_closed":true%' OR (SELECT p.data_json FROM claim_events p WHERE p.claim_id = c.id AND p.at < e.at AND p.kind IN ('state','worked') ORDER BY p.at DESC LIMIT 1) LIKE '%"closed"]%')

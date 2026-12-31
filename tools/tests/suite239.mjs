@@ -76,6 +76,9 @@ ok("claims not on the list of the ones that came back are left alone", (await cl
 ok("one is left", (await back()).map((y) => y.id).join() === f.id);
 ok("the biller is told", (await q("SELECT text FROM user_notices WHERE user_id = ? AND text LIKE '%closed claim%'", U("Biller Cs"))).length === 1);
 r = await upload([e]); ok("and the next file leaves it closed", r.kept_closed === 1 && (await claim(e.id)).state === "closed", r);
+// 31 Dec 2026 (NAEC): the insurance name Brahmastra corrected by itself is not work on the claim
+await sql("INSERT INTO claim_events (id, claim_id, at, user_name, kind, text) VALUES ('ev-ins', ?, ?, 'Brahmastra', 'insurance', 'Insurance as in the PMS')", f.id, Date.now() + 5);
+ok("an insurance name corrected by itself does not hide it", (await back()).some((y) => y.id === f.id));
 await closeIt(h); await reopenOld(h); await L("claims.setState", { ids: [h.id], state: "closed" }); await L("claims.setState", { ids: [h.id], state: "open" });
 ok("one a team lead opened by hand is not listed", !(await back()).some((y) => y.id === h.id));
 
