@@ -269,6 +269,29 @@ Four new actions. The owner chose to drop no old action (Need to Resubmit, REPRO
 - At Submission by mistake counts neither Need to submit nor Need to Resubmit.
 - Add them to the SAAG workbook too, so the next `build-saag.ps1` run keeps them. (Check: suite120.)
 
+## Need to submit, Need to Post: the bucket decides (owner, 31 Dec 2026, server 2.304.0 / page 2.352.0)
+
+The owner: "need to submit but by whom? By Purview team or by client", "bucket is must, depending on bucket claim will go", "do the same for
+payment posting". 14 glasses claims the client submits had gone to Submission.
+
+- For **Need to submit**, **Need to Resubmit** and **Need to Post/Posting Correction** the Bucket box starts empty and is a must. Two choices:
+
+| Action | Bucket Purview | Bucket Client |
+|---|---|---|
+| Need to submit, Need to Resubmit | Submission desk (Pending-Submission) | saved as **Need to submit by client**: no desk, Pending-Client Assistance |
+| Need to Post/Posting Correction | Payment posting desk (AR Closed-Pending Posting) | saved as **Need to post by client**: no desk, Pending-Client Assistance |
+
+- Bucket Client: the claim stays with AR, open, with the 15-day follow-up. When the client has posted it, AR saves Claim Paid with a closing action.
+- Need to post keeps its EOB rules (With EOB: attached; Without EOB: typed) for both buckets.
+- The two "by client" actions are not listed in the Action box; the bucket picks them. They show in reports and the SAAG reference.
+- No Posting person on the client: bucket Purview closes the claim, as before (saved as Closed). A client closed in the PMS (Hagion's way): not asked.
+- The note says SUBMIT BY or POST BY: Purview team or Client. The server goes by the bucket too: Client never reaches a desk. An entry from a page opened
+  before the change has the bucket Purview or Closed and goes to the desk.
+- **A warning** shows for Need to submit when the client's Submission ledgers or Master Conso already have this claim (same claim number and same
+  insurance) as the client's to submit (Client Responsibility, Need client assistance, Office responsibility), or as submitted. The row worked last
+  says it. Already submitted is not shown for a denied, rejected or paid claim. It warns, it does not stop the save.
+- Add both "by client" actions to the SAAG workbook too, so the next `build-saag.ps1` run keeps them. (Check: suite287.)
+
 ## Unable to Get Status: Need to allow some time (owner, 17 Dec 2026, page 2.199.0)
 
 - Unable to Get Status takes a 4th action, **Need to allow some time**, on every sub-status (CLAIM INQUIRY SENT, Labour Fund,

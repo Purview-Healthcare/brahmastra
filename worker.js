@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.303.0";
+const VERSION = "2.304.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -3895,7 +3895,7 @@ const CLOSED_EFFECTIVE = /^(processing-closed|payment-cash in bank|ar closed-pen
    pending with Submission, then comes back to AR for its follow-up (15 days or a month), the 48-hour recheck and rejections.
    The page uses the same rule (ROUTED_EFFECTIVE in app.jsx). */
 const ROUTED_EFFECTIVE = (action) => /^Need to Post\/Posting Correction$/i.test(action || "") ? "AR Closed-Pending Posting"
-  : /^(Need to submit|Need to Resubmit)$/i.test(action || "") ? "Pending-Submission" : /^(Client to refile|Need to Submit Paper Claim)$/i.test(action || "") ? "Pending-Client Assistance" : "";
+  : /^(Need to submit|Need to Resubmit)$/i.test(action || "") ? "Pending-Submission" : /^(Client to refile|Need to submit by client|Need to post by client|Need to Submit Paper Claim)$/i.test(action || "") ? "Pending-Client Assistance" : "";
 /* 2.283.0 (owner, 30 Dec 2026): a claim sent to Payment posting is in the bucket Purview until Posting completes it, then Closed. When the
    client has no Payment posting person nothing is sent: bucket Closed, as before (postingBucket). AR's part is closed either way (CLOSED_EFFECTIVE). */
 const ROUTED_BUCKET = { "AR Closed-Pending Posting": "Purview", "Pending-Submission": "Purview", "Pending-Client Assistance": "Client" };
@@ -3945,15 +3945,24 @@ function composeNote(fields, saag, followUp) {
     `SOURCE: ${fields.source || "-"}${fields.ref ? ", REF: " + fields.ref : (fields.source === "Call" ? ", REF: none" : "")}`,
     `PRE CALL CHECK: ${[...(fields.precheck || []), fields.precheck_text].filter(Boolean).join("; ") || "-"}`,
     `RCA/FINDINGS: ${fields.findings || "-"}`, ...limitLine(fields), ...(fields.remit && fields.remit.mode ? [remitText(fields.remit)] : []), ...(fields.pms_closed ? ["PMS: account closed, payment received"] : []),
+    ...(fields.submit_by ? ["SUBMIT BY: " + fields.submit_by] : []), ...(fields.post_by ? ["POST BY: " + fields.post_by] : []),
     ...(saag ? [`SAAG: ${saag.status} > ${saag.sub_status} > ${saag.action}`, `BUCKET: ${saag.bucket}`, `EFFECTIVE: ${saag.effective || "-"}`] : []),
   ];
   if (followUp) parts.push(`FOLLOW-UP: ${mmdd(followUp)}`);
   return parts.join(" | ");
 }
+/* 2.304.0 (owner, 31 Dec 2026: "need to submit but by whom? By Purview team or by client", "bucket is must, depending on bucket claim will go", the same
+   for payment posting): for these actions the bucket decides. Purview = our desk; Client = the client does it, saved as the "by client" action (no desk).
+   The page always asks; an entry from a page opened before has the bucket Purview or Closed and goes to the desk, as before. */
+const SUBMIT_ASK = /^(Need to submit|Need to Resubmit|Need to submit by client)$/i, POST_ASK = /^(Need to Post\/Posting Correction|Need to post by client)$/i;
+const SUBMIT_CLIENT = "Need to submit by client", POST_CLIENT = "Need to post by client", POST_OURS = "Need to Post/Posting Correction";
+const byWhom = (saag, note, pms) => { const post = POST_ASK.test(saag.action); if (pms || !(post || SUBMIT_ASK.test(saag.action))) return {}; const k = post ? "post_by" : "submit_by";
+  const v = / by client$/i.test(saag.action) ? "Client" : note && note[k] === "Purview team" ? "Purview team" : ""; return v ? { [k]: v } : {}; };
 function validateWork(payload) {
   const s = payload.saag || {};
   const saag = { status: str(s.status, 60).trim(), sub_status: str(s.sub_status, 160).trim(), action: str(s.action, 160).trim(), bucket: str(s.bucket, 20).trim(), effective: str(s.effective, 80).trim() };
   if (!saag.status || !saag.sub_status || !saag.action) throw bad("Pick the SAAG status, sub-status and action.");
+  if (saag.bucket === "Client") saag.action = POST_ASK.test(saag.action) ? POST_CLIENT : SUBMIT_ASK.test(saag.action) ? SUBMIT_CLIENT : saag.action;
   // an action that goes to Posting or Submission takes the workflow's effective status and bucket
   const routed = ROUTED_EFFECTIVE(saag.action); if (routed) { saag.effective = routed; saag.bucket = ROUTED_BUCKET[routed]; }
   if (!BUCKETS4.includes(saag.bucket)) throw bad("Pick a bucket: Payer, Client, Closed or Purview.");
@@ -4042,7 +4051,7 @@ function remitText(r) {
 /* Entries that say an EOB is in hand, ask for posting, or file an appeal / reconsideration must carry the document:
    a file attached to the claim since its last work entry. Keep in step with ATTACH_RULE in index.html. */
 const ATTACH_SUBS = /^(EOB Available|Claim Applied Towards Offset ?\(EOB Available\)|POTF available)$/i;
-const ATTACH_ACTIONS = /^(Need to Post\/Posting Correction|Need to Appeal|Need to Appeal Mail|Appeal Sent|Paper Appeal|PLSAPPEAL|Recon\/Appeal In Process)$/i;
+const ATTACH_ACTIONS = /^(Need to Post\/Posting Correction|Need to post by client|Need to Appeal|Need to Appeal Mail|Appeal Sent|Paper Appeal|PLSAPPEAL|Recon\/Appeal In Process)$/i;
 function attachNeeded(saag, remit) {
   // Claim Paid: With EOB needs the EOB; Without EOB the typed remittance stands in for it (only an appeal still needs its letter)
   if (saag.status === REMIT_PAID && remit && remit.mode === "eob") return "Claim Paid with EOB";
@@ -9022,7 +9031,10 @@ async function entryDesk(env, clientId, saag) {
   return { dept, cl, people: await deskPeople(env, cl, dept) };
 }
 /* Returns true when the entry closes the account in the PMS (no payment posting for this client). */
-const postingBucket = async (env, clientId, saag) => { if (saag.effective !== "AR Closed-Pending Posting") return false;
+const postingBucket = async (env, clientId, saag) => {
+  // nobody posts this client's payments (closed in the PMS): there is no "by whom" to pick
+  if (saag.action === POST_CLIENT && (await one(env, "SELECT 1 AS y FROM clients WHERE id = ? AND pay_close = 'pms'", clientId))) { saag.action = POST_OURS; saag.effective = "AR Closed-Pending Posting"; }
+  if (saag.effective !== "AR Closed-Pending Posting") return false;
   const d = await entryDesk(env, clientId, saag);
   if (d.pms) { saag.effective = "Payment-Cash In Bank"; saag.bucket = "Closed"; return true; }
   if (!(d.people || {}).lead) saag.bucket = "Closed"; return false; };
@@ -12674,6 +12686,21 @@ async function subledRaws(env, clientId, fs) {
   for (const x of await all(env, `SELECT ckey, raw_json FROM subled_claims WHERE client_id = ? AND ckey IN ${IN_LIST}`, clientId, listArg(keys))) by.set(x.ckey, jsonObj(x.raw_json));
   return (f) => { for (const k of keysOf(f)) if (by.has(k)) return by.get(k); return {}; };
 }
+/* 2.304.0 (owner, 31 Dec 2026: 14 glasses claims the client submits, and 3 already submitted, were sent to Submission): what the client's Submission
+   ledgers and Master Conso say about this claim (same claim number and insurance), the one worked last. { g: "client" | "sent", ... } or null. */
+async function submittedBefore(env, c) {
+  const k = subledKey(c.claim_no); if (!k || !k.startsWith("claim:")) return null;
+  const xs = [];
+  for (const m of (await subledMasterRows(env, c.client_id, [k])).get(k) || []) if (subledSamePayer(m.payer, c.payer)) xs.push({ g: subledMasterGroup(m.status), label: m.status, note: str(m.note, 300), by: m.by_name, day: m.day, from: "Master Conso" });
+  for (const r of await all(env, `SELECT r.next_step, r.status, r.sup_dec, r.work_day, r.emp_name, r.emp_id, r.data_json, l.title, l.history FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id
+      WHERE l.client_id = ? AND l.active = 1 AND l.kind = 'submission' AND r.gone = 0 AND (r.claim_no = ? OR r.claim_id = ?) LIMIT 50`, c.client_id, String(c.claim_no).trim(), c.id)) {
+    const d = jsonObj(r.data_json); if (!subledSamePayer(xlStr(d.Payer), c.payer) || (r.history && SUBLED_IDLE.test(xlStr(d.Comment)))) continue;
+    const st = xlStr(d.Status), g = subledRowGroup({ towork: !r.history && ledgerToWork({ next_step: r.next_step, status: r.status }, "submission"), sup: r.sup_dec || "", next: r.next_step || "", sent: /^Submitted/i.test(r.next_step || st) });
+    xs.push({ g: g !== "given" && /^office\b/i.test(xlStr(d.Responsibility)) ? "client" : g, label: r.next_step || st, note: str(xlStr(d.Comment), 300), by: r.emp_name || r.emp_id, day: r.work_day || "", from: (r.history ? "Past ledger " : "Submission ledger ") + r.title });
+  }
+  const last = xs.filter((x) => x.g !== "fresh" && x.g !== "given").sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))[0];
+  return last && (last.g === "client" || last.g === "sent") ? last : null;
+}
 async function subledRun(env, user, payload, write) {
   const cl = await subledClient(env, user, payload.client_id);
   const list = Array.isArray(payload.rows) ? payload.rows : [];
@@ -14654,11 +14681,21 @@ const WFT_GIVE = ["The AR team lead gives claims to the biller", async (X, env) 
 }];
 const WFT_SAAG = { post: { status: "Claim Paid", sub_status: "EOB Available", action: "Need to Post/Posting Correction", bucket: "Closed", effective: "AR Closed-Pending Posting" }, resub: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need to Resubmit", bucket: "Purview", effective: "Pending-Submission" },
   wait: { status: "Claim In Process", sub_status: "Need to allow some time", action: "Need Follow Up", bucket: "Payer", effective: "Pending-Collectible Insurance" }, closed: { status: "Partially Paid", sub_status: "CPT Missing/Invalid", action: "Adjustment / Write-off", bucket: "Closed", effective: "Processing-Closed" } };
-const WFT_BILLER = ["The biller works them: one to Posting, one back to Submission", async (X, env) => {
+const WFT_BILLER = ["The biller works them: each first to the client, then corrected to our desk, by the bucket", async (X, env) => {
   const q = await X.mine(), by = (k) => q.find((c) => c.patient === WFT_CLAIMS[k][0]), a = by("a"), b = by("b"); if (!a || !b) throw new Error("The biller does not have the claims");
   await X.as("bi", "queue.open", { id: a.id }); await X.as("bi", "attachments.add", { claim_id: a.id, name: "test EOB.pdf", type: "application/pdf", data: btoa("%PDF-1.4 made-up test EOB\n%%EOF") });
-  await X.as("bi", "queue.complete", { id: a.id, saag: WFT_SAAG.post, note: { source: "Portal", findings: "Test: paid, the EOB is attached", remit: { mode: "eob" } }, desk: true });
-  await X.as("bi", "queue.open", { id: b.id }); await X.as("bi", "queue.complete", { id: b.id, saag: WFT_SAAG.resub, note: { source: "Portal", findings: "Test: the member ID is corrected, send it again" }, desk: true });
+  // who posts it (owner, 31 Dec 2026): the bucket Client goes to no desk; the entry corrected to the bucket Purview goes to Posting
+  const paid = { source: "Portal", findings: "Test: paid, the EOB is attached", remit: { mode: "eob" } };
+  const cp = await X.as("bi", "queue.complete", { id: a.id, saag: { ...WFT_SAAG.post, bucket: "Client" }, note: paid, desk: true });
+  X.check("The client posts it: no desk gets it", !cp.handoff, cp.handoff); X.check("Payment posting does not see it", !(await wftDesk(X, "pl", "posting")).some((h) => h.claim_id === a.id));
+  const na = (await X.as("bi", "claims.get", { id: a.id })).notes.find((n) => n.kind === "work"); X.check("It is in the bucket Client, not closed, and the note says who posts", na.bucket === "Client" && na.effective === "Pending-Client Assistance" && /POST BY: Client/.test(na.comment), na.comment);
+  await X.as("bi", "notes.update", { id: na.id, saag: { ...WFT_SAAG.post, bucket: "Purview" }, note: { ...paid, post_by: "Purview team" } });
+  // who submits it (owner, 31 Dec 2026): first the client, so nothing goes to Submission; then the biller corrects the entry to Purview team, and it goes
+  const again = { source: "Portal", findings: "Test: the member ID is corrected, send it again" };
+  await X.as("bi", "queue.open", { id: b.id }); const cw = await X.as("bi", "queue.complete", { id: b.id, saag: { ...WFT_SAAG.resub, bucket: "Client" }, note: again, desk: true });
+  X.check("The client submits it: no desk gets it", !cw.handoff, cw.handoff); X.check("The submitters do not see it", !(await wftDesk(X, "sl", "submission")).some((h) => h.claim_id === b.id));
+  const nb = (await X.as("bi", "claims.get", { id: b.id })).notes.find((n) => n.kind === "work"); X.check("It is in the bucket Client, and the note says who submits", nb.bucket === "Client" && /SUBMIT BY: Client/.test(nb.comment), nb.comment);
+  await X.as("bi", "notes.update", { id: nb.id, saag: WFT_SAAG.resub, note: { ...again, submit_by: "Purview team" } });
   X.cell("a", "ar", "Sent to Posting"); X.cell("b", "ar", "Sent to Submission"); X.w.since = Date.now();
 }];
 const wftDesk = async (X, who, dept) => (await X.as(who, "handoffs.list", { client_id: X.cid, dept, view: "open" })).rows;
@@ -20512,6 +20549,7 @@ const OPS = {
     // nobody posts this client's payments: no remittance and no EOB asked for, only that the account is closed in the PMS (2.297.0)
     const remit = pms ? null : cleanRemit(payload.note && payload.note.remit, saag); if (remit) fields.remit = remit;
     if (pms) fields.pms_closed = pmsTick(payload.note);
+    Object.assign(fields, byWhom(saag, payload.note, pms));
     // 2.268.0: the columns the client's lead added to its AR report, typed with the note
     const ownX = colsClean((await colsOf(env, c.client_id, "ar")).add, payload.note && payload.note.x); if (ownX.length) fields.x = ownX;
     const lastWork = await one(env, "SELECT MAX(created_at) AS at FROM notes WHERE claim_id = ? AND kind = 'work'", c.id);
@@ -20654,6 +20692,7 @@ const OPS = {
     // nobody posts this client's payments: no remittance and no EOB asked for, only that the account is closed in the PMS (2.297.0)
     const remit = pms ? null : cleanRemit(payload.note && payload.note.remit, saag); if (remit) fields.remit = remit;
     if (pms) fields.pms_closed = pmsTick(payload.note);
+    Object.assign(fields, byWhom(saag, payload.note, pms));
     let oldRemit = null; try { const was = JSON.parse(n.fields_json || "{}"); oldRemit = was.remit || null; if (was.x) fields.x = was.x; } catch (e) { oldRemit = null; }
     if (!pms && !attachNeeded({ status: n.status, sub_status: n.sub_status, action: n.action }, oldRemit)) {
       const prev = await one(env, "SELECT MAX(created_at) AS at FROM notes WHERE claim_id = ? AND kind = 'work' AND created_at < ?", c.id, n.created_at);
@@ -25490,7 +25529,7 @@ async function claimBundle(env, user, c, opts = {}) {
   // there leaves AR with no follow-up date until the desk is done
   const dc = await one(env, `SELECT ${["posting", "submission", "rejection"].map((d) => `${d}_mode, ${d}_lead, ${d}_backup`).join(", ")}, subcheck_hours, pay_close, resub_person FROM clients WHERE id = ?`, c.client_id), rs = await resubTo(env, dc);
   const [dp, ds, dr] = await Promise.all(["posting", "submission", "rejection"].map((d) => deskPeople(env, dc, d)));
-  return { claim: { ...rest, lines, raw: wholeRaw(raw, c.file_comments), earlier_work: earlier, mine: c.assigned_to === user.id, payer_limits: limits || null, desk_posting: !!dp, desk_submission: !!ds, desk_rejection: !!dr, pay_close: (dc && dc.pay_close) || "", resub_to: rs ? rs.name : "", recheck_hours: subcheckHours(dc), locked, view_only: !!opts.viewOnly, view_share: !!opts.viewShare, returned, returns_count, qa_rework }, notes: shaped, attachments, siblings,
+  return { claim: { ...rest, lines, raw: wholeRaw(raw, c.file_comments), earlier_work: earlier, mine: c.assigned_to === user.id, payer_limits: limits || null, desk_posting: !!dp, desk_submission: !!ds, desk_rejection: !!dr, pay_close: (dc && dc.pay_close) || "", resub_to: rs ? rs.name : "", submitted_before: opts.viewOnly ? null : await submittedBefore(env, c), recheck_hours: subcheckHours(dc), locked, view_only: !!opts.viewOnly, view_share: !!opts.viewShare, returned, returns_count, qa_rework }, notes: shaped, attachments, siblings,
     handoffs: handoffs.map((h) => ({ ...h, proof: jsonObj(h.proof_json), proof_json: undefined, overdue: ["pending", "assigned"].includes(h.status) && Date.now() > h.due_at, recheck_hours: subcheckHours(dc) })), handoff_role: role, payer_limits: limits || null,
     // 2.133.0: the ledger review (posting never closes a claim: the biller checks every CPT and closes)
     ledger: (await one(env, "SELECT 1 AS x FROM ledger_rows WHERE claim_id = ? LIMIT 1", c.id)) ? await ledgerReviewOf(env, c) : null };
