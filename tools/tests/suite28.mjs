@@ -72,8 +72,8 @@ await ho("p2", pool[2], "posting", now - 3 * 3600000);      // past (since 08:00
 await ho("p3", pool[3], "posting", now + 2 * 3600000);      // due soon
 await ho("p4", pool[4], "posting", now + 30 * 3600000);     // within
 await ho("s1", pool[5], "submission", now + 3 * 3600000);   // due soon
-await ho("s2", pool[6], "subcheck", now - 3 * 3600000, now - 4 * 3600000);    // a recheck open and past
-await ho("s3", pool[7], "subcheck", now + 99 * 3600000, now + 3600000); // a recheck not open yet: not counted
+await ho("s2", pool[6], "submission", now - 3 * 3600000);   // past
+await ho("s3", pool[7], "subcheck", now - 3 * 3600000, now - 4 * 3600000); // an old Submission follow-up: never counted (2.305.0)
 await ho("r1", pool[8], "rejection", now + 20 * 3600000);
 await sql("UPDATE claims SET state = 'in_process' WHERE id IN (?,?,?,?,?,?,?,?)", ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => pool[i].id));
 // a client request waiting to be sent, from last Wednesday; a claim sent back by Posting on Friday
@@ -85,7 +85,7 @@ let inv = await at(now, () => TI("inventory.status", { client_id: sun.id, today:
 const pd = inv.pending;
 // the task waiting on the client (c1) keeps its TAT clock running: it is one of Posting's tasks, past TAT
 ok("Payment posting: 5 pending (1 waiting on the client), 3 past TAT, 1 due soon, 1 within", pd.desks.posting.n === 5 && pd.desks.posting.late === 3 && pd.desks.posting.soon === 1 && pd.desks.posting.ok === 1, pd.desks.posting);
-ok("Submission counts its open recheck, not the one that has not opened yet", pd.desks.submission.n === 2 && pd.desks.submission.rechecks === 1 && pd.desks.submission.late === 1 && pd.desks.submission.soon === 1, pd.desks.submission);
+ok("Submission counts its own claims, never an old follow-up", pd.desks.submission.n === 2 && pd.desks.submission.rechecks === undefined && pd.desks.submission.late === 1 && pd.desks.submission.soon === 1, pd.desks.submission);
 ok("Rejections: 1 within TAT", pd.desks.rejection.n === 1 && pd.desks.rejection.ok === 1, pd.desks.rejection);
 ok("Needs attention: flagged by billers, sent back, client requests", pd.attn.flagged.n === 1 && pd.attn.back.n === 1 && pd.attn.requests.n === 1 && pd.attn.n === 3, pd.attn);
 ok("the client request from Wednesday is past 48 working hours, the Friday send-back is not yet", pd.attn.requests.late === 1 && pd.attn.back.late === 0, pd.attn);

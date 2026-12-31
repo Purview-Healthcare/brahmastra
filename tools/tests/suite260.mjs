@@ -17,7 +17,7 @@ ok("AR claims and Regular submission", sa.t === "AR claims" && sr.t === "Regular
 ok("AR posting and Regular posting", pa.t === "AR posting" && pr.t === "Regular posting", [pa.t, pr.t]);
 ok("each has who gets it and which to work first", [sa, sr, pa, pr].every((c) => c.parts.length === 3 && c.parts[0][0] === "Who gets it" && c.parts[1][0] === "Which one to work first" && c.parts.every(([, r]) => r.length)));
 ok("the text is there, no long dash", all.every((t) => t.length > 400 && !/[\u2013\u2014]|undefined|\[object/.test(t)), all.map((t) => t.length));
-ok("rejections, rechecks and NAEC only on Submission", /Rejections go to/.test(all[0]) && /recheck/.test(all[0]) && /NAEC/.test(all[1]) && !/Rejection|recheck|NAEC|Submi/.test(all[2] + all[3]), all[2]);
+ok("rejections and NAEC only on Submission, no recheck anywhere", /Rejections go to/.test(all[0]) && all.every((t) => !/recheck/i.test(t)) && /NAEC/.test(all[1]) && !/Rejection|recheck|NAEC|Submi/.test(all[2] + all[3]), all[2]);
 ok("Submitted by / Posted by", /Submitted by/.test(all[1]) && /Posted by/.test(all[3]));
 S("They say what the server does");
 const run = body("deskShareRun"), plan = body("ledgerSharePlan");

@@ -486,10 +486,9 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     ok("only claims whose tag says Posting needs assistance from AR, as many as the server counts", want.total >= 1 && trs.length === want.total && trs.every((x) => /Posting needs assistance from AR/.test(x)), [trs.length, want.total]);
   });
 
-  S("A biller with no department who does the recheck keeps My day");
-  await step("recheck-biller", async () => {
-    // made-up: Cara's account has no department (added by hand) and she holds the recheck of a claim she sent to Submission
-    // ("the biller who sent it" on the client): she stays an AR biller, with the recheck under Posting & submission
+  S("A Submission follow-up left from before is on nobody's screen");
+  await step("old-follow-up", async () => {
+    // made-up: Cara's account has no department and an old follow-up is still in her name; it is not counted and opens no desk for her
     await p.evaluate(async (x) => {
       const r = await window.__rpc("claims.list", { client_id: x.sun, state: "open", page_size: 1 });
       const now = Date.now();
@@ -500,9 +499,9 @@ const FEED = [P({ emp_id: "V1", name: "Sasha Vice", position: "Vice President", 
     }, tok);
     await as("cara");
     const navs = await p.$$eval(".nav > button, .nav > .nav-group > button", (b) => b.map((x) => x.innerText.replace(/\s+/g, " ").trim()));
-    ok("she keeps My day, and the recheck is under Posting & submission (no Submission desk)", navs.some((x) => /^My day/.test(x)) && navs.some((x) => /^Posting & submission/.test(x)) && !navs.some((x) => /^Submission\b/.test(x)), navs);
-    await open("#/handoffs"); await t(1500);
-    ok("the recheck is listed there", /Submission follow-up|Recheck/i.test(await p.innerText(".main")), (await p.innerText(".main")).slice(0, 300));
+    ok("she keeps My day, with no Posting & submission page for it", navs.some((x) => /^My day/.test(x)) && !navs.some((x) => /^(Posting & submission|Submission)\b/.test(x)), navs);
+    ok("My day has no recheck", !/Submission follow-up|Recheck/i.test(await p.innerText(".main")), (await p.innerText(".main")).slice(0, 300));
+    await p.evaluate(async () => { await window.__sql("DELETE FROM handoffs WHERE id = 'wf-recheck-1'"); await window.__flush(); });
   });
 
   S("Feedback");

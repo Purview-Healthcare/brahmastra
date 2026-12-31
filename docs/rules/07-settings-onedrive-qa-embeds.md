@@ -26,7 +26,7 @@ Brahmastra Clients / <Client> /
    Production /
       AR                "AR Production - <Client> - Nov 2026.xlsx": one row per entry a biller saves
       Payment posting   "Payment posting Production - …": one row per claim the posting desk works
-      Submission        submissions and the 48-hour rechecks, in the team's Production Format Conso layout
+      Submission        submissions, in the team's Production Format Conso layout
       Rejections        rejected claims worked by the Rejections person
 ```
 
@@ -51,7 +51,7 @@ rows in another layout earlier in the month gets a new tab, so no tab mixes two 
   is the file's own, otherwise the same key as the AR file (patient, DOS, payer, CPT). The person types **Inventory
   Status**, **Bucket**, **Claim Type** and **Type** in the Completed form (free text with suggestions for now; Type left
   empty takes the inventory file's; Claim Type starts from the biller's SAAG action), and the comment is the Comment
-  column. Pending, Need assistance and the rechecks write their own status, bucket and comment.
+  column. Pending, and Need assistance write their own status, bucket and comment.
 - **Payment posting** is one row per claim with what the poster enters in the Completed form from the EOB / ERA:
   Check / EFT #, Check / EFT date, Payment type, Posted date, Allowed, Paid, Adjustment and its reason (e.g. CO-45),
   Deductible, Co-insurance, Co-pay and Write-off (all optional but the check number and posted date), next to what

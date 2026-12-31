@@ -1,5 +1,5 @@
 /* suite37: regression checks for the bug-test fixes (desks, hand-offs and their TAT): the life of a claim through Payment
-   posting, Submission, Rejections and the recheck, the desk dashboard, the TAT tallies and the OneDrive rows. Each check names
+   posting, Submission, Rejections, the desk dashboard, the TAT tallies and the OneDrive rows. Each check names
    the finding it guards. A made-up roster and a fake Microsoft Graph; made-up data only. */
 import { makeRig } from "./rig.mjs";
 const results = []; let section = "";
@@ -122,41 +122,17 @@ const save = async (who, id, saag, extra = {}) => { await call(who, "queue.open"
 const postIt = async (id) => call(PI, "handoffs.close", { id: (await openH(id, "posting")).id, outcome: "complete", proof: { date: nowIso(), ref: "CHK-1", allowed: "80", paid: "80", adjustment: "20" }, note: "Posted" });
 const submitIt = async (who, id, dept = "submission") => call(who, "handoffs.close", { id: (await openH(id, dept)).id, outcome: "complete", proof: { date: nowIso(), ref: "B-1", mode: "Portal", ...(dept === "rejection" ? { code: "Taxonomy missing" } : {}) }, note: "Sent" });
 
-await part("C-03: a recheck marked Need assistance leaves a claim Posting closed as it is", async () => {
+await part("C-03: a claim submitted, then paid and posted, stays Posting Closed with nothing left open", async () => {
   setNow(IST(2026, 11, 10, 10, 0));
-  const ids = await give("Arun Agent", 3);
-  const posted = async (id) => { const c = await claim(id), g = await call(AR, "claims.get", { id }); return c.state === "closed" && c.handoff_status === "posted" && c.last_bucket === "Closed" && c.last_effective === "Posting Closed" && g.claim.locked; };
-  for (const id of ids) {
-    setNow(IST(2026, 11, 10, 10, 0));
-    await save(AR, id, SAAG.resub); await submitIt(QU, id);
-    await call(AR, "attachments.add", { claim_id: id, name: "eob.pdf", type: "application/pdf", data: PDF });
-    await call(AR, "queue.complete", { id, saag: SAAG.post, note: NOTE("Payment found on the portal, EOB attached"), rework: true });
-    await postIt(id);
-  }
-  setNow(IST(2026, 11, 12, 12, 0));   // the recheck is open now
-  await sql("DELETE FROM user_notices");
-  let rc = await openH(ids[0], "subcheck");
-  let r = await T(() => call(QU, "handoffs.close", { id: rc.id, outcome: "back", reason: "Payer has no record yet", note: "Payer portal shows no claim on file yet" }));
-  ok("C-03: Need assistance from AR on the recheck is saved", r.ok && (await row1("SELECT status FROM handoffs WHERE id = ?", rc.id)).status === "back", r);
-  ok("C-03: ...the posted claim stays closed, Posting Closed, bucket Closed, read only", await posted(ids[0]), await brief(ids[0]));
-  ok("C-03: ...it is not put back on the biller's list (not first up, no follow-up today)", (await claim(ids[0])).first_up === 0 && (await claim(ids[0])).follow_up_on === "", await brief(ids[0]));
-  ok("C-03: ...and nobody is told it is back on their list", !(await rows("SELECT text FROM user_notices")).some((n) => /back to you|first on your list/.test(n.text)), await rows("SELECT text FROM user_notices"));
-  const ev = await row1("SELECT data_json FROM claim_events WHERE claim_id = ? AND kind = 'handoff_back'", ids[0]);
-  ok("C-03: ...the history says the claim stays closed (not 'on the biller's list today')", ev && JSON.parse(ev.data_json).kept === "closed", ev);
-  rc = await openH(ids[1], "subcheck");
-  r = await T(() => call(QU, "handoffs.close", { id: rc.id, outcome: "client", reason: "Need signature or documents", note: "Need the signed form from the office" }));
-  ok("C-03: Need assistance from client on the recheck keeps the claim Posting Closed and read only", r.ok && await posted(ids[1]), [r, await brief(ids[1])]);
-  r = await T(() => call(QU, "handoffs.close", { id: rc.id, outcome: "resume", note: "The office sent the form" }));
-  ok("C-03: ...and Client answered leaves it so too", r.ok && await posted(ids[1]), [r, await brief(ids[1])]);
-  // the same mistake in the sibling path: a rejected recheck on a posted claim goes to Rejections; Rejections resubmitting it kept
-  // the claim closed but lifted the lock (handoff_status 'submitted')
-  rc = await openH(ids[2], "subcheck");
-  r = await T(() => call(QU, "handoffs.close", { id: rc.id, outcome: "rejected", reason: "Taxonomy missing", note: "Payer rejected it for the taxonomy" }));
-  ok("C-03: a rejected recheck on a posted claim goes to Rejections and leaves the claim posted", r.ok && !!(await openH(ids[2], "rejection")) && await posted(ids[2]), r);
-  { const told = (await rows("SELECT text FROM user_notices WHERE kind = 'rejected'")).filter((n) => /rejected again at its recheck \(Taxonomy missing\) and went to Rejections to correct and resubmit\. Email .+ about it\./.test(n.text));
-    ok("C-03: the client's team lead is told in the bell to email the client (claim number only)", told.length >= 1 && !/Testpatient|patient/i.test(told[0].text), told); }
-  r = await T(() => submitIt(RX, ids[2], "rejection"));
-  ok("C-03: ...Rejections resubmitting it keeps the claim Posting Closed and read only", r.ok && await posted(ids[2]), [r, await brief(ids[2])]);
+  const [id] = await give("Arun Agent", 1);
+  await save(AR, id, SAAG.resub); await submitIt(QU, id);
+  await call(AR, "attachments.add", { claim_id: id, name: "eob.pdf", type: "application/pdf", data: PDF });
+  await call(AR, "queue.complete", { id, saag: SAAG.post, note: NOTE("Payment found on the portal, EOB attached"), rework: true });
+  await postIt(id);
+  setNow(IST(2026, 11, 12, 12, 0));
+  const c = await claim(id), g = await call(AR, "claims.get", { id });
+  ok("C-03: Posting Closed, bucket Closed, read only", c.state === "closed" && c.handoff_status === "posted" && c.last_bucket === "Closed" && c.last_effective === "Posting Closed" && g.claim.locked, await brief(id));
+  ok("C-03: ...and no Submission follow-up is waiting (2.305.0)", !(await hos(id)).some((h) => h.dept === "subcheck" || ["pending", "assigned", "client"].includes(h.status)), await hos(id));
 });
 
 await part("C-11: an entry edited into Need to Post or Need to Resubmit sends the claim to the desk, as a first save does", async () => {
@@ -247,20 +223,17 @@ await part("C-04: a team lead's Close, Exclude or Reopen does not reach a claim 
   await call(QU, "handoffs.close", { id: (await openH(a, "submission")).id, outcome: "back", reason: "Missing claim data", note: "Need the NPI on line two" });
   r = await T(() => call(TI, "claims.setState", { ids: [a], state: "closed" }));
   ok("C-04: after the desk sends it back the team lead can close it", r.ok && r.r.changed === 1 && r.r.at_desk === 0 && (await claim(a)).state === "closed", r);
-  // a claim back with the biller, with only its recheck open, can be closed; the recheck then never opens it again
+  // a claim back with the biller after Submission can be closed or excluded, and nothing opens it again
   await save(AR, d, SAAG.resub); await submitIt(QU, d);
   r = await T(() => call(TI, "claims.setState", { ids: [d], state: "closed" }));
-  ok("C-04: a claim back with the biller (only the recheck open) can be closed", r.ok && r.r.changed === 1 && (await claim(d)).state === "closed", r);
+  ok("C-04: a claim back with the biller after Submission can be closed", r.ok && r.r.changed === 1 && (await claim(d)).state === "closed", r);
   setNow(IST(2026, 11, 12, 12, 0));
-  r = await T(async () => call(QU, "handoffs.close", { id: (await openH(d, "subcheck")).id, outcome: "back", reason: "Payer has no record yet", note: "Payer portal shows no claim on file yet" }));
-  ok("C-04: ...and the recheck marked Need assistance from AR leaves it closed, with the team lead's reason", r.ok && (await claim(d)).state === "closed" && (await claim(d)).state_reason === "Closed by supervisor" && (await claim(d)).first_up === 0, await brief(d));
-  // an excluded claim is left alone by its recheck too
+  ok("C-04: ...and stays closed two days later, with the team lead's reason and nothing open", (await claim(d)).state === "closed" && (await claim(d)).state_reason === "Closed by supervisor" && (await claim(d)).first_up === 0 && !(await hos(d)).some((h) => h.dept === "subcheck" || ["pending", "assigned", "client"].includes(h.status)), await brief(d));
   setNow(IST(2026, 11, 10, 11, 0));
   await save(AR, e, SAAG.resub); await submitIt(QU, e);
   await call(TI, "claims.setState", { ids: [e], state: "excluded" });
   setNow(IST(2026, 11, 12, 13, 0));
-  r = await T(async () => call(QU, "handoffs.close", { id: (await openH(e, "subcheck")).id, outcome: "back", reason: "Payer has no record yet", note: "Payer portal shows no claim on file yet" }));
-  ok("C-04: an excluded claim stays excluded when its recheck is marked Need assistance from AR", r.ok && (await claim(e)).state === "excluded" && (await claim(e)).state_reason === "Excluded by supervisor", await brief(e));
+  ok("C-04: an excluded claim stays excluded after Submission, with nothing open", (await claim(e)).state === "excluded" && (await claim(e)).state_reason === "Excluded by supervisor" && !(await hos(e)).some((h) => h.dept === "subcheck" || ["pending", "assigned", "client"].includes(h.status)), await brief(e));
 });
 
 await part("C-22 / D-13: a hand-off can be given only to people of its desk who can work the client", async () => {
@@ -318,7 +291,7 @@ await part("C-05: a hand-off waiting on the client follows a new responsible per
   ok("C-05: ...the new person sees it under Waiting on client", (await call(OT, "handoffs.list", { view: "client" })).rows.some((r) => r.id === waiting.id));
   ok("C-05: ...it is off the old person's list and badge", !(await call(PI, "handoffs.list", { view: "client" })).rows.some((r) => r.id === waiting.id) && (await call(PI, "handoffs.count")).n <= n0 - 2, [n0, (await call(PI, "handoffs.count")).n]);
   ok("C-05: ...and the new person can resume it when the client answers", (await T(() => call(OT, "handoffs.close", { id: waiting.id, outcome: "resume", note: "The office sent the EOB" }))).ok && (await row1("SELECT status FROM handoffs WHERE id = ?", waiting.id)).status === "pending");
-  // Submission the same way, and a recheck waiting on the client follows a new follow-up person
+  // Submission the same way
   await save(AR, d, SAAG.resub);
   const hs = await openH(d, "submission");
   await call(QU, "handoffs.close", { id: hs.id, outcome: "client", reason: "Need signature or documents", note: "Need the signed form from the office" });
@@ -326,14 +299,7 @@ await part("C-05: a hand-off waiting on the client follows a new responsible per
   ok("C-05: Submission: the hand-off waiting on the client moves to the new Submission person", (await lead(hs.id)) === U("Rex Reject").id, await lead(hs.id));
   await call(RX, "handoffs.close", { id: hs.id, outcome: "resume", note: "Form received" });
   await submitIt(RX, d);
-  setNow(IST(2026, 11, 12, 12, 0));
-  const rc = await openH(d, "subcheck");
-  await call(RX, "handoffs.close", { id: rc.id, outcome: "client", reason: "Need signature or documents", note: "The payer asks for the signed form again" });
-  await A("clients.saveResponsibility", { client_id: sun.id, dept: "subcheck", mode: "person", lead: U("Quin Submit").id });
-  const rc2 = await row1("SELECT lead_id, assigned_to, status FROM handoffs WHERE id = ?", rc.id);
-  ok("C-05: a recheck waiting on the client moves to the new follow-up person", rc2.lead_id === U("Quin Submit").id && rc2.assigned_to === U("Quin Submit").id && rc2.status === "client", rc2);
   // back to the usual desks for the sections after this one
-  await sql("UPDATE clients SET submission_check_mode = '', submission_check_person = NULL WHERE id = ?", sun.id);
   await setDesk("posting", "Pia Poster", "Otto Poster"); await setDesk("submission", "Quin Submit");
 });
 
@@ -356,7 +322,7 @@ await part("C-06: two different choices on one hand-off at the same moment: the 
   h = await openH(b, "submission");
   rs = await Promise.all([T(() => call(RX, "handoffs.close", { id: h.id, ...CLIENT })), T(() => call(QU, "handoffs.close", { id: h.id, ...DONE() }))]);
   st = (await row1("SELECT status FROM handoffs WHERE id = ?", h.id)).status; c = await claim(b);
-  ok("C-06: Need assistance from client and Completed at once: one is accepted", rs.filter((r) => r.ok).length === 1 && (st === "client" ? c.state === "in_process" && !(await openH(b, "subcheck")) : st === "complete" && c.handoff_status === "submitted" && c.last_bucket === "Payer"), [rs.map((r) => r.ok || r.e), st, await brief(b)]);
+  ok("C-06: Need assistance from client and Completed at once: one is accepted", rs.filter((r) => r.ok).length === 1 && (st === "client" ? c.state === "in_process" && !(await hos(b)).some((h) => h.dept === "subcheck") : st === "complete" && c.handoff_status === "submitted" && c.last_bucket === "Payer"), [rs.map((r) => r.ok || r.e), st, await brief(b)]);
   // one request lands just after the other (the admin's is quicker through sign-in): the page says where the hand-off stood on the
   // person's screen (seen), and a choice made on an old screen is refused
   h = await openH(d, "submission");
@@ -400,8 +366,7 @@ await part("C-09: a claim at a desk that the team lead's review gives to another
   ok("C-09: ...Work the next claim opens it for her", nx.claim && nx.claim.id === a, nx.claim && nx.claim.claim_no);
   const told = await rows("SELECT user_id, text FROM user_notices WHERE text LIKE '%submitted claim%'");
   ok("C-09: ...the desk's notice goes to her (not the first biller) and says so", told.length === 1 && told[0].user_id === U("Bela Agent").id && /first on your list now/.test(told[0].text), told);
-  const rc = (await hos(a)).find((x) => x.dept === "subcheck");
-  ok("C-09: ...and the recheck is hers on My day", rc && rc.biller_id === U("Bela Agent").id && (await call(BE, "handoffs.myRechecks")).rows.some((x) => x.id === rc.id) && !(await call(AR, "handoffs.myRechecks")).rows.some((x) => x.id === rc.id), rc && rc.biller_id);
+  ok("C-09: ...and no Submission follow-up is made for anyone", !(await hos(a)).some((h) => h.dept === "subcheck" || ["pending", "assigned", "client"].includes(h.status)), await hos(a));
   // not reviewed: Submission finishing keeps the usual 15-day follow-up with the first biller
   await save(AR, b, SAAG.resub);
   r = await T(() => submitIt(QU, b)); c = await claim(b);
@@ -493,7 +458,7 @@ await part("C-15 / E-10 / D-06: text written to the OneDrive Excel files is neve
   ok("C-15: worker.js sends cell values to Graph only through writeRange", (src.match(/"PATCH",[^\n]*\{ values/g) || []).length === 1 && /const writeRange = [^\n]*row\.map\(xlText\)/.test(src), (src.match(/"PATCH",[^\n]*\{ values/g) || []).length);
 });
 
-await part("C-07: the 48-hour recheck is not a second claim received and submitted on the desk dashboard", async () => {
+await part("C-07: a submitted claim is counted once on the desk dashboard, and a rejected one is a new claim received", async () => {
   // a week of its own (Mon 16 Nov), so the dates of the dashboard hold only this section's work
   setNow(IST(2026, 11, 16, 10, 0));
   const dash = () => call(TI, "handoffs.dashboard", { dept: "submission", client_id: sun.id, from_ms: IST(2026, 11, 16, 0, 0), to_ms: Date.now() });
@@ -502,18 +467,17 @@ await part("C-07: the 48-hour recheck is not a second claim received and submitt
   await save(AR, a, SAAG.resub); await save(AR, b, SAAG.resub);
   setNow(IST(2026, 11, 16, 14, 0));   // submitted after 4 working hours
   await submitIt(QU, a); await submitIt(QU, b);
-  setNow(IST(2026, 11, 18, 15, 0));   // the rechecks opened at 14:00; the biller accepts one, the other is rejected again
-  await call(AR, "handoffs.close", { id: (await openH(a, "subcheck")).id, outcome: "complete", proof: { date: nowIso() }, note: "" });
+  setNow(IST(2026, 11, 18, 15, 0));   // two days later
   let d = await dash(), t = d.totals;
-  ok("C-07: two claims sent and submitted, one recheck accepted: Received 2 and Submitted 2 (not 4 and 3)", t.received === 2 && t.completed === 2 && t.done === 2 && t.met === 2, { received: t.received, completed: t.completed, done: t.done, met: t.met });
+  ok("C-07: two claims sent and submitted: Received 2 and Submitted 2", t.received === 2 && t.completed === 2 && t.done === 2 && t.met === 2, { received: t.received, completed: t.completed, done: t.done, met: t.met });
   ok("C-07: ...the average time to complete is the submissions' own (4 working hours)", t.avg_hours === 4, t.avg_hours);
-  ok("C-07: ...By person lists the Submission person, not the AR biller who accepted the recheck", !d.by_person.some((p) => p.name === "Arun Agent") && d.by_person.some((p) => p.name === "Quin Submit" && p.completed === 2 && p.done === 2 && p.avg_hours === 4), d.by_person);
+  ok("C-07: ...By person lists the Submission person, not the AR biller", !d.by_person.some((p) => p.name === "Arun Agent") && d.by_person.some((p) => p.name === "Quin Submit" && p.completed === 2 && p.done === 2 && p.avg_hours === 4), d.by_person);
   const bc = d.by_client.find((x) => x.client_name === sun.name) || {};
   ok("C-07: ...By client and By day count the same two", bc.received === 2 && bc.completed === 2 && bc.done === 2 && d.by_day.reduce((n, x) => n + x.received, 0) === 2 && d.by_day.reduce((n, x) => n + x.done, 0) === 2, [bc, d.by_day]);
-  ok("C-07: the recheck still open is still counted under Open now", t.open_now === open0 + 1, [open0, t.open_now]);
-  await call(AR, "handoffs.close", { id: (await openH(b, "subcheck")).id, outcome: "rejected", reason: "Taxonomy missing", note: "Payer rejected it for the taxonomy again" });
+  ok("C-07: nothing of the two is left under Open now", t.open_now === open0, [open0, t.open_now]);
+  await call(AR, "queue.open", { id: b });
+  await call(AR, "queue.complete", { id: b, saag: SAAG.rej, note: NOTE("Payer rejected it for the taxonomy again"), desk: true, rework: true });
   d = await dash(); t = d.totals;
-  ok("C-07: a recheck rejected again still shows as 'rejected on recheck' and in the rejections by code", t.rejected === 1 && d.rejections.total === 1 && d.rejections.by_code[0].name === "Taxonomy missing", [t.rejected, d.rejections]);
   ok("C-07: ...and the Rejections task it opens is a claim received (the desk's own work)", t.received === 3 && t.completed === 2, { received: t.received, completed: t.completed });
 });
 
@@ -634,26 +598,6 @@ await part("C-16: an open rejection is at the top of the desk's Open list", asyn
   await A("clients.saveResponsibility", { client_id: sun.id, dept: "rejection", mode: "person", lead: U("Rex Reject").id });
 });
 
-await part("C-17: a recheck cannot be marked before it opens", async () => {
-  setNow(IST(2026, 11, 10, 10, 0));
-  const [a] = await give("Arun Agent", 1);
-  await save(AR, a, SAAG.resub); await submitIt(QU, a);
-  const rc = await openH(a, "subcheck");
-  setNow(IST(2026, 11, 10, 10, 30));
-  let r = await T(() => call(AR, "handoffs.close", { id: rc.id, outcome: "complete", proof: { date: nowIso() }, note: "" }));
-  ok("C-17: Accepted 30 minutes after submitting is refused, with when it opens", !r.ok && /This recheck opens Nov 12, 10:00 IST/.test(r.e), r);
-  r = await T(() => call(AR, "handoffs.close", { id: rc.id, outcome: "rejected", reason: "Taxonomy missing", note: "Payer rejected it for the taxonomy" }));
-  const r2 = await T(() => call(QU, "handoffs.close", { id: rc.id, outcome: "back", reason: "Payer has no record yet", note: "Payer portal shows no claim on file yet" }));
-  ok("C-17: ...so are Rejected again and Need assistance", !r.ok && /opens Nov 12/.test(r.e) && !r2.ok && /opens Nov 12/.test(r2.e), [r, r2]);
-  ok("C-17: ...the recheck is still open, and My day says it opens later (no buttons until then)", (await row1("SELECT status FROM handoffs WHERE id = ?", rc.id)).status === "assigned" && (await call(AR, "handoffs.myRechecks")).rows.some((x) => x.id === rc.id && x.open === false));
-  const strangers = await T(() => call(CY, "handoffs.close", { id: rc.id, outcome: "complete", proof: { date: nowIso() } }));
-  ok("C-17: someone who may not mark it is still told so first", !strangers.ok && strangers.status === 403, strangers);
-  setNow(IST(2026, 11, 12, 10, 5));   // it opened at 10:00 (48 working hours)
-  ok("C-17: once it opens My day offers it", (await call(AR, "handoffs.myRechecks")).rows.some((x) => x.id === rc.id && x.open === true));
-  r = await T(() => call(AR, "handoffs.close", { id: rc.id, outcome: "complete", proof: { date: nowIso() }, note: "" }));
-  ok("C-17: ...and Accepted is saved", r.ok && (await row1("SELECT status FROM handoffs WHERE id = ?", rc.id)).status === "complete", r);
-});
-
 await part("C-18: the red past-TAT bar names the person's own tab", async () => {
   // the page's bars (their text is in the page code; the browser check repro-C-18.js drives the real page)
   const app = (await import("fs")).readFileSync(new URL("../../app/app.jsx", import.meta.url), "utf8");
@@ -711,13 +655,13 @@ await part("B-09: 'Desks past the client's TAT' counts what the scorecard counts
   const [a, b] = await give("Cyra Agent", 2, lake);
   await call(CY, "attachments.add", { claim_id: a, name: "eob.pdf", type: "application/pdf", data: PDF }); await save(CY, a, SAAG.post);
   await call(LX, "handoffs.close", { id: (await openH(a, "posting")).id, outcome: "client", reason: "Need EOB / ERA from the client", note: "Asked the office for the EOB copy" });
-  // a recheck after a submission, past its own TAT (made directly: Lakeview has no Submission desk in this suite)
+  // an old Submission follow-up not taken off yet (made directly): never counted
   await sql("INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by_name, due_at, available_at, lead_id, assigned_to) VALUES ('b09-recheck', ?, ?, 'subcheck', 'assigned', ?, 'Lex Lakepost', ?, ?, ?, ?)",
     b, lake.id, IST(2026, 11, 26, 10, 0), IST(2026, 12, 1, 12, 0), IST(2026, 11, 30, 10, 0), U("Cyra Agent").id, U("Cyra Agent").id);
-  setNow(IST(2026, 12, 3, 12, 0));   // the posting task (due Dec 2, 10:00) and the recheck (due Dec 1, 12:00) are both past
+  setNow(IST(2026, 12, 3, 12, 0));   // the posting task (due Dec 2, 10:00) and the old follow-up (due Dec 1, 12:00) are both past
   const inv = await call(LL0(), "inventory.status", { client_id: lake.id, today: nowIso() });
   const chk = (inv.checks || []).find((x) => x.key === "desk") || {}, card = (inv.insights || []).find((x) => /desk task/.test(x.short || "")) || {};
-  ok("B-09: the check counts the Payment posting task waiting on the client (its clock keeps running), and not the recheck", chk.now === "1" && chk.ok === false && /^1 at Posting\./.test(card.text || "") && !/Submission/.test(card.text || ""), [chk, card.text]);
+  ok("B-09: the check counts the Payment posting task waiting on the client (its clock keeps running), and not the old follow-up", chk.now === "1" && chk.ok === false && /^1 at Posting\./.test(card.text || "") && !/Submission/.test(card.text || ""), [chk, card.text]);
   ok("B-09: the do-first card says it is at Posting and counts against the Posting TAT only (nothing at Submission)", card.text === "1 at Posting. It counts against the Posting TAT on the scorecard." && card.short === "1 desk task past the TAT", card);
   const ex = await call(LL0(), "sla.extras", { client_id: lake.id, from: "2026-12-01", to: "2026-12-31", today: nowIso() });
   ok("B-09: ...which is what the scorecard counts: Posting missed 1, nothing due at Submission", ex.tat.posting.missed === 1 && ex.tat.submission.due === 0, [ex.tat.posting, ex.tat.submission]);
@@ -792,41 +736,6 @@ await part("N-01: a team lead cannot unlock a claim Posting closed", async () =>
   r = await T(() => call(TI, "claims.setState", { ids: [d, e], state: "open" }));
   ok("N-01: Reopen on several at once: the claim the team lead closed reopens, the posted one stays, and the answer says 1 stayed", r.ok && r.r.changed === 1 && r.r.posted === 1 && (await claim(e)).state === "open" && await locked(d), [r, await brief(d)]);
   ok("N-01: ...and no 'State changed' line on the posted claim", !(await rows("SELECT id FROM claim_events WHERE claim_id = ? AND kind = 'state'", d)).length);
-});
-
-await part("N-02: a rejected recheck with nobody to resubmit leaves a closed claim closed, and says where the rejection went", async () => {
-  setNow(IST(2027, 1, 11, 10, 0));
-  const CLOSE = { status: "Claim Paid", sub_status: "Already Posted", action: "Moved To Closed/Non Workable", bucket: "Closed", effective: "Processing-Closed" };
-  const [a, b, d, e] = await give("Arun Agent", 4);
-  for (const id of [a, b, d, e]) { await save(AR, id, SAAG.resub); await submitIt(QU, id); }
-  // the team lead closes one, the biller closes one with a closing entry, the team lead excludes one; one stays with the biller
-  await call(TI, "claims.setState", { ids: [a], state: "closed" });
-  await call(AR, "queue.open", { id: b }); await call(AR, "queue.complete", { id: b, saag: CLOSE, note: NOTE("Already posted, nothing left to work"), rework: true });
-  await call(TI, "claims.setState", { ids: [d], state: "excluded" });
-  const before = { [a]: await claim(a), [b]: await claim(b), [d]: await claim(d) };
-  // nobody is set for Rejections or Submission any more
-  await sql("UPDATE clients SET rejection_mode = '', submission_mode = '' WHERE id = ?", sun.id);
-  try {
-    setNow(IST(2027, 1, 13, 12, 0));   // the rechecks opened at 10:00
-    const reject = async (id) => T(async () => call(QU, "handoffs.close", { id: (await openH(id, "subcheck")).id, outcome: "rejected", reason: "Taxonomy missing", note: "Payer rejected it for the taxonomy" }));
-    const ra = await reject(a), rb = await reject(b), rd = await reject(d), re = await reject(e);
-    const same = async (id) => { const c = await claim(id), c0 = before[id]; return c.state === c0.state && c.state_reason === c0.state_reason && c.follow_up_on === c0.follow_up_on && c.first_up === c0.first_up; };
-    ok("N-02: a claim the team lead closed stays closed, with its reason, when the recheck is rejected", ra.ok && await same(a) && (await claim(a)).state === "closed", await brief(a));
-    ok("N-02: a claim the biller closed with a closing entry stays closed", rb.ok && await same(b) && (await claim(b)).state === "closed", await brief(b));
-    ok("N-02: an excluded claim stays excluded", rd.ok && await same(d) && (await claim(d)).state === "excluded", await brief(d));
-    ok("N-02: the answer says where it went: nowhere, the claim stays closed (for the toast)", ra.r && ra.r.went === "kept" && rb.r.went === "kept" && rd.r.went === "kept", [ra.r, rb.r, rd.r]);
-    const ev = await row1("SELECT data_json FROM claim_events WHERE claim_id = ? AND kind = 'handoff_rejected' ORDER BY at DESC LIMIT 1", a);
-    ok("N-02: ...the history keeps the rejection and says the claim stays closed (not 'back on the biller's list')", ev && JSON.parse(ev.data_json).kept === "closed" && JSON.parse(ev.data_json).resent === false && (await row1("SELECT status FROM handoffs WHERE claim_id = ? AND dept = 'subcheck'", a)).status === "rejected", ev);
-    ok("N-02: a claim still with the biller goes back on the biller's list today, as before, and the answer says so", re.ok && re.r.went === "biller" && (await claim(e)).state === "assigned" && (await claim(e)).follow_up_on === nowIso(), [re.r, await brief(e)]);
-  } finally { await A("clients.saveResponsibility", { client_id: sun.id, dept: "submission", mode: "person", lead: U("Quin Submit").id }); await A("clients.saveResponsibility", { client_id: sun.id, dept: "rejection", mode: "person", lead: U("Rex Reject").id }); }
-  // with a Rejections person set, an excluded claim also stays excluded (the Rejections task is still made), and the answer names the desk
-  setNow(IST(2027, 1, 18, 10, 0));
-  const [f] = await give("Arun Agent", 1);
-  await save(AR, f, SAAG.resub); await submitIt(QU, f);
-  await call(TI, "claims.setState", { ids: [f], state: "excluded" });
-  setNow(IST(2027, 1, 20, 12, 0));
-  const rf = await T(async () => call(QU, "handoffs.close", { id: (await openH(f, "subcheck")).id, outcome: "rejected", reason: "Taxonomy missing", note: "Payer rejected it for the taxonomy" }));
-  ok("N-02: with a Rejections person set: the Rejections task is made, an excluded claim stays excluded, and the answer says Rejections", rf.ok && rf.r.went === "rejection" && !!(await openH(f, "rejection")) && (await claim(f)).state === "excluded", [rf, await brief(f)]);
 });
 
 await part("N-03: Inventory status keeps the minus sign of a credit", async () => {
