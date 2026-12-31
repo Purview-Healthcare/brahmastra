@@ -46,6 +46,16 @@ S("2. EV supervisor on the client card only");
 S("3. No EV at all");
 { const s = await CA("people.scopes"); ok("an AR team lead who is on no EV card has no EV", s.own === "ar" && s.n.ev === 0, s); }
 
+S("4. A verifier put on the client with no work yet (owner, 31 Dec 2026: 12 of 16 people on Live)");
+{ feed.push(p("V2", "Vera Verifier", "Eligibility Verification", "Mona Manager"), p("V3", "Otto Verifier", "Eligibility Verification", "Mona Manager", "Agent", "Another Project"), p("V4", "Nora Verifier", "Eligibility Verification", "Mona Manager"));
+  await A("roster.syncShastra"); const id = Object.fromEntries((await rows("SELECT id, name FROM users")).map((u) => [u.name, u.id]));
+  await sql("UPDATE clients SET team_off_json = ? WHERE id = ?", JSON.stringify([id["Nora Verifier"]]), sun.id);
+  const names = (l) => l.map((r) => r.name).sort().join();
+  const l = await BE("live.people", { scope: "ev" }); ok("Live shows them; not one of another project, nor one taken off the client", names(l.rows) === "Vera Verifier,Vic Verifier", names(l.rows));
+  const all = await BE("live.people", { scope: "all" }), n = all.rows.map((r) => r.name); ok("All my people too, each once, with the AR person", ["Bina Agent", "Vera Verifier", "Vic Verifier"].every((x) => n.filter((y) => y === x).length === 1), n);
+  const t = await BE("team.targets", {}); ok("Manage > Team has the same people", names(t.rows.filter((r) => r.desk === "ev")) === "Vera Verifier,Vic Verifier", names(t.rows));
+  const c = await CA("live.people", { scope: "ev" }); ok("a team lead on no EV card still sees none", c.rows.length === 0, names(c.rows)); }
+
 const failed = results.filter((r) => !r.pass);
 console.log(`\n==== ${results.length - failed.length} passed, ${failed.length} failed of ${results.length}`);
 process.exit(failed.length ? 1 : 0);

@@ -4386,7 +4386,7 @@ function LivePeople({ ctx, scope, clientId, setClientId }) {
     <ErrorBox error={q.error} />
     {d.shastra !== "ok" && <div className="small muted">{SH_OFF_NOTE[d.shastra] || "Purview Shastra status shows once its live feed answers."}</div>}
     <div className="grid dash-k6">
-      <Kpi tone="accent" label="People" value={fmtInt(t.people)} sub={scope === "all" ? "everyone who reports to you" : SCOPE_NAME[scope]} />
+      <Kpi tone="accent" label="People" value={fmtInt(t.people)} sub={scope === "all" ? "report to you or work your clients" : SCOPE_NAME[scope]} />
       <Kpi label="Working now" value={<span className="teal-ink">{fmtInt(t.working)}</span>} sub={fmtInt(t.not_started) + " not started yet"} />
       <Kpi label="Idle now" value={<span className={t.idle ? "red-ink" : ""}>{fmtInt(t.idle)}</span>} sub="no work seen for 30 minutes" tone={t.idle ? "bad" : undefined} />
       <Kpi label="Out today" value={fmtInt(t.out)} sub="leave, or marked out" />
