@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.310.0";
+const VERSION = "2.311.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -14956,7 +14956,22 @@ const WFT_REVIEW_CLIENT = ["The AR team lead's review sends a claim to client as
   await X.as("sl", "handoffs.close", { id: h.id, outcome: "complete", note: "Test: submitted", proof: { date: X.today, ref: "TEST-BATCH-2", mode: "Electronic" } });
   const e = ((await X.claims()).i || [])[0] || {}; X.check("Submitted after the client answered", e.handoff_status === "submitted", e.handoff_status);
 }];
-const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_REWORK_DESK, WFT_AR_ROWS, WFT_CLOSE, WFT_AR_ROW_DONE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_REWORK, WFT_LAST, WFT_REVIEW_CLIENT];
+/* REC item 5 (2.298.0): a claim the AR team lead sends back to a desk (Return to biller › Submission; Review › Back to the department
+   works the same way) is on that desk and a new row of its ledger this month, saying who sent it and what to do */
+const WFT_BACK_DESK = ["The AR team lead sends a claim back to Submission: on the desk and in its ledger", async (X, env) => {
+  const c = ((await X.claims()).i || [])[0]; if (!c) throw new Error("The claim to send back is not in AR");
+  if (!X.w.backDesk) {
+    await X.as("al", "attention.returnToBiller", { id: c.id, where: "submission", reason: "Test: it went to the wrong payer", todo: "Test: resubmit it to the right payer", today: X.today });
+    X.w.backDesk = 1; X.w.since = Date.now(); const l0 = await X.lg(); if (l0) await run(env, "UPDATE ledgers SET last_sync_at = NULL WHERE id = ?", l0.id);
+  }
+  X.check("The Submission desk has it again", (await wftDesk(X, "sl", "submission")).some((r) => r.claim_id === c.id));
+  const lg = await X.lg(); if (!lg || lg.month !== X.today.slice(0, 7)) { X.w.notes.push("Sent back to a desk: the ledger row is tried when this month has a ledger."); return; }
+  const said = (r) => /^Returned by .+: Test: resubmit it to the right payer/.test(xlStr(r.Comment) || xlStr(r["AR Notes"]));
+  const rows = (await X.excel(lg)).filter((r) => xlStr(r["Patient name"]) === WFT_CLAIMS.i[0] && said(r));
+  if (!rows.length && Date.now() - X.w.since < WFT_READ_MS) return WFT_WAIT("Waiting for the claim sent back to be in the Submission ledger");
+  X.check("A new row of the Submission ledger, saying who sent it back and what to do", rows.length === 1, rows.length);
+}];
+const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_REWORK_DESK, WFT_AR_ROWS, WFT_CLOSE, WFT_AR_ROW_DONE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_REWORK, WFT_LAST, WFT_REVIEW_CLIENT, WFT_BACK_DESK];
 /* a client's own columns, on the real Excel (owner, 30 Dec 2026: a column taken off and two drop downs added did not show in the file) */
 const WFT_COLS = ["A column off, two drop downs added: in the Excel", async (X, env) => {
   const lg = await X.lg(), tok = await graphAppToken(env);
