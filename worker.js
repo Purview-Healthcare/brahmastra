@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.316.0";
+const VERSION = "2.317.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -14693,9 +14693,10 @@ async function wftMake(env, way) {
 }
 /* everything of the test clients and people goes: every table with a client, claim, ledger or person column, by the test ids only. The audit
    log stays (it is never deleted from), and so do the settings. Then the clients' own folders in OneDrive. */
-async function wftWipe(env) {
+async function wftWipe(env, hold = async () => {}) {
   const left = [], ids = wftIds(), people = Object.keys(WFT_PEOPLE).map(wftUid), cls = await all(env, `SELECT id, name, od_drive_id, od_folder_id FROM clients WHERE id IN ${IN_LIST}`, listArg(ids));
   if (env.MS_CLIENT_SECRET) for (const c of cls) if (c.od_drive_id && c.od_folder_id) {
+    await hold();
     // only a folder that has the test client's own name
     try { const tok = await graphAppToken(env), at = `/drives/${encodeURIComponent(c.od_drive_id)}/items/${encodeURIComponent(c.od_folder_id)}`; let it = null;
       try { it = await graphCall(tok, "GET", at + "?$select=id,name"); } catch (e) { if (!/\(404/.test(String(e.message))) throw e; }
@@ -14703,9 +14704,10 @@ async function wftWipe(env) {
     catch (e) { if (!/\(404/.test(String(e.message))) left.push(`OneDrive folder of ${c.name}: ${errText(e)}`); }
   }
   if (left.length) return left;   // tried again at the next minute; the client's row knows where its folder is
+  await hold();
   const tables = (await all(env, "SELECT name, sql FROM sqlite_master WHERE type = 'table'")).filter((t) => /^[a-z][a-z0-9_]*$/.test(t.name) && !/^(sqlite_|_cf_|d1_|audit_log$|settings$|users$|clients$)/.test(t.name));
   const has = (t, c) => new RegExp("[(,\\s\"]" + c + "\"?\\s+(TEXT|INTEGER)", "i").test(String(t.sql || "")), st = [], CL = `SELECT id FROM claims WHERE client_id IN ${IN_LIST}`, LG = `SELECT id FROM ledgers WHERE client_id IN ${IN_LIST}`;
-  const own = [], last = [];
+  const own = [], last = []; let n1 = 0;
   for (const t of tables) {
     const n = t.name;
     if (has(t, "claim_id")) own.push([`DELETE FROM ${n} WHERE claim_id IN (${CL})`, listArg(ids)]);
@@ -14714,7 +14716,7 @@ async function wftWipe(env) {
     if (has(t, "user_id")) own.push([`DELETE FROM ${n} WHERE user_id IN ${IN_LIST}`, listArg(people)]);
   }
   if (tables.some((t) => t.name === "attachment_parts") && has(tables.find((t) => t.name === "attachment_parts"), "attachment_id")) st.push(["DELETE FROM attachment_parts WHERE attachment_id IN (SELECT id FROM attachments WHERE claim_id IN (" + CL + "))", listArg(ids)]);
-  for (const [sql, arg] of [...st, ...own, ...last, [`DELETE FROM clients WHERE id IN ${IN_LIST}`, listArg(ids)], [`DELETE FROM users WHERE id IN ${IN_LIST} AND source = 'test'`, listArg(people)], ["DELETE FROM auth_hits WHERE substr(k, 1, ?) = 'list:" + WFT_ID + "u-'", 5 + WFT_ID.length + 2]]) await run(env, sql, arg);
+  for (const [sql, arg] of [...st, ...own, ...last, [`DELETE FROM clients WHERE id IN ${IN_LIST}`, listArg(ids)], [`DELETE FROM users WHERE id IN ${IN_LIST} AND source = 'test'`, listArg(people)], ["DELETE FROM auth_hits WHERE substr(k, 1, ?) = 'list:" + WFT_ID + "u-'", 5 + WFT_ID.length + 2]]) { if (++n1 % 20 === 0) await hold(); await run(env, sql, arg); }
   for (const [n, c, l] of [["claims", "client_id", ids], ["ledgers", "client_id", ids], ["handoffs", "client_id", ids], ["clients", "id", ids], ["users", "id", people]]) { const r = await one(env, `SELECT COUNT(*) AS n FROM ${n} WHERE ${c} IN ${IN_LIST}`, listArg(l)); if (r.n) left.push(`${r.n} rows in ${n}`); }
   return left;
 }
@@ -15170,18 +15172,28 @@ async function wftDaily(env) {
 }
 /* the every-minute job: starts by itself for a release not tried yet, goes on with a run that is on, takes everything away at the end */
 const wftNew = (why, by) => ({ id: uuid(), version: VERSION, state: "running", at: Date.now(), why, by: by || "", ways: Object.fromEntries(Object.keys(WFT_WAYS).map((k) => [k, { step: 0, claims: {}, checks: [], bad: [], notes: [], doing: "" }])) });
+// what was wrong, kept in the list of runs: a run cut off by a new release leaves nothing else behind
+const wftBadLines = (r) => Object.entries(r.ways).flatMap(([k, w]) => [...w.checks.filter((c) => !c.ok).map((c) => `${k}: ${c.name}: ${c.note}`), ...w.bad.map((b) => `${k}: ${b.claim} ${b.col}: ${b.got}`)]).slice(0, 5).map((t) => t.slice(0, 300));
 const wftFailed = (r) => Object.values(r.ways).reduce((n, w) => n + w.bad.length + w.checks.filter((c) => !c.ok).length, 0);
+/* one at a time: the every-minute job starts again while the one before is still on, so whoever tests or cleans holds this. hold() says "still at it"
+   (after 3 minutes without it another run may go on) and stops a run that lost it, before it writes over the other's work */
+async function wftLock(env) {
+  let at = Date.now(); if (!changesOf(await run(env, "INSERT INTO settings (key, value_json) VALUES ('wft_lock', ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json WHERE CAST(settings.value_json AS INTEGER) < ?", String(at), at - 3 * 60000))) return null;
+  return { hold: async () => { const t = Date.now(); if (!changesOf(await run(env, "UPDATE settings SET value_json = ? WHERE key = 'wft_lock' AND value_json = ?", String(t), String(at)))) throw new Error("another run of the job goes on with it"); at = t; },
+    free: () => run(env, "DELETE FROM settings WHERE key = 'wft_lock' AND value_json = ?", String(at)) };
+}
 async function wftCron(env0) {
   const cnt = countingDb(env0.DB), env = { ...env0, DB: cnt.db };   // a run of the job may ask the database only so much
   if (!env.MS_CLIENT_SECRET || env.WORKFLOW_TEST === "off") return null;
   let r = await getSetting(env, "wft_run", null); const last = await getSetting(env, "wft_last", null);
   // 2.303.0, once: the tests of 30 and 31 Dec 2026 left their Emp IDs in the Lists tab of real ledgers; each is written again at its next read
   if (!r && !(last && last.version === VERSION) && !(await getSetting(env, "wft_lists", 0))) { await run(env, "UPDATE ledgers SET lists_at = NULL WHERE lists_at >= 1798657200000"); await setSetting(env, "wft_lists", 1); }
-  if (!r) { if (last && last.version === VERSION) return null; r = wftNew("release"); const left = await wftWipe(env); if (left.length) return { wait: left }; await setSetting(env, "wft_run", r); }
-  // one at a time: two runs of the job can overlap
-  const now = Date.now(); if (!changesOf(await run(env, "INSERT INTO settings (key, value_json) VALUES ('wft_lock', ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json WHERE CAST(settings.value_json AS INTEGER) < ?", String(now), now - 3 * 60000))) return null;
+  if (!r && last && last.version === VERSION) return null;
+  const now = Date.now(), lock = await wftLock(env); if (!lock) return null;
   try {
-    r = await getSetting(env, "wft_run", null); if (!r) return null;
+    r = await getSetting(env, "wft_run", null);
+    // 2.317.0: what is left of a run before is taken away under the lock too. Outside it, a slow clean-up took the first test client of the new run away
+    if (!r) { const l2 = await getSetting(env, "wft_last", null); if (l2 && l2.version === VERSION) return null; const left = await wftWipe(env, lock.hold); if (left.length) return { wait: left }; r = wftNew("release"); await lock.hold(); await setSetting(env, "wft_run", r); }
     if (r.state === "running" && r.version !== VERSION) { r.state = "cleaning"; r.stopped = `A new release (${VERSION}) came in the middle: it starts again.`; }
     if (r.state === "running" && now - r.at > WFT_LIMIT_MS) { r.state = "cleaning"; for (const k of Object.keys(r.ways)) if (r.ways[k].step < WFT_WALK[k].length) r.ways[k].checks.push({ name: "The walk ends in time", ok: false, note: "Stopped after " + Math.round(WFT_LIMIT_MS / 60000) + " minutes, at: " + WFT_WALK[k][r.ways[k].step][0] }); }
     if (r.state === "running") {
@@ -15197,23 +15209,23 @@ async function wftCron(env0) {
         catch (e) { if (e.again || (/Graph|OneDrive|timed out|network/i.test(String(e.message)) && (w.tried = (w.tried || 0) + 1) < WFT_RETRY)) { undo(); waits.add(way); w.doing = e.again ? "Waiting for the counts to be the same" : "OneDrive is busy, tried again in a minute"; await setSetting(env, "wft_run", r); continue; }
           w.checks.push({ name: title, ok: false, note: errText(e) }); w.stopped = title; w.step = WFT_WALK[way].length; w.doing = ""; }
         finally { await X.done(); }
-        await setSetting(env, "wft_run", r);
+        await lock.hold(); await setSetting(env, "wft_run", r);
       }
       if (Object.keys(WFT_WALK).every((k) => r.ways[k].step >= WFT_WALK[k].length)) { try { r.real = await wftReal(env); } catch (e) { console.log("Workflow test, real clients: " + errText(e)); } r.state = "cleaning"; r.walked = Date.now(); }
       await setSetting(env, "wft_run", r); return { state: r.state };
     }
     // first off, so the other jobs leave them alone; taken away at the next minute
     if (!r.off) { r.off = true; await run(env, `UPDATE ledgers SET active = 0 WHERE client_id IN ${IN_LIST}`, listArg(wftIds())); await run(env, `UPDATE clients SET active = 0 WHERE id IN ${IN_LIST}`, listArg(wftIds())); await setSetting(env, "wft_run", r); return { state: "cleaning" }; }
-    const left = await wftWipe(env); r.tries = (r.tries || 0) + 1;
-    if (left.length && r.tries < 30) { r.left = left; await setSetting(env, "wft_run", r); return { state: "cleaning", left }; }
+    const left = await wftWipe(env, lock.hold); r.tries = (r.tries || 0) + 1;
+    if (left.length && r.tries < 60) { r.left = left; await setSetting(env, "wft_run", r); return { state: "cleaning", left }; }
     r.left = left; r.clean = !left.length; r.done = Date.now(); r.failed = wftFailed(r) + (left.length ? 1 : 0); r.state = r.stopped ? "stopped" : r.failed ? "failed" : "passed";
-    const h = await getSetting(env, "wft_hist", []); await setSetting(env, "wft_hist", [{ version: r.version, at: r.at, done: r.done, state: r.state, failed: r.failed }, ...h].slice(0, WFT_HIST));
+    const h = await getSetting(env, "wft_hist", []); await setSetting(env, "wft_hist", [{ version: r.version, at: r.at, done: r.done, state: r.state, failed: r.failed, bad: wftBadLines(r) }, ...h].slice(0, WFT_HIST));
     if (r.state !== "stopped") await setSetting(env, "wft_last", r);
     await run(env, "DELETE FROM settings WHERE key = 'wft_run' OR substr(key, 1, 8) = 'wft_step'");
     await audit(env, { id: null, name: "Workflow test" }, "wft.done", null, `Workflow test of ${r.version}: ${r.state === "passed" ? "all passed" : r.state === "stopped" ? "stopped, a new release came" : r.failed + " wrong"}. Test clients and claims taken away: ${r.clean ? "yes" : "NO, " + left.join("; ")}`);
     if (r.state === "failed") for (const a of await all(env, "SELECT id FROM users WHERE role = 'admin' AND active = 1")) await ledgerNotice(env, a.id, `Workflow test of ${r.version}: ${plural5(r.failed, "thing is", "things are")} wrong. See Manage › Workflow test.`, null);
     return { state: r.state };
-  } finally { await run(env, "DELETE FROM settings WHERE key = 'wft_lock' AND value_json = ?", String(now)); }
+  } finally { await lock.free(); }
 }
 const wftShow = (r) => r && { id: r.id, version: r.version, state: r.state, at: r.at, done: r.done || null, why: r.why, by: r.by, clean: r.clean === undefined ? null : r.clean, left: r.left || [], failed: wftFailed(r) + (r.done && !r.clean ? 1 : 0), real: r.real || null,
   ways: Object.keys(WFT_WAYS).map((k) => { const w = r.ways[k], steps = WFT_WALK[k]; return { key: k, label: WFT_WAYS[k].label, step: w.step, steps: steps.map((s) => s[0]), doing: w.doing || "", stopped: w.stopped || "", counts: w.counts || null, typed: w.typed || 0, read_mins: w.read_mins || null, notes: w.notes,
@@ -25165,8 +25177,9 @@ const OPS = {
   "wft.start": async ({ env, user }) => {
     if (!env.MS_CLIENT_SECRET || env.WORKFLOW_TEST === "off") throw bad("The workflow test needs OneDrive, so it runs on the live site only.");
     if (await getSetting(env, "wft_run", null)) throw bad("A test is on already.");
-    await wftWipe(env); const r = wftNew("button", user.name);
-    if (!changesOf(await run(env, "INSERT INTO settings (key, value_json) VALUES ('wft_run', ?) ON CONFLICT (key) DO NOTHING", JSON.stringify(r)))) throw bad("A test is on already.");
+    const lock = await wftLock(env); if (!lock) throw bad("The test is being cleaned up right now. Try again in a minute."); const r = wftNew("button", user.name);
+    try { await wftWipe(env, lock.hold);
+      if (!changesOf(await run(env, "INSERT INTO settings (key, value_json) VALUES ('wft_run', ?) ON CONFLICT (key) DO NOTHING", JSON.stringify(r)))) throw bad("A test is on already."); } finally { await lock.free(); }
     await audit(env, user, "wft.start", null, "Workflow test started"); return { ok: true, run: wftShow(r) };
   },
   /* the real clients, only read: open claims nobody has, or with someone who left or is not on the card */
