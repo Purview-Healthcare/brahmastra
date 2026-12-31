@@ -593,7 +593,7 @@ const EXTRA_COLUMNS = {
   user_todos: [["repeat", "TEXT NOT NULL DEFAULT ''"], ["del_at", "INTEGER NOT NULL DEFAULT 0"],
     // 2.280.0: a task shared with the team: the same share_id on the giver's line and on each person's copy; by = the giver
     ["share_id", "TEXT NOT NULL DEFAULT ''"], ["by_id", "TEXT NOT NULL DEFAULT ''"], ["by_name", "TEXT NOT NULL DEFAULT ''"]],
-  people_fb: [["cover_id", "TEXT NOT NULL DEFAULT ''"]],
+  people_fb: [["cover_id", "TEXT NOT NULL DEFAULT ''"], ["mail_at", "INTEGER"], ["mail_try", "INTEGER NOT NULL DEFAULT 0"]],
   user_notices: [["kind", "TEXT NOT NULL DEFAULT ''"], ["seen_at", "INTEGER"]],
   notes: [["status", "TEXT NOT NULL DEFAULT ''"], ["sub_status", "TEXT NOT NULL DEFAULT ''"], ["action", "TEXT NOT NULL DEFAULT ''"], ["bucket", "TEXT NOT NULL DEFAULT ''"],
     ["effective", "TEXT NOT NULL DEFAULT ''"], ["note_action", "TEXT NOT NULL DEFAULT ''"], ["fields_json", "TEXT NOT NULL DEFAULT '{}'"], ["edited_at", "INTEGER"], ["edited_by", "TEXT"],
@@ -10890,12 +10890,12 @@ async function fbTimes(env, people, today) {
 function fbRaci(ctx, c, desk) { const r = raciMailPeople(ctx, c, [desk]), l = [...r.to, ...r.cc], f = (re) => l.filter((p) => re.test(p.why)); return { a: f(/accountable|backup/), c: f(/^consulted/), i: f(/^informed/) }; }
 /* Whom the viewer may see, and how: write (their own people, and the team leads right under them), c (Consulted on a client the person
    works: reads all, may comment) or i (Informed: the numbers and sent or missed, never the stage or the words). */
-async function fbAccess(env, user, pp) {
+async function fbAccess(env, user, pp, only) {
   if (user.role !== "supervisor") throw denied("Feedback is written by team leads and above.");
   const out = new Map(); for (const u of (await tgPeople(env, user)).people) out.set(u.id, "write");
   const below = await stackMine(env, user); for (const u of pp.people) if (u.id !== user.id && below.has(u.id)) out.set(u.id, "write");   // a department with no desk here too
   for (const u of pp.leads) if (u.id !== user.id && (user.is_admin || u.reports_to === user.id)) out.set(u.id, "write");
-  if (user.is_admin) return out;
+  if (user.is_admin || (only && out.get(only) === "write")) return out;   // only: one person is asked about, and the answer is there
   for (const r of await all(env, "SELECT DISTINCT user_id FROM people_fb WHERE cover_id = ? AND (sent_at IS NULL OR sent_at > ?)", user.id, Date.now() - 86400000)) if (r.user_id !== user.id && pp.by.has(r.user_id)) out.set(r.user_id, "write");
   if (isManagerUp(user)) { const mine = await stackMine(env, user); for (const u of pp.leads) if (mine.has(u.id) && !out.has(u.id)) out.set(u.id, "write"); }
   const ctx = await raciMailCtx(env), seen = new Map();
@@ -11000,15 +11000,53 @@ function fbMailOf(env, u, r, by, fig) {
 /* CC of what goes to a person: their team lead and that lead's manager, never the person or the sender twice */
 const fbCc = (by, u, extra) => { const l = by.get(u.reports_to), m = l && by.get(l.reports_to); return [...new Set([l, m, ...(extra || [])].filter((x) => fbMailable(x) && x.id !== u.id).map((x) => x.email))]; };
 const fbBell = (env, id, text, view, kind) => env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id, kind) VALUES (?,?,?,?,?,?,?)").bind(uuid(), id, Date.now(), String(text).slice(0, 300), view, null, kind || "feedback360");
-/* Send one written row: the numbers are kept as they were, then the bell and the email */
-async function fbDeliver(env, user, r, u, fig, by) {
-  const now = Date.now(), res = changesOf(await run(env, "UPDATE people_fb SET sent_at = ?, by_id = ?, by_name = ?, good = ?, note = ?, goal = ?, fig_json = ? WHERE id = ? AND sent_at IS NULL", now, user.id, user.name || "", r.good || "", r.note || "", r.goal || "", JSON.stringify(fig || {}), r.id));
-  if (!res) throw bad("This one was sent already. Open the page again.");
+/* Send written feedback. Saved first, answered at once (owner, 31 Dec 2026: "stack feedback send time is too long": it was 16 seconds): the
+   words, the time and the bell are in, mail = 'sending'. The numbers, the stack and the email follow after the answer (fbMailRun). */
+async function fbSave(env, user, r, u, fig) {
+  const now = Date.now(), res = changesOf(await run(env, "UPDATE people_fb SET sent_at = ?, by_id = ?, by_name = ?, good = ?, note = ?, goal = ?, fig_json = ?, mail = 'sending', mail_err = '', mail_at = NULL, mail_try = 0 WHERE id = ? AND sent_at IS NULL", now, user.id, user.name || "", r.good || "", r.note || "", r.goal || "", JSON.stringify(fig || {}), r.id));
+  if (!res) return false;
   await fbBell(env, u.id, `${user.name}: your ${r.kind === "week" ? "weekly review" : "daily feedback"} for ${fbPeriod(r.kind, r.day)} is here. Read it and press I have read this.`, "myfeedback").run();
-  const x = await fbSendMail(env, { to: fbMailable(u) ? [u.email] : [], cc: fbCc(by, u, [by.get(user.id)]), ...fbMailOf(env, u, r, user.name || "your team lead", fig || {}) });
-  await run(env, "UPDATE people_fb SET mail = ?, mail_err = ? WHERE id = ?", x.mail, x.err, r.id);
-  await fbTellC(env, user, r, [u], by);
-  return x;
+  return true;
+}
+/* The emails of saved feedback: after the answer, and every minute for what was cut short or refused. One run at a time takes a row
+   (mail_at); tried FB_TRIES times, then the sender's bell says it failed and Send again shows. once: no later try (no background here).
+   The numbers are kept before the email goes, so a second try is quick and says the same. */
+const FB_TRIES = 3, FB_TAKE_MS = 3 * 60000;
+const fbWait = (r) => r.mail === "sending" && String(r.fig_json || "{}") === "{}";   // the numbers are still being worked out
+async function fbMailRun(env, ids, once) {
+  const now = Date.now(), out = new Map(), rows = [];
+  for (const id of ids) if (changesOf(await run(env, "UPDATE people_fb SET mail_at = ?, mail_try = mail_try + 1 WHERE id = ? AND mail = 'sending' AND (mail_at IS NULL OR mail_at < ?)", now, id, now - FB_TAKE_MS))) rows.push(await one(env, "SELECT * FROM people_fb WHERE id = ?", id));
+  if (!rows.length) return out;
+  const { by } = await fbPeople(env), today = istISO(now), here = rows.filter((r) => by.has(r.user_id)), stacks = new Map();
+  for (const r of rows) if (!by.has(r.user_id)) await run(env, "UPDATE people_fb SET mail = 'none', mail_err = 'That person is no longer active.' WHERE id = ?", r.id);
+  for (const r of here) if (r.mail_try === 1) { try { await fbTellC(env, { id: r.by_id, name: r.by_name }, r, [by.get(r.user_id)], by); } catch (e) { console.log("Feedback, Consulted's bell: " + errText(e)); } }
+  for (const r of here) {
+    const u = by.get(r.user_id), from = by.get(r.by_id); let fig = jsonObj(r.fig_json), x;
+    try {
+      if (fbWait(r)) { const er = tgDeskOf(u) ? await fbErrors(env, u, r.day, fbTo(r.kind, r.day)) : { audits: 0, list: [] }; fig = { ...((await fbFigures(env, [u], r.kind, r.day, today)).get(u.id) || {}), audits: er.audits, errors: er.list }; }
+      if (r.kind === "week" && fig.stack === undefined) {
+        if (!stacks.has(r.day)) stacks.set(r.day, await fbStacks(env, here.filter((y) => y.kind === "week" && y.day === r.day).map((y) => by.get(y.user_id)), r.day, today));
+        fig.stack = stacks.get(r.day).get(u.id) || null;
+      }
+      // still this run's row (a slow one may have been taken again), and its time starts anew for the email
+      const t = Date.now(); if (!changesOf(await run(env, "UPDATE people_fb SET fig_json = ?, mail_at = ? WHERE id = ? AND mail = 'sending' AND mail_try = ?", JSON.stringify(fig), t, r.id, r.mail_try))) continue;
+      x = await fbSendMail(env, { to: fbMailable(u) ? [u.email] : [], cc: fbCc(by, u, [from]), ...fbMailOf(env, u, r, r.by_name || "your team lead", fig) });
+    } catch (e) { x = { mail: "failed", err: str(errText(e), 300) }; }
+    const again = x.mail === "failed" && !once && r.mail_try < FB_TRIES;
+    await run(env, "UPDATE people_fb SET mail = ?, mail_err = ? WHERE id = ?", again ? "sending" : x.mail, x.err, r.id); out.set(r.id, x);
+    if (x.mail === "failed" && !again && !once && from) await fbBell(env, from.id, `The email of your feedback to ${u.name} (${fbPeriod(r.kind, r.day)}) did not go out. It is on their My feedback page. Open it in Feedback and press Send again.`, "peoplefb", "fb").run();
+  }
+  return out;
+}
+/* After the save: in the background on the live server; where there is none (the demo, the tests), now, with how it went */
+async function fbGo(env, ctx, ids) {
+  if (!env.DEMO && ctx && ctx.waitUntil) { ctx.waitUntil(fbMailRun(env, ids).catch((e) => console.log("Feedback email: " + errText(e)))); return null; }
+  return fbMailRun(env, ids, true);
+}
+/* Every minute: emails still to go, a minute after the save (one read when there is none) */
+async function fbMailCron(env) {
+  const now = Date.now(), l = await all(env, "SELECT id FROM people_fb WHERE mail = 'sending' AND sent_at < ? AND (mail_at IS NULL OR mail_at < ?) ORDER BY sent_at LIMIT 20", now - 60000, now - FB_TAKE_MS);
+  return l.length ? (await fbMailRun(env, l.map((r) => r.id))).size : 0;
 }
 /* Consulted hear on the bell that feedback was sent: one line a supervisor and period, the names added as they go out */
 async function fbTellC(env, user, r, us, by) {
@@ -11020,7 +11058,7 @@ async function fbRowFor(env, user, id, want) {
   const r = await one(env, "SELECT * FROM people_fb WHERE id = ?", str(id, 60)); if (!r) throw bad("That feedback is no longer there.");
   const pp = await fbPeople(env), u = pp.by.get(r.user_id); if (!u) throw bad("That person is no longer active.");
   if (u.id === user.id) throw denied("Your own feedback is written by your supervisor.");
-  const may = (await fbAccess(env, user, pp)).get(u.id) || ""; if (!may || (want === "write" && may !== "write") || (want === "comment" && may === "i")) throw denied(may ? "You can read this one, not change it." : "That person is not in your team.");
+  const may = (await fbAccess(env, user, pp, u.id)).get(u.id) || ""; if (!may || (want === "write" && may !== "write") || (want === "comment" && may === "i")) throw denied(may ? "You can read this one, not change it." : "That person is not in your team.");
   return { r, u, pp, may };
 }
 /* The one-on-ones the policy's steps ask for (headsUpOf), and a stage whose time is over in OJT: a row each, once. */
@@ -11256,7 +11294,7 @@ async function fbCron(env, now = Date.now()) {
 const fbNotes = async (env, ids) => { const m = new Map(); for (const n of await all(env, `SELECT * FROM people_fb_notes WHERE fb_id IN ${IN_LIST} ORDER BY at`, listArg(ids))) { if (!m.has(n.fb_id)) m.set(n.fb_id, []); m.get(n.fb_id).push({ id: n.id, at: n.at, by: n.by_name, text: n.text, mail: n.mail, mail_err: n.mail_err }); } return m; };
 // the stack is kept for the email only (Send again)
 const fbFigOut = (r) => { const { stack, ...f } = jsonObj(r.fig_json); return f; };
-const fbOut = (r, now) => ({ id: r.id, kind: r.kind, day: r.day, to: fbTo(r.kind, r.day), stage: r.stage, state: fbState(r, now), due_at: r.due_at, sent_at: r.sent_at, by: r.by_name, good: r.good, note: r.note, goal: r.goal, fig: fbFigOut(r), mail: r.mail, mail_err: r.mail_err, read_at: r.read_at });
+const fbOut = (r, now) => ({ id: r.id, kind: r.kind, day: r.day, to: fbTo(r.kind, r.day), stage: r.stage, state: fbState(r, now), due_at: r.due_at, sent_at: r.sent_at, by: r.by_name, good: r.good, note: r.note, goal: r.goal, fig: fbFigOut(r), mail: r.mail, mail_err: r.mail_err, read_at: r.read_at, ...(fbWait(r) ? { fig_wait: true } : {}) });
 const fbCommentMail = (env, u, r, by, text, map, user) => ({ to: fbMailable(u) ? [u.email] : [], cc: fbCc(map, u, [map.get(user.id)]), subject: `Comment on your ${r.kind === "week" ? "weekly review" : "daily feedback"} · ${fbPeriod(r.kind, r.day)}`, text: `Hi ${fbFirst(u.name)}, ${by} wrote: ${text}\n${fbLink(env, "myfeedback")}`,
   html: fbShell("A comment on your feedback", fbPeriod(r.kind, r.day) + " · from " + by, `<p style="margin:0">Hi ${htmlEsc(fbFirst(u.name))}, ${htmlEsc(by)} wrote:</p><div style="background:#f3faf8;border-left:4px solid #18b09a;border-radius:8px;padding:12px 16px;margin:14px 0">${fbText(text)}</div>`, fbLink(env, "myfeedback"), "I have read this") });
 /* (person, month): is the month's stack locked for them, on AR's or posting's report */
@@ -17303,9 +17341,12 @@ const OPS = {
     const now = Date.now(), kind = ["day", "week", "one"].includes(payload.kind) ? payload.kind : "day", o = await fbOpen(env, now), may = await fbAccess(env, user, o), name = (id) => (o.by.get(id) || {}).name || "", ids = [...may.keys()];
     const base = (u) => ({ id: u.id, name: u.name, emp_id: u.emp_id || "", desk: tgDeskOf(u), lead_id: u.reports_to || "", lead_name: name(u.reports_to), may: may.get(u.id) }), cover = (r) => (r && r.cover_id ? { mine: r.cover_id === user.id, by: name(r.cover_id), lead: name(r.lead_id) } : null);
     const leads_tab = o.leads.some((l) => l.id !== user.id && may.get(l.id) === "write");
+    // where sent feedback is, on every tab (owner, 31 Dec 2026: a sent weekly review was looked for under One-on-ones, Done)
+    const sn = new Map((await all(env, `SELECT kind, COUNT(*) AS n FROM people_fb WHERE sent_at IS NOT NULL AND ((kind = 'day' AND day = ?) OR (kind = 'week' AND day = ?)) AND user_id IN ${IN_LIST} GROUP BY kind`, o.day.key, o.week.key, listArg(ids.filter((i) => o.by.has(i))))).map((x) => [x.kind, x.n]));
+    const sent = { day: { key: o.day.key, n: sn.get("day") || 0 }, week: { key: o.week.key, to: fbTo("week", o.week.key), n: sn.get("week") || 0 } };
     if (kind === "one") {
       const rows = (await all(env, `SELECT * FROM people_fb WHERE kind = 'one' AND (sent_at IS NULL OR sent_at > ?) AND user_id IN ${IN_LIST} ORDER BY due_at`, now - 30 * 86400000, listArg(ids.filter((i) => may.get(i) !== "i")))).filter((r) => o.by.has(r.user_id));
-      return { kind, leads_tab, rows: rows.map((r) => ({ ...base(o.by.get(r.user_id)), cover: cover(r), stage: fbStageOf(o.by.get(r.user_id)), fb: fbOut(r, now), why: r.goal })) };
+      return { kind, leads_tab, sent, rows: rows.map((r) => ({ ...base(o.by.get(r.user_id)), cover: cover(r), stage: fbStageOf(o.by.get(r.user_id)), fb: fbOut(r, now), why: r.goal })) };
     }
     const cur = o[kind], keys = fbLast(kind, cur.key), rows = await all(env, `SELECT * FROM people_fb WHERE kind = ? AND day >= ? AND user_id IN ${IN_LIST}`, kind, keys[0], listArg(ids)), per = new Map();
     for (const r of rows) if (o.by.has(r.user_id)) { if (!per.has(r.user_id)) per.set(r.user_id, new Map()); per.get(r.user_id).set(r.day, r); }
@@ -17316,7 +17357,7 @@ const OPS = {
     // a team lead's own numbers: the average of their people
     for (const l of list.filter((x) => x.lead)) { const t = on.filter((u) => u.reports_to === l.id && u.role === "user").map((u) => list.find((x) => x.id === u.id)), av = (k) => { const v = t.map((x) => x.fig && x.fig[k]).filter((x) => x != null); return v.length ? pct1(v.reduce((a, b) => a + b, 0) / v.length) : null; }, due = t.reduce((a, x) => a + x.on_time + x.missed, 0);
       l.team = t.length; if (!(l.fb && l.fb.sent_at)) l.fig = { ...l.fig, prod: av("prod"), qa: av("qa") }; l.reviews = due ? pct1(t.reduce((a, x) => a + x.on_time, 0) / due * 100) : null; l.under = fbUnder({ prod: l.fig && l.fig.prod, qa: l.fig && l.fig.qa }, [95, 95]); }
-    return { kind, key: cur.key, to: fbTo(kind, cur.key), due_at: cur.due, keys, starts: cur.due <= o.from, leads_tab, rows: list };
+    return { kind, key: cur.key, to: fbTo(kind, cur.key), due_at: cur.due, keys, starts: cur.due <= o.from, leads_tab, sent, rows: list };
   },
   /* A manager's view of the team leads: what is still to send, what was missed (14 days), stage times over, and on time over the last 8
      working days. The tasks a team lead typed are never here. */
@@ -17330,7 +17371,7 @@ const OPS = {
   },
   "people.fbGet": async ({ env, user, payload }) => {
     const { r, u, may } = await fbRowFor(env, user, payload.id, ""), now = Date.now(), today = istISO(now); if (may === "i") throw denied("Informed: you see the numbers and whether it was sent.");
-    const fig = r.sent_at ? fbFigOut(r) : r.kind === "one" ? {} : (await fbFigures(env, [u], r.kind, r.day, today)).get(u.id) || {}, er = r.sent_at || r.kind === "one" || !tgDeskOf(u) ? null : await fbErrors(env, u, r.day, fbTo(r.kind, r.day));
+    const fig = r.sent_at && !fbWait(r) ? fbFigOut(r) : r.kind === "one" ? {} : (await fbFigures(env, [u], r.kind, r.day, today)).get(u.id) || {}, er = r.sent_at || r.kind === "one" || !tgDeskOf(u) ? null : await fbErrors(env, u, r.day, fbTo(r.kind, r.day));
     const past = await all(env, `SELECT * FROM people_fb WHERE user_id = ? AND (sent_at IS NOT NULL OR due_at < ?) ORDER BY day DESC, kind LIMIT 40`, u.id, now), notes = await fbNotes(env, [r.id, ...past.map((x) => x.id)]), last = past.find((x) => x.kind === "week" && x.sent_at && x.day < r.day);
     return { person: { id: u.id, name: u.name, desk: tgDeskOf(u) }, may, stage: fbStageOf(u), marks: fbMarks(r.stage), time: (await fbTimes(env, [u], today)).get(u.id) || null, fb: { ...fbOut(r, now), fig: er ? { ...fig, audits: er.audits, errors: er.list } : fig, notes: notes.get(r.id) || [] }, last_goal: r.kind === "week" && last ? last.goal : "", history: past.map((x) => ({ ...fbOut(x, now), notes: notes.get(x.id) || [] })) };
   },
@@ -17338,26 +17379,28 @@ const OPS = {
     const { r, u, may } = await fbRowFor(env, user, payload.id, ""); if (may === "i") throw denied("Informed: you see the numbers and whether it was sent.");
     return fbStackRows(env, u, r, istISO(Date.now()));
   },
-  "people.fbSend": async ({ env, user, payload }) => {
-    const { r, u, pp } = await fbRowFor(env, user, payload.id, "write"), today = istISO(Date.now()), good = str(payload.good, 1000).trim(), note = str(payload.note, 2000).trim(), goal = str(payload.goal, 1000).trim();
+  "people.fbSend": async ({ env, user, payload, ctx: run_ctx }) => {
+    const { r, u } = await fbRowFor(env, user, payload.id, "write"), good = str(payload.good, 1000).trim(), note = str(payload.note, 2000).trim(), goal = str(payload.goal, 1000).trim();
     if (r.kind === "one") throw bad("Write a one-on-one as a one-on-one."); if (r.sent_at) throw bad("This one was sent already.");
     if (!commentOk(note)) throw bad(r.kind === "week" ? "Write what to improve, a few words at least." : "Write your feedback, a few words at least.");
     if (r.kind === "week" && !commentOk(good)) throw bad("Write what went well, a few words at least."); if (r.kind === "week" && !commentOk(goal)) throw bad("Write the goal for next week, a few words at least.");
-    const er = tgDeskOf(u) ? await fbErrors(env, u, r.day, fbTo(r.kind, r.day)) : { audits: 0, list: [] }, fig = { ...((await fbFigures(env, [u], r.kind, r.day, today)).get(u.id) || {}), audits: er.audits, errors: er.list };
-    const x = await fbDeliver(env, user, { ...r, good: r.kind === "week" ? good : "", note, goal: r.kind === "week" ? goal : "" }, u, r.kind === "week" ? { ...fig, stack: (await fbStacks(env, [u], r.day, today)).get(u.id) } : fig, pp.by);
+    if (!(await fbSave(env, user, { ...r, good: r.kind === "week" ? good : "", note, goal: r.kind === "week" ? goal : "" }, u, null))) throw bad("This one was sent already. Open the page again.");
     await audit(env, user, "people.fb", null, `${u.name}: ${FB_KIND[r.kind].toLowerCase()} sent, ${fbPeriod(r.kind, r.day)}`);
-    return { ok: true, mail: x.mail, mail_err: x.err };
+    const m = await fbGo(env, run_ctx, [r.id]), x = m && m.get(r.id);
+    return { ok: true, mail: x ? x.mail : "sending", mail_err: x ? x.err : "" };
   },
   /* One shared weekly review for the ticked people who met every mark; anyone under one is refused */
-  "people.fbMany": async ({ env, user, payload }) => {
+  "people.fbMany": async ({ env, user, payload, ctx: run_ctx }) => {
     const ids = [...new Set((Array.isArray(payload.ids) ? payload.ids : []).map((x) => str(x, 60)))].slice(0, 40), text = { good: str(payload.good, 1000).trim(), note: str(payload.note, 2000).trim(), goal: str(payload.goal, 1000).trim() }; if (!ids.length) throw bad("Tick the people first.");
     if (!commentOk(text.good) || !commentOk(text.note) || !commentOk(text.goal)) throw bad("Write all three: what went well, what to improve, and the goal.");
     const pp = await fbPeople(env), may = await fbAccess(env, user, pp), today = istISO(Date.now()), rows = await all(env, `SELECT * FROM people_fb WHERE kind = 'week' AND sent_at IS NULL AND id IN ${IN_LIST}`, listArg(ids));
     if (!rows.length || rows.some((r) => may.get(r.user_id) !== "write" || r.day !== rows[0].day)) throw denied("Tick your own people, for one week.");
     const us = rows.map((r) => pp.by.get(r.user_id)), fig = await fbFigures(env, us, "week", rows[0].day, today), low = us.filter((u) => fbUnder(fig.get(u.id), fbMarks(fbStageOf(u)))); if (low.length) throw bad(low.map((u) => u.name).join(", ") + (low.length === 1 ? " is" : " are") + " under a mark: write their own review.");
-    const stk = await fbStacks(env, us, rows[0].day, today); let sent = 0, failed = 0; for (const r of rows) { const u = pp.by.get(r.user_id), x = await fbDeliver(env, user, { ...r, ...text }, u, { ...fig.get(u.id), stack: stk.get(u.id) }, pp.by); sent++; if (x.mail === "failed") failed++; }
-    await audit(env, user, "people.fb", null, `Weekly review sent to ${us.map((u) => u.name).join(", ")}`);
-    return { ok: true, sent, failed };
+    const done = []; for (const r of rows) { const u = pp.by.get(r.user_id); if (await fbSave(env, user, { ...r, ...text }, u, fig.get(u.id))) done.push(r); }
+    if (!done.length) throw bad("These were sent already. Open the page again.");
+    await audit(env, user, "people.fb", null, `Weekly review sent to ${done.map((r) => pp.by.get(r.user_id).name).join(", ")}`);
+    const m = await fbGo(env, run_ctx, done.map((r) => r.id));
+    return { ok: true, sent: done.length, failed: m ? [...m.values()].filter((x) => x.mail === "failed").length : 0, sending: !m };
   },
   /* Hold and note a one-on-one: also a step of the policy, and kept on the coaching card */
   "people.fbOne": async ({ env, user, payload }) => {
@@ -17375,9 +17418,11 @@ const OPS = {
     const x = await fbSendMail(env, fbCommentMail(env, u, r, user.name, text, pp.by, user)); await run(env, "UPDATE people_fb_notes SET mail = ?, mail_err = ? WHERE id = ?", x.mail, x.err, id);
     return { ok: true, mail: x.mail, mail_err: x.err };
   },
-  "people.fbResend": async ({ env, user, payload }) => {
+  "people.fbResend": async ({ env, user, payload, ctx: run_ctx }) => {
     const n = payload.note_id ? await one(env, "SELECT * FROM people_fb_notes WHERE id = ?", str(payload.note_id, 60)) : null, { r, u, pp } = await fbRowFor(env, user, n ? n.fb_id : payload.id, n ? "comment" : "write"); if (!r.sent_at || r.kind === "one") throw bad("It was not sent yet.");
-    if ((n || r).mail === "sent") throw bad("That email went out already.");
+    if ((n || r).mail === "sent") throw bad("That email went out already."); if ((n || r).mail === "sending") throw bad("That email is on its way.");
+    // its numbers were never worked out (every try was cut short): from the start again
+    if (!n && String(r.fig_json || "{}") === "{}") { await run(env, "UPDATE people_fb SET mail = 'sending', mail_err = '', mail_at = NULL, mail_try = 0 WHERE id = ?", r.id); const m = await fbGo(env, run_ctx, [r.id]), y = m && m.get(r.id); return { ok: true, mail: y ? y.mail : "sending", mail_err: y ? y.err : "" }; }
     const x = await fbSendMail(env, n ? fbCommentMail(env, u, r, n.by_name, n.text, pp.by, user) : { to: fbMailable(u) ? [u.email] : [], cc: fbCc(pp.by, u, [pp.by.get(user.id)]), ...fbMailOf(env, u, r, r.by_name, jsonObj(r.fig_json)) });
     await run(env, `UPDATE ${n ? "people_fb_notes" : "people_fb"} SET mail = ?, mail_err = ? WHERE id = ?`, x.mail, x.err, (n || r).id);
     return { ok: true, mail: x.mail, mail_err: x.err };
@@ -25700,6 +25745,8 @@ const WORKER = {
     if (isLedgerCron(event.cron)) { ctx.waitUntil((async () => {
       // 2.305.0: no Submission follow-up any more; the open ones leave everyone's list
       try { await ensureReady(env); const n = await subcheckOff(env); if (n) console.log(`Submission follow-ups taken off: ${n}`); } catch (e) { console.log("Submission follow-ups: " + errText(e)); }
+      // 2.313.0: feedback emails still to go (cut short, or refused before); first, the rest of this run can be long
+      if (!env.DEMO) { try { await ensureReady(env); const n = await fbMailCron(env); if (n) console.log(`Feedback emails: ${n}`); } catch (e) { console.log("Feedback emails: " + errText(e)); } }
       // 2.274.0: AR's claims nobody has go to the client card's Responsible people, before the ledgers take their Emp IDs
       // 2.279.0: the claims of someone taken off a client card first (one still to move, and once those from before)
       try { await ensureReady(env); await closedBackOnce(env); } catch (e) { console.log("Closed claims that came back: " + errText(e)); }
