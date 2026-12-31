@@ -94,7 +94,7 @@ const before = await sum(); let mid = null;
   const { g, n } = await walk(); await dump("wft_last", "passed"); ok("it ends, in under 40 minutes", !g.run && g.last && n < 40, [n, g.run]);
   for (const w of g.last.ways) { ok(`${w.label}: all steps, nothing wrong`, !w.stopped && w.step === w.steps.length && !w.bad.length && w.checks.length > 15 && w.checks.every((c) => c.ok), [w.stopped, w.bad, w.checks.filter((c) => !c.ok)]);
     const a = w.claims.find((c) => c.key === "a").cells; ok(`${w.label}: the first claim is typed, submitted, worked, posted and audited`, ["typed", "sub", "lead", "ar", "post", "audit"].every((k) => a[k] && a[k].ok) && a.post.t === "Posted, closed" && /^(Audited|Rework, on)/.test(a.audit.t), a); ok(`${w.label}: Excel, team lead and backup counts are the same`, w.counts.excel === w.counts.lead && w.counts.lead === w.counts.backup && w.counts.excel >= 8, w.counts); }
-  // REC item 5 (2.314.0): sent back to Submission by the AR team lead, on the desk and in its ledger, in every way
+  // REC item 5 (2.316.0): sent back to Submission by the AR team lead, on the desk and in its ledger, in every way
   for (const w of g.last.ways) ok(`${w.label}: a claim sent back to Submission is on the desk and in its ledger`, w.checks.some((c) => c.name === "The Submission desk has it again" && c.ok)
     && (w.checks.some((c) => c.name === "A new row of the Submission ledger, saying who sent it back and what to do" && c.ok) || (w.notes || []).some((t) => /Sent back to a desk/.test(t))), [w.checks.filter((c) => /Submission desk has it again|saying who sent it back/.test(c.name)), w.notes]);
   ok("the result: passed and clean", g.last.state === "passed" && g.last.clean === true && g.last.failed === 0 && g.hist.length === 1, g.last.state);
