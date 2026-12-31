@@ -31,6 +31,8 @@ const fileOf = (b) => { const z = XLSX.CFB.read(Buffer.from(b.bytes), { type: "b
 const graph = async (url, init) => {
   const m = (init && init.method) || "GET"; const u = new URL(url); const pth = decodeURIComponent(u.pathname.replace(/^\/v1\.0/, ""));
   OD.calls.push(m + " " + pth);
+  if (OD.gate && m === "GET" && pth === "/drives/d1/items/" + OD.gate.id && ++OD.gate.n === 1) await OD.gate.wait;   // the first look at this folder takes long
+  if (OD.gate && m === "PUT" && !OD.gate.put) { OD.gate.put = 1; await OD.gate.wait2; }   // and so does the first ledger the new run makes
   if (OD.busy && m === "PATCH") return J({ error: { message: "The file is locked" } }, 423);
   let r;
   if (m === "POST" && (r = pth.match(/^\/users\/[^/]+\/drive\/root\/children$/))) { const b = JSON.parse(init.body); if (child("root", b.name)) return J({}, 409); return J(out(mk(b.name, "root", "folder")), 201); }
@@ -165,6 +167,24 @@ S("4d. While it runs, its made-up people are in no real list and no real Excel (
   await DB.prepare("DELETE FROM settings WHERE key IN ('wft_lists', 'wft_last')").run(); await DB.prepare("UPDATE ledgers SET lists_at = 1798700000000 WHERE id = ?").bind(lg.id).run();
   OD.books.get(lg.item_id).sheets.Lists[1][5] = "WFTS1"; const had = emps(lg.item_id).includes("WFTS1"); await cron(); const at = (await rows("SELECT lists_at FROM ledgers WHERE id = ?", lg.id))[0].lists_at; ok("a file that has them is up for a new list", had && (at === null || (at > 1798700000000 && !emps(lg.item_id).some((e) => /^WFT/.test(e)))), at);
   await A("ledger.sync", { id: lg.id }); ok("and they are gone after the next read", !emps(lg.item_id).some((e) => /^WFT/.test(e)), emps(lg.item_id).slice(0, 5)); await walk();
+}
+
+S("4e. The minute after comes while the clean-up before a new run is still on (31 Dec 2026, on the live site)");
+{
+  await A("wft.start", {}); for (let i = 0; i < 3; i++) { await cron(); NOW += 60000; }
+  // a run whose clean-up was given up: its clients are still there, and the next run takes them away first
+  await DB.prepare("DELETE FROM settings WHERE key IN ('wft_run', 'wft_last', 'wft_lock')").run(); const f = (await rows("SELECT od_folder_id AS id FROM clients WHERE id = 'wft-rec'"))[0]; let go, go2; OD.gate = { id: f.id, n: 0, wait: new Promise((r) => { go = r; }), wait2: new Promise((r) => { go2 = r; }) };
+  const slow = cron(); while (!OD.gate.n) await new Promise((r) => setTimeout(r, 5)); NOW += 60000; const next = cron(); for (let i = 0; i < 400 && !OD.gate.put; i++) await new Promise((r) => setTimeout(r, 5));
+  const put = OD.gate.put; go(); await slow; go2(); await next; NOW += 60000; const { g } = await walk(150); OD.gate = null;
+  ok("the late clean-up takes nothing of the new run: passed and clean", g.last && g.last.state === "passed" && g.last.clean, [put, g.last && show(g.last)]);
+}
+
+S("4f. A way that breaks off is not shown as finished (31 Dec 2026)");
+{
+  // the last run as it was on the live site: the first step failed, the counter is at the end
+  const r = JSON.parse((await rows("SELECT value_json FROM settings WHERE key = 'wft_last'"))[0].value_json), was = JSON.stringify(r); Object.assign(r.ways.rec, { stopped: "Make the test client and its ledger", stop_at: 1 }); await DB.prepare("UPDATE settings SET value_json = ? WHERE key = 'wft_last'").bind(JSON.stringify(r)).run();
+  const pub = (await (await rig.worker.default.fetch(new Request("https://x.test/health"), { ...rig.backend.env, ...rig.liveEnv, DB })).json()).workflow_test; ok("it says at which step", /^rec stopped at step 1 of \d+, naec (\d+)\/\1,/.test(pub.steps), pub.steps);
+  await DB.prepare("UPDATE settings SET value_json = ? WHERE key = 'wft_last'").bind(was).run();
 }
 
 S("5. The real clients, only read");
