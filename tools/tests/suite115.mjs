@@ -52,11 +52,21 @@ S("Desk downloads: AR SAAG and AR note at the end");
   const [id] = await give("Arun Agent", 1, sun);
   await AR("queue.open", { id }); await AR("queue.complete", { id, saag: SAAG_SUB, note: { source: "Portal", findings: FIND }, desk: true });
   const ex = await QU("handoffs.export", { scope: "submission" });
-  const h = ex.header, n = h.length;
-  ok("the last two columns are AR SAAG and AR note (the team's columns stay first)", h[n - 2] === "AR SAAG" && h[n - 1] === "AR note" && h[0] === "Client", h.slice(-3));
+  const h = ex.header, n = h.length - 2;   // the last two: AR note date (IST), AR note when sent
+  ok("AR SAAG, AR note, its date and AR note when sent come last (the team's columns stay first)", h[n - 2] === "AR SAAG" && h[n - 1] === "AR note" && h[n] === "AR note date (IST)" && h[n + 1] === "AR note when sent" && h[0] === "Client", h.slice(-5));
   const c = await claim(id), r = ex.rows.find((x) => x.includes(c.claim_no) || x.some((v) => v === c.account_no)) || ex.rows[ex.rows.length - 1];
   ok("AR SAAG is the AR entry's status > sub-status > action", r[n - 2] === "Claim Not On File > Never Filed > Need to Resubmit", r[n - 2]);
   ok("AR note is the AR entry's note (the findings in it)", String(r[n - 1]).includes(FIND), String(r[n - 1]).slice(0, 200));
+  ok("the note's date is there, and AR note when sent is empty while it is the same note", /^\d\d\/\d\d\/\d{4} \d\d:\d\d$/.test(r[n]) && r[n + 1] === "", [r[n], r[n + 1]]);
+  // owner, 31 Dec 2026: the desk submits it, AR works it again: the Excel shows the same note as Brahmastra, not the one of the day it was sent
+  await sql("UPDATE notes SET created_at = created_at - 864000000 WHERE claim_id = ?", id); await sql("UPDATE handoffs SET created_at = created_at - 864000000 WHERE claim_id = ?", id);
+  await QU("handoffs.close", { id: (await openH(id, "submission")).id, outcome: "complete", proof: { date: todayIso, mode: "Electronic", ref: "MADE-UP-1" }, note: "Sent by the clearing house" });
+  const NEW = "Payer has the claim in process, made-up newer note";
+  await sql("UPDATE claims SET state = 'assigned', assigned_to = ? WHERE id = ?", U("Arun Agent").id, id);
+  await AR("queue.open", { id }); await AR("queue.complete", { id, saag: { status: "Claim In Process", sub_status: "Under review", action: "Need to allow some time", bucket: "Payer", effective: "Pending-Collectible Insurance" }, note: { source: "Portal", findings: NEW }, follow_up_on: new Date(Date.now() + 15 * 86400000).toISOString().slice(0, 10) });
+  const ex2 = await QU("handoffs.export", { scope: "submission", view: "all" }), r2 = ex2.rows.find((x) => x.some((v) => String(v).includes(NEW))) || [], shown = await claim(id);
+  ok("after AR works it again, AR note is the claim's latest note in Brahmastra, and AR SAAG goes with it", r2[n - 1] === shown.last_note && r2[n - 2] === "Claim In Process > Under review > Need to allow some time", [r2[n - 2], r2[n - 1], shown.last_note]);
+  ok("the note it was sent with is beside it, in AR note when sent", String(r2[n + 1]).includes(FIND) && !String(r2[n + 1]).includes(NEW), r2[n + 1]);
 }
 
 S("No notes, no desk: back to AR by itself, every hour");
