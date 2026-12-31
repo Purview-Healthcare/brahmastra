@@ -277,7 +277,8 @@ never reaches Posting, and every AR claim for Submission or Rejections goes to o
 
 ## Desk downloads: AR SAAG and AR note (owner, 15 Dec 2026)
 
-- The Payment posting, Submission and Rejections downloads carry two more columns at the end: **AR SAAG** (status > sub-status > action) and **AR note**, from the AR entry that sent the claim (its last SAAG entry up to the hand-off). The team's columns stay as they are, so their lookups keep working. "Old status" and "Old Comment" are only what the client's inventory file had; "Comment" is the desk's own.
+- The Payment posting, Submission and Rejections downloads end with **AR SAAG** (status > sub-status > action), **AR note**, **AR note date (IST)** and **AR note when sent**. The team's columns stay as they are, so their lookups keep working. "Old status" and "Old Comment" are only what the client's inventory file had; "Comment" is the desk's own.
+- **The Excel and Brahmastra show the same note (owner, 31 Dec 2026: "In Brahmastra, note is different, and this note is different, which is making our work confusing").** AR SAAG and AR note are AR's latest entry, the one on the claim. Before, they were the entry that sent the claim to the desk, so a claim AR worked again after it was submitted still showed its old note. That older note is now in AR note when sent, filled only when AR has written a newer one since.
 
 ## Team · compare on the desks (owner, 15 Dec 2026)
 
