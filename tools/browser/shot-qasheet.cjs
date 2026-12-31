@@ -1,0 +1,48 @@
+/* Pictures of the QA sheet button on Audit > Eligibility Verification (not a check; run by hand). Made-up people only. */
+const { chromium } = require("playwright"); const fs = require("fs"); const path = require("path");
+const { prepareDemo, serve, routeCdn } = require("./demo.cjs");
+const OUT = process.env.OUT || "/tmp/shots";
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const PORT = Number(process.env.BROWSER_PORT) || 8794; await serve(PORT); const url = prepareDemo({ base: "http://localhost:" + PORT });
+  const b = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
+  const p = await (await b.newContext({ viewport: { width: 1500, height: 1150 }, deviceScaleFactor: 1.5 })).newPage(); await routeCdn(p);
+  await p.route(/supabase\.co|brahmastra_live|script\.google\.com/, (r) => r.fulfill({ contentType: "application/json", body: '{"ok":false}' }));
+  const errs = []; p.on("pageerror", (e) => errs.push(e.message)); const t = (ms) => p.waitForTimeout(ms);
+  await p.goto(url); await t(3000);
+  await p.click('button:has-text("Load sample data")'); for (let i = 0; i < 15; i++) { await t(2000); if ((await p.innerText("body")).includes("Reports")) break; }
+  console.log(JSON.stringify(await p.evaluate(async () => {
+    const cs = (await window.__rpc("clients.list")).clients, me = (await window.__rpc("auth.me")).user, out = [];
+    const us = (await window.__rpc("users.list")).users.filter((u) => u.role === "user").slice(0, 5); let k = 0;
+    for (const u of us) await window.__sql("UPDATE users SET emp_id = ?, department = 'Eligibility Verification', reports_to_name = ? WHERE id = ?", "EV90" + (++k), k < 4 ? "Tara Lead" : "Omar Lead", u.id);
+    const iso = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10), month = iso(0).slice(0, 7), dd = Number(iso(0).slice(8)); let n = 0;
+    const CK = ["Form Uploaded in PMS", "TAT Maintained", "Plan Details Correct", "Frequency Correct", "Notes Clear"], FT = ["Full Form", "Full Form", "Short Form", "Recently Verified"];
+    for (const [ci, name, ppl] of [[0, "Sample Dental One", [1, 2, 3]], [1, "Sample Dental Two", [3, 4]]]) {
+      const c = cs[ci]; if (!c) continue;
+      await window.__sql("UPDATE clients SET name = ?, scope_json = '[\"ev\"]', ev_mode = 'person', ev_lead = ? WHERE id = ?", name, me.id, c.id);
+      const rows = [];
+      for (let d = 1; d <= dd; d++) for (const e of ppl) for (let i = 0; i < 9 + (e * d) % 6; i++) rows.push({ day: month + "-" + String(d).padStart(2, "0"), emp_id: "EV90" + e, patient: "Test " + (++n), payer: "Test Payer " + (i % 5), form_type: FT[i % 4], status: d === dd && i % 4 === 3 ? "" : "Eligible", location: i % 2 ? "North" : "South", urgent: i % 7 === 0 });
+      for (let i = 0; i < 4; i++) rows.push({ day: month + "-02", emp_id: "", patient: "Test " + (++n), payer: "Test Payer", form_type: "Full Form", status: "Eligible", location: "North" });
+      out.push(await window.__rpc("dentalev.upload", { client_id: c.id, month, file: name + " " + month + ".xlsx", sheet: "Sheet1", rows }));
+      const qa = [];
+      for (const e of ppl.filter((x) => x !== 2)) for (let i = 0; i < 9; i++) { const bad = (i * e) % 4 === 1 ? [CK[(i + e) % 5]] : i === 6 ? [CK[0], CK[4]] : [];
+        qa.push({ day: month + "-" + String(2 + i).padStart(2, "0"), emp_id: "EV90" + e, auditor: i % 2 ? "Auditor Asha" : "Auditor Ben", patient: "Test q" + (++n), score: Math.round((1 - bad.length / 9) * 1000) / 10, error: bad.join("; "), fatal: bad.includes(CK[0]) || bad.includes(CK[1]) ? 1 : 0, nonfatal: bad.length > 1 || (bad[0] && !CK.slice(0, 2).includes(bad[0])) ? 1 : 0 }); }
+      out.push(await window.__rpc("dentalev.qaUpload", { client_id: c.id, month, file: "Dental QA " + month + ".xlsx", sheet: "Audit", rows: qa }));
+    }
+    await window.__sql("UPDATE dentalev_qa SET row_json = json_object('fatal', (error LIKE '%Form Uploaded%') + (error LIKE '%TAT%'), 'nonfatal', (error LIKE '%Plan%') + (error LIKE '%Frequency%') + (error LIKE '%Notes%'))");
+    return out.map((x) => [x.kept, x.flagged]); })));
+  await p.evaluate(async () => {   // the QA folder linked for this month and the next, one sheet for both clients
+    const m = new Date().toISOString().slice(0, 7), y = Number(m.slice(0, 4)), n = Number(m.slice(5)), nx = n === 12 ? (y + 1) + "-01" : y + "-" + String(n + 1).padStart(2, "0");
+    const nm = (x) => "Dental QA - " + new Date(x + "-15T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric" }) + ".xlsx";
+    for (const c of (await window.__rpc("clients.list")).clients.filter((x) => /^Sample Dental/.test(x.name))) for (const x of [m, nx]) {
+      await window.__sql("INSERT INTO ev_folders (id, client_id, month, kind, link, name, web_url, set_at) VALUES (?,?,?,'qa','x','QA',?,1)", "q" + c.id + x, c.id, x, "https://onedrive.example/QA/" + x);
+      await window.__sql("INSERT INTO ev_folder_files (folder_id, item_id, name) VALUES (?,?,?)", "q" + c.id + x, "i" + x, nm(x));
+    }
+  });
+  await p.evaluate(() => { location.hash = "#/qaaudit"; }); await t(5000);
+  const sw = p.locator('.main button:has-text("Eligibility Verification")').first(); if (await sw.count()) { await sw.click(); await t(4000); }
+  console.log(JSON.stringify(await p.$$eval(".qa-sheets a", (x) => x.map((a) => [a.innerText, a.href, a.target]))));
+  await p.screenshot({ path: path.join(OUT, "1-qa-sheet-button.png"), clip: { x: 0, y: 0, width: 1500, height: 720 } });
+  await p.setViewportSize({ width: 390, height: 844 }); await t(800); await p.screenshot({ path: path.join(OUT, "2-phone.png") });
+  console.log("wide?", await p.evaluate(() => document.documentElement.scrollWidth), "errors:", errs.slice(0, 4)); await b.close(); process.exit(0);
+})();

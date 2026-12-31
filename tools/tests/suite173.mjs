@@ -97,6 +97,10 @@ await sql("DELETE FROM dentalev_qa WHERE emp_id = 'EV802'");
 const b2 = await A("dentalev.board", { month: "2026-12" });
 const p2 = b2.people.find((p) => p.emp_id === "EV802");
 ok("production but no audit: QA not done, score null (never 0), listed first", p2.state === "noqa" && p2.qa === null && b2.people[0].state === "noqa" && b2.kpis.noqa >= 1, p2);
+const qs = b.qa_sheets || [];
+ok("the shared QA sheet is one direct link, with both clients on it", qs.length === 1 && qs[0].month === "2026-12" && qs[0].name === "Dental QA - December 2026" && qs[0].url === "https://od.example/qa/Dental%20QA%20-%20December%202026.xlsx" && qs[0].clients.length === 2, qs);
+const nov = await A("dentalev.board", { month: "2026-11" }), oct = await A("dentalev.board", { month: "2026-10" });
+ok("next month's sheet is offered too, a month further is not", nov.qa_sheets.length === 1 && nov.qa_sheets[0].month === "2026-12" && !oct.qa_sheets.length, [nov.qa_sheets, oct.qa_sheets]);
 const one = await A("dentalev.board", { month: "2026-12", client_id: alpha });
 ok("one client: only its production", one.people.find((p) => p.emp_id === "EV802").prod === 2 && !one.people.find((p) => p.emp_id === "EV801").prod, one.kpis);
 ok("team lead is the reports-to name", P("EV801").team === "Tara Lead");
@@ -107,6 +111,7 @@ else ok("a verifier cannot open the board (server check)", /"dentalev\.board"[\s
 S("3. The page");
 ok("Audit has the dental EV board under Eligibility Verification (owner, 23 Dec 2026: the scope switch)", /s\.cur === "ev" \? <EvAudit/.test(src) && /<DentalEvBoard me=\{me\} \/>/.test(src));
 ok("EV view: the board is part of Quality, no tab of its own (owner, 24 Dec 2026)", !/"Dental QA board"\]/.test(src) && /tab === "qa" \? <EvQa s=\{s\} board=/.test(src) && /rpc\("dentalev\.board"|useRpc\("dentalev\.board", \{ client_id: everyClient/.test(src));
+ok("Audit shows the QA sheet link, opened in a new tab", /<QaSheetLinks d=\{d\} \/>/.test(src) && /function QaSheetLinks[\s\S]{0,900}target="_blank" rel="noopener noreferrer"/.test(src));
 ok("no audit shows the red flag, not 0%", /QA not done · no quality score/.test(src) && /tr\.dq-noqa td/.test(html) && /\.dq-flag\{/.test(html));
 ok("the page reads the same QA columns (client, fatal, non fatal)", /\["client", "Client"/.test(src) && /\["nonfatal", "Non fatal"/.test(src) && /\["fatal", "Fatal"/.test(src));
 
