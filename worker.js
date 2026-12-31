@@ -9075,6 +9075,16 @@ async function saveWay(env, user, c, p) {
 }
 /* Once (owner, 30 Dec 2026): "for hagion if received payment we close account in PMS we do not do payment posting ... all the claims that needs
    resubmission needs to go to Madhukar". Only when there is exactly one such client and one such person; else the admins are told to pick them. */
+/* Once more (owner, 31 Dec 2026, "Keep it, add Madhukar"): the roster has the surname first, so hagionWay did not find the person. One active
+   person with Madhukar anywhere in the name; a person somebody already picked on the card is never changed. */
+async function hagionPerson(env) {
+  if (await getSetting(env, "hagion_person", 0)) return;
+  const cls = (await all(env, "SELECT * FROM clients WHERE active = 1")).filter((c) => /^hagion$/i.test(String(c.name).trim())); if (cls.length !== 1) return setSetting(env, "hagion_person", 1);
+  const c = cls[0], us = c.resub_person ? [] : (await all(env, "SELECT id, name FROM users WHERE active = 1")).filter((u) => /\bmadhukar\b/i.test(String(u.name)));
+  if (us.length === 1) await saveWay(env, { ...DAY_SYS, name: "Brahmastra" }, c, { resub_person: us[0].id });
+  await setSetting(env, "hagion_person", 1); const r = await getSetting(env, "hagion_way_result", {}); await setSetting(env, "hagion_way_result", { ...r, at: Date.now(), resub: !!c.resub_person || us.length === 1 });
+  if (!c.resub_person && us.length !== 1) for (const a of await all(env, "SELECT id FROM users WHERE role = 'admin' AND active = 1")) await ledgerNotice(env, a.id, `Hagion workflow: ${us.length ? `which Madhukar (${us.length} people)` : "Madhukar"} could not be told for sure. Set it on the client card, Workflow.`, c.id);
+}
 async function hagionWay(env) {
   if (await getSetting(env, "hagion_way", 0)) return;
   const cls = (await all(env, "SELECT * FROM clients WHERE active = 1")).filter((c) => /^hagion$/i.test(String(c.name).trim())), us = (await all(env, "SELECT id, name FROM users WHERE active = 1")).filter((u) => /^madhukar\b/i.test(String(u.name).trim()));
@@ -25470,7 +25480,7 @@ const WORKER = {
       // 2.279.0: the claims of someone taken off a client card first (one still to move, and once those from before)
       try { await ensureReady(env); await closedBackOnce(env); } catch (e) { console.log("Closed claims that came back: " + errText(e)); }
       try { await ensureReady(env); await roleLeftBefore(env); await roleLeftRun(env); } catch (e) { console.log("Claims of a removed person: " + errText(e)); }
-      if (!env.DEMO) { try { await ensureReady(env); await hagionWay(env); } catch (e) { console.log("Hagion workflow: " + errText(e)); } }
+      if (!env.DEMO) { try { await ensureReady(env); await hagionWay(env); await hagionPerson(env); } catch (e) { console.log("Hagion workflow: " + errText(e)); } }
       try { await ensureReady(env); await postingBucketBefore(env); } catch (e) { console.log("Bucket of claims with Posting: " + errText(e)); }
       try { await lastNoteWhole(env); } catch (e) { console.log("Latest notes: " + errText(e)); }
       if (!env.DEMO) { try { await ensureReady(env); const r = await deskShareRun(env); if (r.given) console.log(`Desk claims given out: ${r.given}`); } catch (e) { console.log("Desk claims given out: " + errText(e)); } }
