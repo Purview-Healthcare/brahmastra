@@ -1,5 +1,5 @@
-/* Suite 285 (owner, 30 Dec 2026, Hagion: "for the same pt same dos same claim ... it shows as many rows as no of cpt's"; server 2.301.0 / page
-   2.349.0): a file with one row per CPT is joined into one claim. Made-up people and claims only. */
+/* Suite 285 (owner, 30 Dec 2026, Hagion: "for the same pt same dos same claim ... it shows as many rows as no of cpt's"; server 2.302.0 / page
+   2.350.0): a file with one row per CPT is joined into one claim. Made-up people and claims only. */
 import { createRequire } from "module";
 import fs from "fs";
 import { S, ok, done, setup, SUN_B } from "./qa_common.mjs";
@@ -85,6 +85,7 @@ S("5a. One claim number, two insurances or two DOS (owner, 31 Dec: \"we don't wa
   const b = build(rows, NUM), say = (x) => x.claims.map((c) => [c.claim_no, c.payer, c.dos, c.balance, c.cpt]);
   ok("4 rows, 2 insurances, 2 CPTs: 2 claims, nothing added twice", b.claims.length === 2 && ["Medicaid", "Molina"].every((p) => b.claims.some((c) => c.payer === p && c.claim_no === "IN-k1" && c.dos === "2027-01-02" && c.balance === 120 && c.cpt === "E0143, E0156")), say(b));
   ok("the page is told", b.summary.join.split === 1 && b.summary.join.sample.length === 2 && b.summary.join.sample.some((x) => x.payer === "Molina"), b.summary.join);
+  { const j = build([...rows, R("IN-k9", "Lee", "E0143", "5"), ["", "", "", "245", "245", "", "", "", "", "", ""]], NUM).summary; ok("the counts told after the load add up", j.join.patients === 2 && j.join.joined_patients === 1 && j.claims === 3 && j.join.claims === 2 && j.join.rows === 4 && j.rowsRead - j.blank - j.footer === j.join.rows + (j.claims - j.join.claims), [j.join, j.claims, j.rowsRead]); }
   const three = build([...rows, R("IN-k1", "Kay", "E0143", "7", { ...M, payer: "Superior" }), R("IN-k1", "Kay", "E0143", "9", { ...M, dos: "01/03/2027" })], NUM);
   ok("a third insurance and another DOS are claims of their own", three.claims.length === 4, say(three));
   const own = build(rows.map((r, i) => [i < 2 ? "IN-k1" : "IN-k2", ...r.slice(1)]), NUM); ok("the same with a number for each insurance", own.claims.length === 2, say(own));

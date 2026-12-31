@@ -119,13 +119,14 @@ how many rows became how many claims, with examples.
 - **Which rows are one claim:** the same claim number, insurance and DOS. A row with an empty number, or with only its CPT, goes to the claim it stands under, or to the
   file's one claim of that patient, DOS and payer. Two claim numbers of one patient and DOS stay two claims (Hagion's own cleaned files keep them
   apart, with different statuses), and the page says how many. Second choice, for a file that numbers every CPT: same patient, DOS and payer.
-- **Two insurances or two DOS are never one claim** (owner, 31 Dec 2026, server 2.301.0 / page 2.349.0: "we don't want one claim for two separate
+- **Two insurances or two DOS are never one claim** (owner, 31 Dec 2026, server 2.302.0 / page 2.350.0: "we don't want one claim for two separate
   insurances of one patient ... two separate claims depend upon date of service"), also with the same claim number: 2 insurances x 2 CPTs = 4 rows =
   2 claims, both with that number. A row that does not say its insurance or DOS goes with the row above it. A name written another way counts as
   another insurance inside one file. The next upload finds each claim by number, insurance and DOS (pickPart); a number with one claim on file and
   one in the new file is refreshed as before, also when its insurance changed. Merge duplicates and the ledgers keep them apart (claimByNo, ledgerFind).
 - **Money:** each CPT's amount is added. When 9 of 10 joined claims (three at least) have one same amount on all their rows, the file repeats the
   claim's total: it counts once. The team lead sees which one it is and can change it.
+- After the load the page says in points: patients in the file, rows before, claims after, how many patients and rows were joined, how many were not (CptJoinDone).
 - Every CPT stays on the claim (CPT box and Lines, with its own amount and whatever its row says that the first does not).
 - Words in a cell with a date format are read as words (Hagion's heading DOS From was "Invalid Date"). A file with both Work date and DOW: Work date is
   the date worked, DOW fills in where it is empty (owner, 31 Dec 2026), but not when DOW only repeats the DOS or the claim is marked untouched.
