@@ -149,7 +149,7 @@ await part("6. No ledger this month: the send still works", async () => {
   await sql("UPDATE ledgers SET active = 1 WHERE id IN ('lg277p','lg277s')");
 });
 await part("7. Code, rules, version", async () => {
-  ok("one helper, used by the review and Return to biller", /async function reviewLedger\(env, c, dept, note\)/.test(W) && /if \(route === "dept"\) await reviewLedger\(env, c, payload\.dept,/.test(W) && /await reviewLedger\(env, c, dept, `Returned by/.test(W));
+  ok("one helper, used by the review and Return to biller", /async function reviewLedger\(env, c, dept, note\)/.test(W) && /if \(sentTo\) await reviewLedger\(env, c, sentTo,/.test(W) && /await reviewLedger\(env, c, dept, `Returned by/.test(W));
   ok("version 2.268.0 or later", /const VERSION = "2\.(26[89]|2[7-9]\d|[3-9]\d\d)\.\d+"/.test(W));
   ok("the rules say it", /REC item 5/.test(rules) && /ledger this month/i.test(rules));
 });

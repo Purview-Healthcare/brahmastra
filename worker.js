@@ -25,7 +25,7 @@
              Authorization: Bearer <token> after auth.login.
    ===================================================================== */
 
-const VERSION = "2.308.0";
+const VERSION = "2.310.0";
 // A session outlives 24 hours without activity: it lasts 25 hours and is pushed back on use once less than 24 are left.
 // QA, needs approval: a session ends after 30 minutes without use (was 25 hours) and 12 hours after sign-in whatever happens.
 // SESSION_IDLE_MIN and SESSION_MAX_HOURS (dashboard variables) can change them.
@@ -4292,7 +4292,7 @@ const TYPED_MAX = {
   "notes.add": { comment: [4000, "The note"], "note.clm": [80, "CLM#"], "note.denial": [200, "Denial"], "note.source": [40, "Source"], "note.ref": [80, "REF"], "note.precheck_text": [300, "Pre call check (anything else you verified)"] },
   "notes.update": { "note.clm": [80, "CLM#"], "note.denial": [200, "Denial"], "note.source": [40, "Source"], "note.ref": [80, "REF"], "note.precheck_text": [300, "Pre call check (anything else you verified)"] },
   "queue.complete": { "note.clm": [80, "CLM#"], "note.denial": [200, "Denial"], "note.source": [40, "Source"], "note.ref": [80, "REF"], "note.precheck_text": [300, "Pre call check (anything else you verified)"] },
-  "attention.review": { why: [1000, "Why it came to you"], reviewed: [1000, "What you reviewed"], findings: [2000, "Findings"], next: [2000, "Next action"] },
+  "attention.review": { client_reason: [200, "Why client assistance is needed"], why: [1000, "Why it came to you"], reviewed: [1000, "What you reviewed"], findings: [2000, "Findings"], next: [2000, "Next action"] },
   "attention.answer": { comment: [4000, "Your answer"] },
   "attention.returnToBiller": { reason: [1000, "Why you are returning it"], todo: [2000, "What the biller must do"] },
   "attention.returnToBillerBulk": { reason: [1000, "Why you are returning them"], todo: [2000, "What the biller must do"] },
@@ -9304,6 +9304,8 @@ const REJECT_CODES = ["Subscriber / member ID invalid", "Patient name or DOB mis
 const CLIENT_SENT_HOW = ["Email", "Client portal", "Call", "Fax", "Other"];
 // While a claim is with Payment Posting, Submission or Rejections it is "In process" for AR (not on a biller's list).
 const IN_PROCESS = "in_process";
+// the hand-off a team lead's Review › Client assistance makes (2.310.0)
+const REVIEW_TO_CLIENT = "Client assistance after supervisor review";
 // The claim status prefix for each department's outcomes (an old follow-up check reports as Submission).
 const HO_PREFIX = { posting: "posting", submission: "submission", subcheck: "submission", rejection: "rejection", ev: "ev" };
 const BACK_REASONS = ["Wrong department", "Not ready to post / submit", "Missing or wrong information from AR", "Duplicate request", "Other"];
@@ -9510,6 +9512,20 @@ function addWorkingHours(ms, hours) {
 /* Where a Needs attention claim can go after review: the departments that have a person on this client. */
 // posted: Posting closed it (read only): the review can only keep it closed
 const reviewShape = (r) => ({ ...r, posted: r.state === "closed" && r.handoff_status === "posted", depts: ["posting", "submission", "rejection", "ev"].filter((d) => r[d + "_mode"] === "person" || (d === "submission" && r.resub_person)).map((d) => ({ id: d, label: DEPT_LABEL[d] })) });
+/* The submitter / poster already asked for the client in the ledger: their own words, for the Review's one line ("" when they did not) */
+const askedClient = (reason, note) => { if (!/^Need client assistance/i.test(reason || "")) return "";
+  const own = String(note || "").match(/^(?:Posting|Submission|Fax entry) ledger .*?\brow \d+: ([\s\S]*)$/i), t = (own ? own[1] : "").split(" | ")[0].trim() || String(reason).replace(/^Need client assistance[:\s]*/i, "").trim();
+  return t.replace(/\s+/g, " ").slice(0, 200); };
+/* Who "sent it" on a Review (REC, 31 Dec 2026, 2.310.0: "The biller who sent it: the biller", then "not active any more"). A claim a desk
+   sent to AR from its ledger never had an AR biller: the box took the Submission person as one, and the save refused them. sent_by is
+   an active AR biller or nobody; desk_sender is the desk's person who sent it back, offered when there is no biller. */
+async function reviewSenders(env) {
+  const by = new Map((await all(env, "SELECT * FROM users")).map((u) => [u.id, u]));
+  return (ids, deskId, deskName) => {
+    const u = ids.map((id) => id && by.get(id)).find((x) => x && x.active && x.role === "user" && !userDesk(publicUser(x)));
+    return { sent_by_id: u ? u.id : null, sent_by_name: u ? u.name : "", desk_sender: u ? "" : (by.get(deskId) || {}).name || deskName || "" };
+  };
+}
 async function reviewPeople(env, user) {
   return (await visibleUsers(env, user)).filter((u) => u.active && u.role === "user" && !userDesk(u)).map((u) => ({ id: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -9635,6 +9651,10 @@ async function rekeyAlt(env) {
   await setSetting(env, "alt_key_v", 2);
 }
 const normText = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+/* 2.309.0 (owner, 31 Dec 2026, ST.CHARLES and St. Charles: "they both are same"): a location is the same whatever its capitals, dots, spaces or dashes.
+   locOnce: each one once, by name, in the spelling with small letters when there is one */
+const locKey = (s) => normText(s) || String(s || "").trim().toLowerCase();
+const locOnce = (names) => { const m = new Map(); for (const n of names) { const k = locKey(n), had = m.get(k); if (had == null || (!/[a-z]/.test(had) && /[a-z]/.test(n))) m.set(k, n); } return [...m.values()]; };
 /* ---- priority set by a team lead: applied on top of the automatic score, and kept through uploads and allocation.
    Keep PRIORITY_LEVELS in step with index.html. */
 const PRIORITY_LEVELS = { top: { label: "Top: work first", add: 200, mul: 1 }, high: { label: "Raised", add: 60, mul: 1 }, low: { label: "Lowered", add: 0, mul: 0.3 } };
@@ -9649,7 +9669,8 @@ const generatedClaimNo = (fp) => "BR-" + fnv1a(fp).toUpperCase();
 /* A BR-... number is made up by Brahmastra for a claim that came without one: it is no claim number. Such a claim is found again
    by patient + DOS (and the payer, when both sides have one), so a later file that carries its real number refreshes it instead
    of adding a second claim. Two different real claim numbers are always two claims. */
-const isGeneratedNo = (r) => !!r && !!r.fp_key && r.claim_no === generatedClaimNo(r.fp_key);
+// (2.309.0: one with four more signs after a dash is a second claim of that patient and DOS, of another Type or DOB: ledgerNewKey)
+const isGeneratedNo = (r) => !!r && !!r.fp_key && String(r.claim_no || "").replace(/^(BR-[0-9A-F]{8})-[0-9A-F]{4}$/, "$1") === generatedClaimNo(r.fp_key);
 const samePayer = (a, b) => { const x = normText(a), y = normText(b); return !x || !y || x === y; };
 /* One claim number can be several claims (owner, 31 Dec 2026, one row per CPT): one for each insurance and DOS. partOf says which one. */
 const partOf = (c) => normText(c.payer) + "|" + isoDate(c.dos);
@@ -12017,7 +12038,7 @@ function ledgerTwoNew(f, ctx) {
   miss([...["Entry Date", "Fax Date", "DOB", "File Name/Location", "Page No.", "Primary Ins ID#"].map((h) => [h, x[h]]), ["Billed", f.billed]], soft);
   const by = xlStr(x["Entered By (Emp ID)"]).toUpperCase(); if (by && !ctx.users.has(by)) hard.push(`Entered By ${by} is not in Shastra`);
   if (xlStr(f.dos_raw) && !f.dos) hard.push("DOS is not a date"); if (f.dos && f.dos > ctx.today) hard.push("DOS is in the future");
-  if (f.location && ctx.locs && ctx.locs.size && !ctx.locs.has(f.location.toLowerCase())) hard.push(`Location "${f.location}" is not one of the client's`);
+  if (f.location && ctx.locs && ctx.locs.size && !ctx.locs.has(locKey(f.location))) hard.push(`Location "${f.location}" is not one of the client's`);
   for (const h of ["Entry Date", "Fax Date", "DOB"]) if (xlStr(x[h]) && !xlDay(h, x[h])) soft.push(h + " is not a date");
   if (xlIso(x["Fax Date"]) > ctx.today) soft.push("Fax Date is in the future");
   if (Number.isNaN(f.billed)) soft.push("Billed is not a number");
@@ -12159,17 +12180,22 @@ const ledgerClash = (ix, f, c) => { const m = ix.mine && f.two === "fresh" && !f
 /* Claim # first (as typed, or its digits-only form), then Account # + DOS, then the patient and DOS (in any name order). Submission (ix.own):
    those two never give a claim that has another real number */
 function ledgerFind(ix, f) {
-  const tries = [];
+  const tries = []; let apart = 0;
   if (f.claim_no) { tries.push(ix.no.get(normText(f.claim_no))); const a = altKeyOf(f.claim_no); if (a) tries.push(ix.alt.get(a)); }
   if (f.account_no && f.dos) tries.push(ix.acct.get(normText(f.account_no) + "|" + f.dos));
   if (f.patient && f.dos) { tries.push(ix.fp.get(fpKeyOf(f.patient, f.dos))); tries.push((ix.nm.get(nameKey(f.patient) + "|" + f.dos) || []).filter((c) => !ledgerNameOff(f, c))); }
-  for (const t0 of tries) { const t = ix.own && t0 ? t0.filter((c) => !ledgerOtherNo(f, c)) : t0; if (t && t.length) { const k = t.length === 1 ? ledgerClash(ix, f, t[0]) : 0; if (k) return { clash: k }; if (t.length === 1) return { claim: t[0] };
+  for (const t0 of tries) { let t = ix.own && t0 ? t0.filter((c) => !ledgerOtherNo(f, c)) : t0;
+    // 2.309.0: no Claim # typed (it comes after the claim is submitted): another row's claim, of another DOB or Type, is not this row's; its own one is
+    if (t && t.length && !f.claim_no) { const own = f.tied && t.find((c) => c.id === f.tied); if (own) return { claim: own }; t = t.filter((c) => { const k = ledgerClash(ix, f, c); if (k) apart = k; return !k; }); }
+    if (t && t.length) { if (t.length === 1) return { claim: t[0] };
     // one number, several insurances or DOS: the row's own payer and DOS say which claim it is
     const fit = t.filter((c) => f.payer && normText(c.payer) === normText(f.payer) && (!f.dos || c.dos === f.dos)); return fit.length === 1 ? { claim: fit[0] } : { many: t.length }; } }
-  return {};
+  return apart ? { apart } : {};
 }
 /* the key a new claim is stored under, as desk.toAR and an upload make it: the Claim # when it has a digit, else the patient and DOS */
-const ledgerNewKey = (f) => (f.claim_no && /\d/.test(f.claim_no) ? "claim:" + f.claim_no.toLowerCase().replace(/\s+/g, "") : "fp:" + fpKeyOf(f.patient, f.dos));
+const ledgerNewKey = (f) => (f.claim_no && /\d/.test(f.claim_no) ? "claim:" + f.claim_no.toLowerCase().replace(/\s+/g, "") : "fp:" + fpKeyOf(f.patient, f.dos) + (f.apart ? `|${ledgerRowType(f)}|${ledgerRowDob(f)}` : ""));
+/* its number while it has none of its own; a second claim of the patient and DOS (f.apart) gets another one than the first */
+const ledgerNewNo = (f) => f.claim_no || generatedClaimNo(fpKeyOf(f.patient, f.dos)) + (f.apart ? "-" + fnv1a(ledgerNewKey(f)).slice(0, 4).toUpperCase() : "");
 /* a row's team columns, by header, into the fields the checks read */
 function ledgerFields(kind, rec) {
   const g = (h) => rec[h];
@@ -12184,6 +12210,12 @@ function ledgerFields(kind, rec) {
     mode: xlStr(g("Mode")), batch: xlStr(g("Clearinghouse batch #")), icn: xlStr(g("Payer claim # (ICN)")), status: xlStr(g("Status")), code: xlStr(g("Rejection code")),
     days: xlNum(g("Follow up after (days)")), payer_id: xlStr(g("Payer ID")), resp: xlStr(g("Responsibility")), ckind: xlStr(g("Claim kind")) });
   return f;
+}
+/* the row's version Brahmastra acted on, but for the Claim #: the cell was empty then, or held the number read last or the claim's own */
+async function ledgerOnlyNo(x, p, c) {
+  const h = "Claim # / Invoice", was = p.acted_hash.slice(p.acted_hash.indexOf(":") + 1);
+  for (const v of new Set(["", jsonObj(p.data_json)[h], c.claim_no])) if (v != null && (await sha256Hex(JSON.stringify({ ...x.team, [h]: v }))).slice(0, 24) === was) return true;
+  return false;
 }
 const ledgerEmpty = (kind, rec) => ledgerTeamCols(kind).every((c) => c.kind === "formula" || xlStr(rec[c.h]) === "");
 /* What Brahmastra does with a row: the checks of the owner's picture 4. ctx: { ix, users (emp -> user), today, history, seenChecks }
@@ -12264,8 +12296,12 @@ function ledgerJudgeRow(kind, f, ctx) {
   for (const [v, list, name, id] of [[f.pstatus, L.pstatus, "Payment status", "pstatus"], [f.resp, L.resp, "Responsibility", "resp"], [f.ckind, L.kinds, "Claim kind", "ckind"]]) if (v && list && !list.includes(v) && !own(id, v)) P.push(`${name} "${v}" is not in the list`);
   const found = ledgerFind(ctx.ix, f), c = found.claim || null;
   if (found.many) P.push(`${found.many} claims in Brahmastra match this row: type the Claim # to pick one`);
-  if (found.clash) P.push(`Row ${found.clash} has this patient and DOS with another DOB or Type: type the Claim # on this row`);
-  if (!f.claim_no && !(f.patient && f.dos)) P.push("Type the Claim # (or the Patient name and DOS)");
+  if (found.apart) f.apart = true;
+  // 2.309.0 (owner, 31 Dec 2026: REC gets the claim number "after claim submitted"): never asked for on a new fax claim; what is missing is said by its name
+  if (!f.claim_no && !(f.patient && f.dos)) { if (f.two === "fresh") P.push(...[!f.patient && "Patient name missing", !f.dos && (xlStr(f.dos_raw) ? "DOS is not a date" : "DOS missing")].filter(Boolean)); else P.push("Type the Claim # (or the Patient name and DOS)"); }
+  // the number typed after Brahmastra acted on the row must be that claim's number: never a second claim in AR
+  const tied = f.two === "fresh" && f.tied && f.claim_no && ctx.ix.id.get(f.tied);
+  if (tied && (!c || c.id !== tied.id) && fpKeyOf(f.patient, f.dos) === tied.fp_key) return { status: "problem", result: "Needs fixing", problems: [...P, c || found.many ? `Claim # ${f.claim_no} is on another claim already: check it` : `Claim # ${f.claim_no} is not the one AR has (${tied.claim_no}): check it`], act: null, claim: tied, emp };
   const futureOr = (iso, raw, label) => { if (!iso) { P.push(raw ? `${label} is not a date` : `${label} missing`); return false; } if (iso > today) { P.push(`${label} is in the future`); return false; } return true; };
   const nums = ["billed", "allowed", "paid", "adj", "ded", "coins", "copay", "pr", "wo", "days"].filter((k) => Number.isNaN(f[k]));
   for (const k of nums) P.push(`${{ billed: "Billed", allowed: "Allowed", paid: "Paid", adj: "Adjustment", ded: "Deductible", coins: "Co-insurance", copay: "Co-pay", pr: "Patient resp", wo: "Write-off", days: "Follow up after (days)" }[k]} is not a number`);
@@ -12310,17 +12346,19 @@ function ledgerJudgeRow(kind, f, ctx) {
   } else {
     if (f.next === "Submitted - AR follow up") {
       // 2.291.0: a fax claim typed as Submitted in the Excel with something missing waits too (one Brahmastra acted on before stays as it is)
-      const lack = f.two === "fresh" && !f.acted && !ctx.history ? ledgerTwoNew(f, ctx) : [], lacks = (h) => lack.some((m) => m.startsWith(h.replace(/ \(.*/, "") + " missing")); P.push(...lack);
+      const lack = (f.two === "fresh" && !f.acted && !ctx.history ? ledgerTwoNew(f, ctx) : []).filter((m) => !P.includes(m)), lacks = (h) => lack.some((m) => m.startsWith(h.replace(/ \(.*/, "") + " missing")); P.push(...lack);
       // 2.200.0 (owner, 18 Dec 2026: "new submission account should be automatically tagged to submitted"): a Fresh claim that is not in
       // Brahmastra is added to AR as submitted, with its follow-up. Any other type must be in Brahmastra already (it came from AR); a past
       // ledger (history) adds no claims.
       const isNew = !c && !found.many, addIt = isNew && !!ctx.add && (f.sub_type === "Fresh claim" || (!f.sub_type && hid.has("Submission type")));
       if (isNew && !addIt) P.push(ctx.add ? "Claim not in Brahmastra: only a Fresh claim is added by itself. Pick Need AR assistance to add it" : "Claim not in Brahmastra: pick Need AR assistance to add it");
       if (addIt) {
-        const miss = [!f.patient && "Patient name", !f.dos && !f.dos_raw && "DOS", !f.payer && "Payer", (f.billed == null || (!Number.isNaN(f.billed) && f.billed <= 0)) && "Billed (more than $0)"].filter((h) => h && !lacks(h));
-        if (f.dos_raw && !f.dos && !lack.length) P.push("DOS is not a date");
+        const miss = [!f.patient && f.two !== "fresh" && "Patient name", !f.dos && !f.dos_raw && f.two !== "fresh" && "DOS", !f.payer && "Payer", (f.billed == null || (!Number.isNaN(f.billed) && f.billed <= 0)) && "Billed (more than $0)"].filter((h) => h && !lacks(h));
+        if (f.dos_raw && !f.dos && !P.includes("DOS is not a date") && !lack.length) P.push("DOS is not a date");
         if (miss.length) P.push("A new claim needs " + miss.join(", "));
-        if (f.location && ctx.locs && ctx.locs.size && !ctx.locs.has(f.location.toLowerCase()) && !lack.some((m) => m.startsWith("Location "))) P.push(`Location "${f.location}" is not one of the client's`);
+        if (f.location && ctx.locs && ctx.locs.size && !ctx.locs.has(locKey(f.location)) && !lack.some((m) => m.startsWith("Location "))) P.push(`Location "${f.location}" is not one of the client's`);
+        // (two new rows of one patient and DOS, of another Type or DOB, are two claims)
+        if (f.two === "fresh" && !f.claim_no && ctx.seenChecks) { const k = "own|" + ledgerNewKey(f), w = ctx.seenChecks.get(k), d = ledgerRowDob(f), t = ledgerRowType(f); if (!w) ctx.seenChecks.set(k, { rid: f.rid, d, t }); else if (w.rid !== f.rid && ((d && w.d && d !== w.d) || (t && w.t && t !== w.t))) f.apart = true; }
         if (f.sub_date && ctx.seenChecks) { const k = "new|" + ledgerNewKey(f) + "|sub|" + f.sub_date; if (ctx.seenChecks.get(k) && ctx.seenChecks.get(k) !== f.rid) P.push("This claim is already submitted on this day in another row"); else ctx.seenChecks.set(k, f.rid); }
       }
       if (futureOr(f.sub_date, f.sub_raw, "Submission date") && f.dos && f.sub_date < f.dos) P.push("Submission date is before the DOS");
@@ -12342,7 +12380,7 @@ function ledgerJudgeRow(kind, f, ctx) {
 
 /* the Lists sheet's client columns: D Location, E Payer, F Emp ID, G Name (from Shastra), refreshed on create and every 6 hours */
 async function ledgerLists(env, tok, lg) {
-  const locs = (await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name", lg.client_id)).map((r) => r.name);
+  const locs = locOnce((await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name", lg.client_id)).map((r) => r.name));
   let payers = (await all(env, "SELECT payer, COUNT(*) AS n FROM claims WHERE client_id = ? AND payer <> '' GROUP BY payer ORDER BY n DESC LIMIT 599", lg.client_id)).map((r) => r.payer).sort();
   // 2.270.0: a Submission ledger's drop down has the allocations file's full names first; AR's short ones only when their full name is not known
   if (lg.kind === "submission") {
@@ -12959,12 +12997,14 @@ function remitLedgerRecs(remit, billerName) {
 const AR_SENT_SQL = (h, kind) => `${h}.dept IN ${ledgerDeptsIn(kind)} AND COALESCE(${h}.from_dept, '') IN ('', 'review') AND ${h}.saag_action <> 'Need to submit'`;
 /* 2.229.0 (owner, 24 Dec 2026): every claim AR sent that is open with the desk is a row of this month's ledger of that desk. sendToDesk
    queues it when AR sends it; this adds the ones it missed (sent before the ledger was made, or by a team lead's review). A claim with
-   an unworked row, or a row added since it was sent (also one the team deleted), is not added again. */
+   an unworked row, or a row added since it was sent (also one the team deleted), is not added again. One the team lead's review sent to
+   client assistance is nothing to work yet: its row comes when the client answered (2.310.0). */
 async function ledgerArFill(env, lg) {
   if (!LEDGER_DESK[lg.kind] || lg.history || lg.month !== isoToday().slice(0, 7)) return 0;
   const now = Date.now();
   const miss = await all(env, `SELECT h.claim_id, h.saag_action, h.created_by_name FROM handoffs h JOIN claims c ON c.id = h.claim_id
       WHERE h.client_id = ? AND ${AR_SENT_SQL("h", lg.kind)} AND h.status IN ('pending','assigned','client') AND h.created_at < ?
+        AND NOT (h.status = 'client' AND h.saag_action = '${REVIEW_TO_CLIENT}')
         AND NOT EXISTS (SELECT 1 FROM ledger_out o JOIN ledgers l ON l.id = o.ledger_id WHERE o.claim_id = h.claim_id AND l.kind = ? AND (o.done_at IS NULL OR o.at >= h.created_at))
         AND NOT EXISTS (SELECT 1 FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE r.claim_id = h.claim_id AND l.kind = ? AND l.history = 0 AND r.gone = 0 AND (r.next_step = '' OR r.first_at >= h.created_at))
       GROUP BY h.claim_id ORDER BY MIN(h.created_at) LIMIT 300`, lg.client_id, now - 120000, lg.kind, lg.kind);
@@ -13281,7 +13321,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   const ownC = lg.history || lg.kind === "fax" ? { add: [], hide: new Set(), lists: {} } : await colsOf(env, lg.client_id, lg.kind), own = ownC.add;
   const withPlan = withKey && !colsOwnPlan(own); if (withPlan) parts[0].plAt = parts[0].pos.get("Plan");
   const seen = new Set(), rows = [], ctx = { ix, users, today, history: !!lg.history, seenChecks: new Map(), eobs: null, ro: !!ro, arDone: ar ? ar.done : null, hid: ownC.hide, lists: ownC.lists };
-  if (lg.kind === "submission" && !lg.history) { ctx.add = true; ctx.locs = new Set((await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1", lg.client_id)).map((l) => String(l.name || "").toLowerCase())); }
+  if (lg.kind === "submission" && !lg.history) { ctx.add = true; ctx.locs = new Set((await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1", lg.client_id)).map((l) => locKey(l.name))); }
   for (const g of parts) for (let i = g.hi + 1; i < g.vals.length; i++) {
     const { pos, top, backIdx, supIdx, catAt, typAt } = g, r = g.vals[i], rec = {};
     for (const c of ledgerCols(lg.kind)) rec[c.h] = r[pos.get(c.h)];
@@ -13298,7 +13338,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     const team = {}; for (const c of ledgerTeamCols(lg.kind)) if (c.kind !== "formula") { if (c.opt && (rec[c.h] == null || xlStr(rec[c.h]) === "")) continue; team[c.h] = c.g === "sup" || rec[c.h] == null ? "" : rec[c.h]; }
     // (2.173.0: a column added later counts in the row's version only once it is filled, so older rows are not acted on again)
     const hash = (await sha256Hex(JSON.stringify(team))).slice(0, 24);
-    const f = ledgerFields(lg.kind, team); f.rid = rid; if (!ro) f.ex = ledgerExtra(lg.kind, pos, r, withKey ? ["Unique ID", "Allocation date", ...(withPlan ? ["Plan"] : [])] : null); if (two) { f.two = g.key; f.more = more; f.acted = !!(old.get(rid) || {}).acted_hash;
+    const f = ledgerFields(lg.kind, team); f.rid = rid; if (!ro) f.ex = ledgerExtra(lg.kind, pos, r, withKey ? ["Unique ID", "Allocation date", ...(withPlan ? ["Plan"] : [])] : null); if (two) { f.two = g.key; f.more = more; f.acted = !!(old.get(rid) || {}).acted_hash; f.tied = (f.acted && old.get(rid).claim_id) || "";
       // Date worked left empty: the day Brahmastra first read the Status, so the claim counts for the stack and the audit
       if (f.next && !f.day) { const p0 = old.get(rid); f.day = (p0 && p0.next_step && p0.work_day) || today; } }
     if (ro) f.next = LEDGER_RO_NEXT[lg.kind][normKey(f.next)] || f.next;
@@ -13344,6 +13384,9 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
     if (p && p.status === "decided" && /^sup:/.test(p.acted_hash)) { x.status = p.status; x.result = p.result; x.problem = ""; continue; }
     if (!j.act) { if (p && p.acted_hash && p.acted_hash.split(":")[1] === x.hash) { x.status = p.status; x.result = p.result; } continue; }
     const key = j.act.type + ":" + x.hash;
+    // 2.309.0: only the Claim # typed or corrected since Brahmastra acted, and it is the same claim: nothing is done again (no new note, no new follow-up)
+    if (p && p.claim_id && p.acted_hash !== key && lg.kind === "submission" && j.claim && j.claim.id === p.claim_id && p.acted_hash.startsWith(j.act.type + ":") && await ledgerOnlyNo(x, p, j.claim)) {
+      x.actedKey = key; if (p.status !== "problem") { x.status = p.status; x.result = p.result; } continue; }
     if (p && p.acted_hash === key) { x.status = p.status; x.result = p.result; x.problem = p.problem; continue; }
     if (!live) { x.status = "would"; x.result = "Test mode: " + { close: "close the claim", toAR: "send to the AR team lead", submitted: j.act.add ? "add to AR as submitted, AR follow up" : "mark submitted, AR follow up" }[j.act.type]; continue; }
     acts.push({ x, act: j.act, key, actor: j.emp || null, claim: j.claim || null });
@@ -13360,7 +13403,7 @@ async function ledgerSyncOnce(env, lg, opt = {}) {
   for (const x of rows) {
     const p = x.prev, j = x.j, { catAt, typAt, backIdx } = x.g;
     // tied before 2.253.0 to the patient's other claim, and nothing sent on it: the tie goes
-    const pc = p && p.claim_id && !p.acted_hash && ix.own && !/^From AR/.test(x.f.comment) ? ix.id.get(p.claim_id) : null, untie = !!pc && (ledgerOtherNo(x.f, pc) || (!x.f.claim_no && !!x.f.patient && (ledgerNameOff(x.f, pc) || !!ledgerFind(ix, x.f).clash)));
+    const pc = p && p.claim_id && !p.acted_hash && ix.own && !/^From AR/.test(x.f.comment) ? ix.id.get(p.claim_id) : null, untie = !!pc && (ledgerOtherNo(x.f, pc) || (!x.f.claim_no && !!x.f.patient && (ledgerNameOff(x.f, pc) || !!ledgerFind(ix, x.f).apart)));
     const claimId = (x.claimId || (j.claim && j.claim.id) || (!untie && p && p.claim_id)) || null;
     const actedAt = x.actedAt || (p && p.acted_at) || null;
     const cat = two ? LEDGER_DESK.submission[x.g.key === "ar" ? "ar" : "reg"] : withCat ? ledgerCategory(lg.kind, x.f.comment, claimId, p ? p.first_at : now, p && !untie ? p.category : "", ar) : "";
@@ -13717,6 +13760,8 @@ const ledgerMore = (f) => ({ ...(f.more || {}), ...(f.ex || {}) });
    changed since the last read is changed on the claim too. Read before the rows are matched, so a corrected name or DOS is never a second claim.
    Only claims the ledger itself added, not closed or posted; a cell made empty changes nothing. The amount: ledgerCharge. */
 const LEDGER_TO_CLAIM = { "Patient Name": "patient", "Patient name": "patient", Insurance: "payer", Payer: "payer", "Account # / MRN": "account_no", CPT: "cpt", DOS: "dos", Location: "location_id", "Claim # / Invoice": "claim_no" };
+/* another claim of the client has this Claim # already, for the same insurance and DOS */
+const ledgerNoTaken = async (env, c, no) => (await all(env, "SELECT id, payer, dos, claim_no FROM claims WHERE client_id = ? AND id <> ? AND (alt_key = ? OR lower(claim_no) = lower(?))", c.client_id, c.id, altKeyOf(no) || "-", no)).some((y) => normText(y.claim_no) === normText(no) && y.dos === c.dos && samePayer(y.payer, c.payer));
 async function ledgerFollow(env, lg, rows, today) {
   const xs = rows.filter((x) => x.prev && x.prev.claim_id && !x.prev.gone && x.prev.data_json !== (x.data || JSON.stringify(x.team)));
   if (!xs.length) return 0;
@@ -13733,7 +13778,9 @@ async function ledgerFollow(env, lg, rows, today) {
       const k = LEDGER_TO_CLAIM[h]; if (!k) continue;
       let v = is[h], old = c[k] || "", shown = v;
       if (k === "dos") { v = x.f.dos; if (!v || v > today) { delete is[h]; continue; } shown = v; }
-      if (k === "location_id") { const l = locs.find((y) => normText(y.name) === normText(v)); if (!l) { delete is[h]; continue; } old = (locs.find((y) => y.id === old) || {}).name || ""; v = l.id; shown = l.name; }
+      // 2.309.0: a number typed later never takes the place of the real one AR has, nor of another claim's (same payer and DOS)
+      if (k === "claim_no" && ((ledgerOtherNo({ claim_no: v }, c) && normText(was[h]) !== normText(c.claim_no)) || await ledgerNoTaken(env, c, v))) { delete is[h]; continue; }
+      if (k === "location_id") { const l = locs.find((y) => locKey(y.name) === locKey(v)); if (!l) { delete is[h]; continue; } old = (locs.find((y) => y.id === old) || {}).name || ""; v = l.id; shown = l.name; }
       v = str(v, k === "cpt" ? 200 : k === "claim_no" || k === "account_no" ? 80 : 160);
       if (v === (c[k] || "")) continue;
       set[k] = v; changes[k === "location_id" ? "location" : k] = [old, shown];
@@ -13769,7 +13816,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
   let nAdded = 0;
   if (newKeys.length) {
     for (const r of await all(env, "SELECT id, match_key FROM claims WHERE client_id = ? AND match_key IN (SELECT value FROM json_each(?))", lg.client_id, JSON.stringify(newKeys))) newBy.set(r.match_key, r);
-    for (const l of await all(env, "SELECT id, name FROM locations WHERE client_id = ? AND active = 1", lg.client_id)) locBy.set(String(l.name || "").toLowerCase(), l.id);
+    for (const l of await all(env, "SELECT id, name FROM locations WHERE client_id = ? AND active = 1", lg.client_id)) locBy.set(locKey(l.name), l.id);
   }
   // a claim not in AR yet that came by the submission inventory: that file's columns go on the claim too
   const fileRaw = lg.kind === "submission" ? await subledRaws(env, lg.client_id, todo.filter((a) => !a.claim).map((a) => a.x.f)) : () => ({});
@@ -13802,7 +13849,7 @@ async function ledgerAct(env, lg, cl, todo, today) {
       stmts.push(env.DB.prepare(`INSERT INTO claims (id, client_id, location_id, batch_id, first_batch_id, match_key, claim_no, account_no, patient, payer, dos, cpt, billed, balance, age_days, bucket, tier, status_class,
           inventory_kind, worked_before, follow_up_on, state, state_reason, raw_json, created_at, updated_at, alt_key, fp_key, handoff_status, last_note, last_effective, last_bucket)
         VALUES (?,?,?,NULL,NULL,?,?,?,?,?,?,?,?,?,?,?,'Medium','unknown','fresh',0,?,'completed','',?,?,?,?,?,'submitted',?,'Pending-Collectible Insurance','Payer') ON CONFLICT (client_id, match_key) DO NOTHING`).bind(
-        cid, lg.client_id, locBy.get(String(f.location || "").toLowerCase()) || null, key, f.claim_no || generatedClaimNo(fp), str(f.account_no, 80), str(f.patient, 160), str(f.payer, 160), f.dos, str(f.cpt, 200),
+        cid, lg.client_id, locBy.get(locKey(f.location)) || null, key, ledgerNewNo(f), str(f.account_no, 80), str(f.patient, 160), str(f.payer, 160), f.dos, str(f.cpt, 200),
         f.billed, f.billed || 0, age, alBucketOf(age), fu, rawText(raw), now, now, f.claim_no ? altKeyOf(f.claim_no) : "", fp, (line + act.note).slice(0, NOTE_WHOLE)));
       stmts.push(env.DB.prepare("INSERT INTO notes (id, claim_id, user_id, user_name, kind, comment, created_at) VALUES (?,?,?,?,'note',?,?)").bind(uuid(), cid, who.id || AUTO_ALLOC_BY, who.name, (line + "New claim, added to AR as submitted. " + act.note).slice(0, NOTE_WHOLE), now));
       stmts.push(claimEvent(env, cid, who, "ledger", "Added to AR from the Submission ledger (new claim): submitted, follow up " + mdy(fu), { ledger: lg.id, row: x.sheetRow, rid: x.rid, note: act.note, added: true }));
@@ -13838,11 +13885,11 @@ async function ledgerAct(env, lg, cl, todo, today) {
     const actor = { ...who, is_admin: true, scope: null, resp_clients: new Set(), department: "", departments_also: "" };
     const claims = list.map((a, k) => { const c = a.claim, f = a.x.f;
       const loc = c ? c.location_id : null;
-      return { row: k + 1, claim_no: c ? c.claim_no : f.claim_no, match_key: c ? c.match_key : undefined, patient: c ? c.patient : f.patient, dos: c ? c.dos : f.dos, payer: c ? c.payer : f.payer,
+      return { row: k + 1, claim_no: c ? c.claim_no : f.claim_no, match_key: c ? c.match_key : f.apart ? ledgerNewKey(f) : undefined, new_no: !c && f.apart ? ledgerNewNo(f) : undefined, patient: c ? c.patient : f.patient, dos: c ? c.dos : f.dos, payer: c ? c.payer : f.payer,
         billed: c ? c.billed : f.billed, balance: c ? c.balance : (a.act.left != null ? a.act.left : f.billed), account_no: f.account_no, cpt: f.cpt, location_id: loc,
         reason: str(a.act.reason, 80), note: (`${LEDGER_LABEL[lg.kind]} ${ledgerRowName(a.x)}: ` + a.act.note + ledgerDetails(lg.kind, f, a.act.left)).slice(0, NOTE_WHOLE - 100), reopen: !!a.act.sup, raw: { ...(c ? {} : fileRaw(f)), "Ledger": lg.title, "Row": a.x.sheetRow, "Location": f.location, ...ledgerTwoRaw(f), ...(a.x.team ? ledgerRowRaw(lg.kind, a.x.team, ledgerMore(f)) : {}) } }; });
     // a new claim needs its location: the ledger's Location by name
-    for (const c of claims) if (!c.location_id && c.raw.Location) { const l = await one(env, "SELECT id FROM locations WHERE client_id = ? AND lower(name) = lower(?) AND active = 1", lg.client_id, c.raw.Location); if (l) c.location_id = l.id; }
+    for (const c of claims) if (!c.location_id && c.raw.Location) { const k = locKey(c.raw.Location), l = (await all(env, "SELECT id, name FROM locations WHERE client_id = ? AND active = 1", lg.client_id)).find((y) => locKey(y.name) === k); if (l) c.location_id = l.id; }
     let res;
     try { res = await OPS["desk.toAR"]({ env, user: actor, payload: { client_id: lg.client_id, dept: lg.kind, claims, today } }); }
     catch (e) { for (const a of list) { a.x.status = "problem"; a.x.result = "Not sent: " + String(e && e.message || e).slice(0, 200); a.x.actedKey = ""; } continue; }
@@ -13975,18 +14022,20 @@ const ledgerWorkSet = (d, o) => Object.assign({ "Next step": LEDGER_WORK_STEPS[o
    update in the Excel sheet"): the claim's own columns of a ledger row, typed in Brahmastra. They wait in work_json (had: what the cells held) until the sheet has them. */
 const ledgerCanFix = (r, user, lg) => !!LEDGER_DESK[lg.kind] && !lg.history && !jsonObj(lg.sync_json).read_only && !r.gone && ["todo", "problem", "check", "hold", "review"].includes(r.status)
   && (ledgerSupervisorOk(user, lg.client_id, lg.kind) || (!!String((user && user.emp_id) || "").trim() && String((!r.next_step && r.emp_set) || r.emp_id || "").trim().toUpperCase() === String(user.emp_id).trim().toUpperCase()));
+/* 2.309.0 (owner, 31 Dec 2026: "will get after claim submitted"): the Claim # of a submitted claim is added later; nothing else of it changes here */
+const ledgerCanNo = (r, user, lg) => lg.kind === "submission" && r.status === "submitted" && !xlStr(ledgerPending(r).d["Claim # / Invoice"]) && ledgerCanFix({ ...r, status: "todo" }, user, lg);
 /* the row as it will be once the details waiting for the sheet are in it */
 function ledgerPending(r) { const d = jsonObj(r.data_json), w = r.work_json ? jsonObj(r.work_json) : null, had = (w && w.had) || {}; return { w, had, d: Object.assign({}, d, ...Object.keys(had).map((h) => ({ [h]: w.set[h] }))) }; }
 async function ledgerDetailCols(env, lg, d) {
   const ownC = await colsOf(env, lg.client_id, lg.kind), two = ledgerIsTwo(lg), key = two && d.Sheet === LEDGER_TWO.ar.name ? "ar" : "fresh";
   const base = two ? LEDGER_TWO[key].cols.filter((c) => ["fax", "match"].includes(c.g)) : LEDGER_LAYOUT[lg.kind].filter((c) => c.g === "match" || (lg.kind === "posting" && c.g === "work"));
-  const locs = (await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name", lg.client_id)).map((l) => l.name);
-  return base.filter((c) => !["lock", "formula"].includes(c.kind) && !ownC.hide.has(c.h)).map((c) => ({ h: c.h, need: !!c.need, kind: c.kind, options: c.h === "Type" ? [...new Set([...LEDGER_LISTS.fax.types, ...colsListAdd(ownC.lists, "ftype")])] : c.h === "Location" && locs.length ? locs
+  const locs = locOnce((await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1 ORDER BY name", lg.client_id)).map((l) => l.name));
+  return base.filter((c) => !["lock", "formula"].includes(c.kind) && !ownC.hide.has(c.h)).map((c) => ({ h: c.h, need: !!c.need, kind: c.kind, ...(key === "fresh" && two && c.h === "Claim # / Invoice" ? { hint: "Comes after the claim is submitted" } : {}), options: c.h === "Type" ? [...new Set([...LEDGER_LISTS.fax.types, ...colsListAdd(ownC.lists, "ftype")])] : c.h === "Location" && locs.length ? locs
     : c.h === "Payment status" ? [...new Set([...LEDGER_LISTS.posting.pstatus, ...colsListAdd(ownC.lists, "pstatus")])] : null }));
 }
 /* which of these columns a problem of the row is about */
 const ledgerAbout = (h, m) => { const n = h.replace(/ \(Emp ID\)$/, ""); return m.startsWith(n + " missing") || m.startsWith(n + " is ") || m.startsWith(n + " $") || m.startsWith(n + ' "') || (h === "Entered By (Emp ID)" && m.startsWith("Entered By ")) || (h === "Type" && m.startsWith("Type must be"))
-  || (h === "Claim # / Invoice" && /type the Claim #/i.test(m)) || (/^A new claim needs /.test(m) && m.slice(18).split(", ").some((x) => x.replace(/ \(.*/, "") === n)) || (["Paid", "Adjustment", "Write-off"].includes(h) && /^Balance left is/.test(m)) || (h === "Check / EFT #" && /^Check \/ EFT # .* is already/.test(m)); };
+  || (h === "Claim # / Invoice" && /type the Claim #|^Claim # /i.test(m)) || (/^A new claim needs /.test(m) && m.slice(18).split(", ").some((x) => x.replace(/ \(.*/, "") === n)) || (["Paid", "Adjustment", "Write-off"].includes(h) && /^Balance left is/.test(m)) || (h === "Check / EFT #" && /^Check \/ EFT # .* is already/.test(m)); };
 const ledgerDetailShow = (c, v) => (c.kind === "date" || c.kind === "dob" ? xlDay(c.h, v) : xlStr(v));
 /* what was typed, checked, as Excel cells: { set, had }. An empty or unchanged one is left out */
 async function ledgerDetailSet(env, cols, d, fix) {
@@ -13997,7 +14046,7 @@ async function ledgerDetailSet(env, cols, d, fix) {
     if (c.kind === "date" || c.kind === "dob") { const iso = isoDate(v); if (!iso || iso < "1900-03-01") throw bad(`${c.h}: pick a date.`); if (iso > today) throw bad(`${c.h} is in the future.`); set[c.h] = xlSerial(iso); }
     else if (c.kind === "money") { const n = Number(v.replace(/[$,\s]/g, "")); if (!isFinite(n) || (c.h === "Billed" && n <= 0)) throw bad(`${c.h} must be a number${c.h === "Billed" ? " above $0" : ""}.`); set[c.h] = r2(n); }
     else if (c.kind === "whole") { if (!/^\d{1,6}$/.test(v)) throw bad(`${c.h} must be a whole number.`); set[c.h] = Number(v); }
-    else if (c.options) { const o = c.options.find((x) => x.toLowerCase() === v.toLowerCase()); if (!o) throw bad(`${c.h}: pick one from the list.`); set[c.h] = o; }
+    else if (c.options) { const o = c.options.find((x) => x.toLowerCase() === v.toLowerCase()) || (c.h === "Location" ? c.options.find((x) => locKey(x) === locKey(v)) : null); if (!o) throw bad(`${c.h}: pick one from the list.`); set[c.h] = o; }
     else if (c.h === "Entered By (Emp ID)") { const u = v.toUpperCase(); if (!(await one(env, "SELECT id FROM users WHERE UPPER(TRIM(emp_id)) = ?", u))) throw bad(`Entered By ${u} is not in Shastra.`); set[c.h] = u; }
     else { if (/^[=+@]/.test(v)) throw bad(`${c.h} can't start with ${v[0]}.`); set[c.h] = v; }
     had[c.h] = d[c.h] == null ? "" : d[c.h];
@@ -14007,6 +14056,7 @@ async function ledgerDetailSet(env, cols, d, fix) {
 async function ledgerFixRow(env, user, payload) {
   const lg = await one(env, "SELECT * FROM ledgers WHERE id = ?", str(payload.id, 60)); if (!lg || !ledgerKindsFor(user, lg.client_id).includes(lg.kind)) throw denied("That ledger is not one you can open.");
   const r = await one(env, "SELECT * FROM ledger_rows WHERE ledger_id = ? AND gone = 0 AND rid = ?", lg.id, str(payload.rid, 20)); if (!r) throw bad("This claim is not in the ledger any more. Refresh the page.");
+  if (ledgerCanNo(r, user, lg)) return { lg, r, no: true };
   if (!ledgerCanFix(r, user, lg) && !ledgerCanSet(r, user, lg, await ledgerWorkOk(env, user, lg))) throw denied(`Row ${r.row_no} is not yours to update, or Brahmastra has acted on it already.`);
   return { lg, r };
 }
@@ -14032,8 +14082,8 @@ async function ledgerPush(env, ctx, lg, user, rids) {
 async function ledgerSubmitIssues(env, lg, rows, user, o = {}) {
   const today = isoToday(), two = ledgerIsTwo(lg), ownC = await colsOf(env, lg.client_id, lg.kind), ix = await ledgerClaimIndex(env, lg.client_id, lg.kind), users = new Map(), out = new Map(), here = new Set(rows.map((r) => r.rid));
   for (const u of (await all(env, "SELECT * FROM users WHERE emp_id <> ''")).map(publicUser)) if (u.active || !users.has(u.emp_id.toUpperCase())) users.set(u.emp_id.toUpperCase(), u);
-  const ctx = { ix, users, today, history: false, add: true, seenChecks: new Map(), eobs: null, hid: ownC.hide, lists: ownC.lists, locs: new Set((await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1", lg.client_id)).map((l) => String(l.name || "").toLowerCase())) };
-  const fieldsOf = (r, d) => { const f = ledgerFields(lg.kind, d); f.rid = r.rid; if (two) { f.two = d.Sheet === LEDGER_TWO.ar.name ? "ar" : "fresh"; f.more = Object.fromEntries(LEDGER_TWO_MORE.filter((h) => d[h] != null).map((h) => [h, d[h]])); } return f; };
+  const ctx = { ix, users, today, history: false, add: true, seenChecks: new Map(), eobs: null, hid: ownC.hide, lists: ownC.lists, locs: new Set((await all(env, "SELECT name FROM locations WHERE client_id = ? AND active = 1", lg.client_id)).map((l) => locKey(l.name))) };
+  const fieldsOf = (r, d) => { const f = ledgerFields(lg.kind, d); f.rid = r.rid; if (two) { f.two = d.Sheet === LEDGER_TWO.ar.name ? "ar" : "fresh"; f.tied = (r.acted_hash && r.claim_id) || ""; f.more = Object.fromEntries(LEDGER_TWO_MORE.filter((h) => d[h] != null).map((h) => [h, d[h]])); } return f; };
   // the rows acted on already: a claim taken by another row, or submitted on the same day
   ix.mine = new Map();
   for (const x of await all(env, "SELECT rid, row_no, claim_id, data_json FROM ledger_rows WHERE ledger_id = ? AND gone = 0 AND claim_id <> '' AND acted_hash <> ''", lg.id)) {
@@ -14507,9 +14557,9 @@ function wftKit(env, run0, way) {
   const ctx = { waitUntil: (p) => { pend.push(Promise.resolve(p).catch(() => {})); } };
   const X = { w, way, W, cid, run: run0, today: isoToday(), now: Date.now() };
   // what each call of this step answered is kept as it goes: a step done again after a stop takes those answers and does not press the button twice
-  let kept = null, at = 0; const keep = async (x) => { kept.push(x); const v = JSON.stringify(kept); if (v.length < 900000) await setSetting(env, "wft_step", kept); };
+  let kept = null, at = 0; const keep = async (x) => { kept.push(x); const v = JSON.stringify(kept); if (v.length < 900000) await setSetting(env, "wft_step_" + way, kept); };
   X.as = async (who, op, payload = {}) => {
-    if (!kept) kept = X.redo ? await getSetting(env, "wft_step", []) : [];
+    if (!kept) kept = X.redo ? await getSetting(env, "wft_step_" + way, []) : [];
     const key = `${who} ${op} ${JSON.stringify(payload).slice(0, 2000)}`;
     if (at < kept.length) { const x = kept[at++]; if (x.key === key) { if (x.e) { const e = new Error(x.e); e.status = x.status; throw e; } return x.r; } kept = kept.slice(0, at - 1); }
     at++;
@@ -14892,7 +14942,21 @@ const WFT_CPT = ["One row per CPT: two insurances on one claim number are two cl
   const e = await see(), st = (id) => (e.find((c) => c.id === id) || {}).state; X.check("Work on one insurance leaves the other as it is", st(one1.id) === "completed" && st(two.id) === "assigned", [st(one1.id), st(two.id)]);
   const d = await X.as("al", "inventory.dedupe", { client_id: X.cid, dry_run: true }); X.check("They are not taken for duplicates", !d.duplicates, d);
 }];
-const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_REWORK_DESK, WFT_AR_ROWS, WFT_CLOSE, WFT_AR_ROW_DONE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_REWORK, WFT_LAST];
+const WFT_NEED = "Test: need the member ID from the client";
+// owner, 31 Dec 2026: Review › Send it to › Client assistance, on the claim the supervisor sent to AR
+const WFT_REVIEW_CLIENT = ["The AR team lead's review sends a claim to client assistance", async (X, env) => {
+  const c = ((await X.claims()).i || [])[0]; if (!c) throw new Error("The claim to review is not in AR");
+  const asks = async () => (await X.as("al", "attention.clientRequests", {})).rows.find((r) => r.claim_id === c.id), base = { id: c.id, why: "Test: Submission sent it back", reviewed: "Test: the claim and its notes", findings: "Test: the member ID is wrong", next: "Test: ask the client for the member ID", route: "client", today: X.today };
+  let h = await asks(); if (!h && !X.w.asked) { const row = (await X.as("al", "attention.fromDesks", {})).rows.find((r) => r.claim_id === c.id); X.check("The review names the desk's person who sent it, not a biller", !!row && !row.sent_by_id && !!row.desk_sender, row && [row.sent_by_name, row.desk_sender]); const n = await X.no("al", "attention.review", base); X.check("Client assistance needs what the client must give", !n.ok); await X.as("al", "attention.review", { ...base, client_reason: WFT_NEED }); h = await asks(); }
+  X.w.asked = 1; X.check("It is in Client requests to send", !!h && (!!h.client_sent_at || h.reason === WFT_NEED), h && h.reason); if (!h) return;
+  X.check("It left Sent back to AR", !(await X.as("al", "attention.fromDesks", {})).rows.some((r) => r.claim_id === c.id));
+  if (!h.client_sent_at) await X.as("al", "attention.clientSent", { id: h.id, how: "Email", note: "Test: sent" });
+  await X.as("sl", "handoffs.close", { id: h.id, outcome: "resume", note: "Test: the client gave the member ID" });
+  X.check("When the client answers, the desk has it to work", (await wftDesk(X, "sl", "submission")).some((r) => r.claim_id === c.id));
+  await X.as("sl", "handoffs.close", { id: h.id, outcome: "complete", note: "Test: submitted", proof: { date: X.today, ref: "TEST-BATCH-2", mode: "Electronic" } });
+  const e = ((await X.claims()).i || [])[0] || {}; X.check("Submitted after the client answered", e.handoff_status === "submitted", e.handoff_status);
+}];
+const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_REWORK_DESK, WFT_AR_ROWS, WFT_CLOSE, WFT_AR_ROW_DONE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_REWORK, WFT_LAST, WFT_REVIEW_CLIENT];
 /* a client's own columns, on the real Excel (owner, 30 Dec 2026: a column taken off and two drop downs added did not show in the file) */
 const WFT_COLS = ["A column off, two drop downs added: in the Excel", async (X, env) => {
   const lg = await X.lg(), tok = await graphAppToken(env);
@@ -14935,8 +14999,18 @@ const WFT_COLS_BACK = wftColsStep("Columns back, other choices: in this month's 
 const WFT_COLS_TWO = wftColsStep("Two sheets: columns off, a drop down added, in both", "cols2",
   { hide: ["Payer ID", "CPT"], add: [{ h: "Test list", k: "list", o: ["Test one", "Test two"] }], lists: {} }, () => [["This month's ledger"]], [LEDGER_TWO.fresh.name, LEDGER_TWO.ar.name],
   { cols: { "Payer ID": true, CPT: true, "Account # / MRN": false }, drops: { "Test list": ["Test one", "Test two"] } });
+// 2.309.0 (owner, 31 Dec 2026: the claim number comes after the claim is submitted): the one submitted without a number gets it later
+const WFT_NO_LATER = ["The claim number comes after the claim is submitted", async (X, env) => {
+  const lg = await X.lg(), no = "WFT-LATER-1004", row = (await X.rows("s1", lg)).d, ar = (await X.claims()).d || [];
+  if (!X.w.no_later) { X.check("Submitted without a claim number: the submitter can add it", !!row && row.can_no === true, row && row.status); if (!row || !row.can_no) return;
+    X.w.no_later = { id: (ar[0] || {}).id, fu: (ar[0] || {}).follow_up_on, at: Date.now() }; await X.as("s1", "ledger.saveDetails", { id: lg.id, rid: row.rid, fix: { "Claim # / Invoice": no } }); return { again: true }; }
+  const b = X.w.no_later; if (row.work_wait || (ar[0] || {}).claim_no !== no) { if (Date.now() - b.at < WFT_READ_MS) return WFT_WAIT("Waiting for the claim number to be in the Excel"); }
+  const ex = X.byKey(await X.excel(lg)).d || {}; X.check("The claim number is in the Excel", xlStr(ex["Claim # / Invoice"]) === no, xlStr(ex["Claim # / Invoice"]));
+  X.check("AR has the number on the same claim, once, with the same follow-up", ar.length === 1 && ar[0].id === b.id && ar[0].claim_no === no && ar[0].follow_up_on === b.fu && ar[0].handoff_status === "submitted", ar.map((c) => [c.claim_no, c.handoff_status, c.follow_up_on]));
+  X.check("The row stays submitted", row.status === "submitted" && !row.problem, row.status + ": " + row.result);
+}];
 const WFT_WALK = {
-  rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), ...WFT_AR_PART, WFT_COLS_TWO],
+  rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), WFT_AFTER_WORK, WFT_NO_LATER, ...WFT_AR_PART.slice(1), WFT_COLS_TWO],
   naec: [...WFT_MAKE, WFT_UPLOAD, wftAutoRead("the first read", WFT_NAEC_WHO), WFT_ASSIGN, wftWorkAll(["s1", "s2"]), ...WFT_AR_PART],
   one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT, WFT_WAY, WFT_CPT, WFT_COLS, WFT_COLS_BACK],
 };
@@ -15021,7 +15095,7 @@ async function wftCron(env0) {
     r.left = left; r.clean = !left.length; r.done = Date.now(); r.failed = wftFailed(r) + (left.length ? 1 : 0); r.state = r.stopped ? "stopped" : r.failed ? "failed" : "passed";
     const h = await getSetting(env, "wft_hist", []); await setSetting(env, "wft_hist", [{ version: r.version, at: r.at, done: r.done, state: r.state, failed: r.failed }, ...h].slice(0, WFT_HIST));
     if (r.state !== "stopped") await setSetting(env, "wft_last", r);
-    await run(env, "DELETE FROM settings WHERE key IN ('wft_run', 'wft_step')");
+    await run(env, "DELETE FROM settings WHERE key = 'wft_run' OR substr(key, 1, 8) = 'wft_step'");
     await audit(env, { id: null, name: "Workflow test" }, "wft.done", null, `Workflow test of ${r.version}: ${r.state === "passed" ? "all passed" : r.state === "stopped" ? "stopped, a new release came" : r.failed + " wrong"}. Test clients and claims taken away: ${r.clean ? "yes" : "NO, " + left.join("; ")}`);
     if (r.state === "failed") for (const a of await all(env, "SELECT id FROM users WHERE role = 'admin' AND active = 1")) await ledgerNotice(env, a.id, `Workflow test of ${r.version}: ${plural5(r.failed, "thing is", "things are")} wrong. See Manage › Workflow test.`, null);
     return { state: r.state };
@@ -19252,7 +19326,7 @@ const OPS = {
     if (user.scope && (user.role !== "supervisor" || isSME(user))) throw denied("Adding a client is for team leads and above. Ask your team lead.");
     const fu = fuOr(30);
     // A new client needs its whole profile: scope of work, locations, targets, the people responsible.
-    const locNames = (Array.isArray(payload.locations) ? payload.locations : []).map((x) => str(x, 160).trim()).filter((x, i, a) => x && a.findIndex((y) => plainName(y) === plainName(x)) === i).slice(0, 50);
+    const locNames = (Array.isArray(payload.locations) ? payload.locations : []).map((x) => str(x, 160).trim()).filter((x, i, a) => x && a.findIndex((y) => locKey(y) === locKey(x)) === i).slice(0, 50);
     const p = await checkProfile(env, payload.profile, { isNew: true, locations: locNames.length });
     const team = await newClientTeam(env, payload.profile && payload.profile.team, p.scope), show = checkShow(payload.profile && payload.profile.show, p.scope, true);
     if ((await all(env, "SELECT name FROM clients")).some((c) => plainName(c.name) === plainName(name))) throw bad("A client with that name already exists.");
@@ -19277,7 +19351,7 @@ const OPS = {
     // the EV folders the setup carries (whole client, or a location by its name): a folder that does not open is said, the client stays
     const evWarn = [];
     if (p.scope.includes("ev") && Array.isArray(payload.ev_folders) && payload.ev_folders.length) {
-      const locIds = new Map((await all(env, "SELECT id, name FROM locations WHERE client_id = ?", id)).map((l) => [plainName(l.name), l.id]));
+      const locIds = new Map((await all(env, "SELECT id, name FROM locations WHERE client_id = ?", id)).map((l) => [locKey(l.name), l.id]));
       let tok = null; const readIds = [];
       for (const x of payload.ev_folders.slice(0, 40)) {
         if (!x || !str(x.link, 1500).trim()) continue;
@@ -19385,7 +19459,7 @@ const OPS = {
       if (!ex) throw bad("Unknown location.");
       editableOr(user, ex.client_id);
       const old = await one(env, "SELECT name, active, workbook_link FROM locations WHERE id = ?", ex.id);
-      if (plainName(old.name) !== plainName(name) && (await all(env, "SELECT name FROM locations WHERE client_id = ? AND id <> ?", ex.client_id, ex.id)).some((l) => plainName(l.name) === plainName(name))) throw bad("That location already exists for this client.");
+      if (locKey(old.name) !== locKey(name) && (await all(env, "SELECT name FROM locations WHERE client_id = ? AND id <> ?", ex.client_id, ex.id)).some((l) => locKey(l.name) === locKey(name))) throw bad("That location already exists for this client.");
       // Active not sent stays as it is (a rename does not switch a location back on)
       const act = payload.active == null ? (old.active ? 1 : 0) : active;
       await run(env, "UPDATE locations SET name = ?, active = ?, workbook_link = CASE WHEN ? IS NULL THEN workbook_link ELSE ? END WHERE id = ?", name, act, link, link, ex.id);
@@ -19396,7 +19470,7 @@ const OPS = {
     const client = await one(env, "SELECT id FROM clients WHERE id = ?", payload.client_id);
     if (!client) throw bad("Unknown client.");
     editableOr(user, client.id);
-    if ((await all(env, "SELECT name FROM locations WHERE client_id = ?", client.id)).some((l) => plainName(l.name) === plainName(name))) throw bad("That location already exists for this client.");
+    if ((await all(env, "SELECT name FROM locations WHERE client_id = ?", client.id)).some((l) => locKey(l.name) === locKey(name))) throw bad("That location already exists for this client.");
     const id = uuid(), now = Date.now();
     await run(env, "INSERT INTO locations (id, client_id, name, active, created_at) VALUES (?,?,?,?,?)", id, client.id, name, active, now);
     await audit(env, user, "client.location", client.id, "Location added: " + name);
@@ -21956,7 +22030,7 @@ const OPS = {
   },
   "attention.list": async ({ env, user }) => {
     const rows = await all(env, `SELECT c.id, c.last_worked_on, c.client_id, c.location_id, c.claim_no, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.age_days, c.tier, c.state, c.handoff_status, c.follow_up_on,
-        c.last_status_code, c.last_sub_status, c.last_action_code, c.last_note, c.escalated_at, c.escalated_by, c.assigned_to, u.name AS assigned_name, e.name AS escalated_by_name, cl.name AS client_name, l.name AS location_name,
+        c.last_status_code, c.last_sub_status, c.last_action_code, c.last_note, c.escalated_at, c.escalated_by, c.assigned_to, c.last_worked_by, u.name AS assigned_name, e.name AS escalated_by_name, cl.name AS client_name, l.name AS location_name,
         cl.posting_mode, cl.submission_mode, cl.resub_person, cl.rejection_mode, cl.ev_mode,
         (SELECT h.dept FROM handoffs h WHERE h.claim_id = c.id AND h.status IN ('back','assistance') ORDER BY h.done_at DESC LIMIT 1) AS last_dept,
         (SELECT hb.dept FROM handoffs hb WHERE hb.claim_id = c.id AND hb.status IN ('assistance','back') AND hb.done_at = c.escalated_at LIMIT 1) AS bounced_dept,
@@ -21964,10 +22038,10 @@ const OPS = {
         EXISTS (SELECT 1 FROM tat_holds t WHERE t.kind = 'flag' AND t.ref_id = c.id AND t.cleared_at IS NULL AND t.until >= ? AND (t.since IS NULL OR t.since = c.escalated_at)) AS held
       FROM claims c LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN users e ON e.id = c.escalated_by LEFT JOIN clients cl ON cl.id = c.client_id LEFT JOIN locations l ON l.id = c.location_id
       WHERE c.escalated = 1 AND c.state IN ${ESCALATION_STATES} AND NOT ${BOUNCE_WAITING_SQL("c")}${scopeSql(user, "c.client_id")} ORDER BY c.escalated_at ASC`, istISO(Date.now()), ...scopeArgs(user));   // every one, as the tab counts them
-    const now = Date.now();
+    const now = Date.now(), sender = await reviewSenders(env);
     // past the TAT only when not on hold (Can't close yet), as the badge and Live status count it (QA3-03)
-    const out = rows.map((r) => ({ ...reviewShape(r), flag_label: r.bounced_dept ? `Returned ${r.returns} times by ${DEPT_LABEL[r.bounced_dept] || r.bounced_dept}` : "", waiting_ms: r.escalated_at ? workingHoursBetween(r.escalated_at, now) * 3600000 : 0, overdue: !!r.escalated_at && !r.held && addWorkingHours(r.escalated_at, ATTN_TAT_HOURS) < now, sent_by_id: r.escalated_by || r.assigned_to || null,
-      sent_by_name: r.escalated_by_name || r.assigned_name || "", held: undefined }));
+    const out = rows.map((r) => ({ ...reviewShape(r), flag_label: r.bounced_dept ? `Returned ${r.returns} times by ${DEPT_LABEL[r.bounced_dept] || r.bounced_dept}` : "", waiting_ms: r.escalated_at ? workingHoursBetween(r.escalated_at, now) * 3600000 : 0, overdue: !!r.escalated_at && !r.held && addWorkingHours(r.escalated_at, ATTN_TAT_HOURS) < now,
+      ...sender([r.escalated_by, r.assigned_to, r.last_worked_by], r.bounced_dept ? r.escalated_by : null, ""), held: undefined }));
     return { rows: out, overdue: out.filter((r) => r.overdue).length, tat_hours: ATTN_TAT_HOURS, people: await reviewPeople(env, user) };
   },
   /* Client requests: claims Posting / Submission / Rejections need the client for. Sending them to the client is the AR team
@@ -22135,18 +22209,20 @@ const OPS = {
     if (given) await audit(env, user, "attention.tflGive", null, `${given} claims near TFL given: ` + [...per.values()].map((x) => x.name + " " + x.nos.length).join(", "));
     return { given, to: [...per.values()].map((x) => ({ name: x.name, count: x.nos.length })), skipped };
   },
-  "attention.fromDesks": async ({ env, user }) => {
-    const rows = await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.reason, h.note, h.done_at, h.done_by_name, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.state, c.handoff_status,
+  /* claim_id: only that claim (the claim page asks whether it waits for a review, 2.310.0) */
+  "attention.fromDesks": async ({ env, user, payload }) => {
+    const cid = str(payload && payload.claim_id, 60);
+    const rows = await all(env, `SELECT h.id, h.claim_id, h.dept, h.status, h.reason, h.note, h.done_at, h.done_by, h.done_by_name, c.claim_no, c.last_worked_on, c.account_no, c.patient, c.payer, c.plan, c.dos, c.balance, c.state, c.handoff_status,
         c.client_id, c.assigned_to, c.assigned_at, c.reviewed_at, c.reviewed_by_name, h.biller_id, h.created_by, cl.posting_mode, cl.submission_mode, cl.resub_person, cl.rejection_mode, cl.ev_mode,
         cl.name AS client_name, l.name AS location_name, u.name AS biller_name,
         (SELECT COUNT(*) FROM handoffs r WHERE r.claim_id = h.claim_id AND r.status IN ('back','assistance')) AS returns
       FROM handoffs h JOIN claims c ON c.id = h.claim_id LEFT JOIN clients cl ON cl.id = h.client_id LEFT JOIN locations l ON l.id = c.location_id LEFT JOIN users u ON u.id = c.assigned_to
       WHERE h.status IN ('assistance','back') AND h.done_at > ? AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = h.claim_id AND n.kind = 'work' AND n.created_at > h.done_at)${FILE_WORKED_SINCE("c", "h")}
-        AND NOT EXISTS (SELECT 1 FROM handoffs h2 WHERE h2.claim_id = h.claim_id AND h2.created_at > h.done_at)${scopeSql(user, "h.client_id")}
-      ORDER BY h.done_at ASC`, Date.now() - 30 * 86400000, ...scopeArgs(user));
-    const now = Date.now(), given = (r) => !!(r.assigned_to && r.assigned_at && r.assigned_at > r.done_at), rev = (r) => (!!r.reviewed_at && r.reviewed_at > r.done_at) || given(r);
+        AND NOT EXISTS (SELECT 1 FROM handoffs h2 WHERE h2.claim_id = h.claim_id AND h2.created_at > h.done_at)${cid ? " AND h.claim_id = ?" : ""}${scopeSql(user, "h.client_id")}
+      ORDER BY h.done_at ASC`, Date.now() - 30 * 86400000, ...(cid ? [cid] : []), ...scopeArgs(user));
+    const now = Date.now(), sender = await reviewSenders(env), given = (r) => !!(r.assigned_to && r.assigned_at && r.assigned_at > r.done_at), rev = (r) => (!!r.reviewed_at && r.reviewed_at > r.done_at) || given(r);
     return { rows: rows.map((r) => ({ ...reviewShape({ ...r, last_dept: r.dept }), dept_label: DEPT_LABEL[r.dept] || r.dept, late: now > addWorkingHours(r.done_at, ATTN_TAT_HOURS) && !rev(r),
-      sent_by_id: r.assigned_to || r.biller_id || r.created_by || null, sent_by_name: r.biller_name || "", reviewed: rev(r), reviewed_by_name: (r.reviewed_at && r.reviewed_at > r.done_at) ? r.reviewed_by_name : given(r) ? "the team lead (given to " + (r.biller_name || "a biller") + ")" : r.reviewed_by_name })), people: await reviewPeople(env, user) };
+      ...sender([r.assigned_to, r.biller_id, r.created_by], r.done_by, r.done_by_name), ask_client: askedClient(r.reason, r.note), wants_client: /^Need client assistance/i.test(r.reason || ""), reviewed: rev(r), reviewed_by_name: (r.reviewed_at && r.reviewed_at > r.done_at) ? r.reviewed_by_name : given(r) ? "the team lead (given to " + (r.biller_name || "a biller") + ")" : r.reviewed_by_name })), people: await reviewPeople(env, user) };
   },
   /* A desk sends claims to AR (the owner, Dec 2026): Payment posting and Submission people (and their supervisors) send claims that
      need AR's help, mostly fresh claims the client sent the desk directly (not in the AR inventory), from their own Excel or one by
@@ -23324,12 +23400,14 @@ const OPS = {
       LEFT JOIN ledger_assign la ON la.ledger_id = r.ledger_id AND la.rid = r.rid WHERE r.ledger_id = ? ORDER BY r.gone, r.row_no LIMIT ?`, lg.id, LEDGER_ROWS_MAX + 500);
     if (cut && lg.history) throw denied("Earlier work is not shown on this client. Your count by date is on My work.");
     // a team that sees no earlier work: their own claims to work or to fix, and the ones they did today; the days before are counts on My work
-    if (cut) rs = rs.filter((r) => !r.gone && (r.as_user === user.id || (!!cutEmp && String((!r.next_step && r.emp_set) || r.emp_id || "").trim().toUpperCase() === cutEmp)) && (r.work_json || !r.next_step && r.status !== "recorded" || r.status === "problem" || r.work_day === cutDay || (r.as_user === user.id && !r.as_done)));
+    if (cut) rs = rs.filter((r) => !r.gone && (r.as_user === user.id || (!!cutEmp && String((!r.next_step && r.emp_set) || r.emp_id || "").trim().toUpperCase() === cutEmp)) && (r.work_json || !r.next_step && r.status !== "recorded" || r.status === "problem" || r.work_day === cutDay || (r.as_user === user.id && !r.as_done) || (ledgerIsTwo(lg) && ledgerCanNo(r, user, lg))));   // (2.309.0: a submitted one stays until its Claim # is on it)
     const eobBy = new Map();
     if (lg.kind === "posting") for (const e of await all(env, "SELECT rid, item_id, name, web_url, size, at FROM ledger_eobs WHERE ledger_id = ? ORDER BY at", lg.id)) {
       if (!eobBy.has(e.rid)) eobBy.set(e.rid, []);
       eobBy.get(e.rid).push({ id: e.item_id, name: e.name, url: e.web_url, size: e.size, at: e.at });
     }
+    // 2.309.0: one location typed in two spellings is shown and filtered in the client card's
+    const locOn = new Map(locOnce((await all(env, "SELECT name FROM locations WHERE client_id = ? ORDER BY active, name", lg.client_id)).map((l) => l.name)).map((n) => [locKey(n), n])); for (const x of rs) if (x.location) x.location = locOn.get(locKey(x.location)) || x.location;
     const eobF = lg.kind === "posting" ? jsonObj((await one(env, "SELECT od_prod_json FROM clients WHERE id = ?", lg.client_id) || {}).od_prod_json).eob : null;
     const pick = ["Patient name", "DOS", "Payer", "Billed", "Paid", "Check / EFT #", "Posted date", "Submission date", "Status", "Reason", "Comment", "Denial code (CARC / RARC)", "Rejection code",
       "Payment type", "Submission type", "Mode", "Balance left", "Supervisor decision", "Date worked", "CPT", "Check / EFT date", "Payment status", "Responsibility", "Claim kind"];
@@ -23368,7 +23446,7 @@ const OPS = {
         const wk = r.work_json ? jsonObj(r.work_json) : null; rr.work_json = undefined;
         if (wk && wk.had) for (const h of Object.keys(wk.had)) { d[h] = wk.set[h]; if (pick.includes(h)) o[h] = wk.set[h]; }
         if (wk) { rr.next_step = wk.step; rr.result = "Saved, going into the sheet"; rr.problem = ""; for (const k of ["Reason", "Comment", "Status", "Mode"]) if (wk.set && wk.set[k] !== undefined) o[k] = wk.set[k]; }
-        return { ...rr, own: own.length ? ownOf(d, wk) : undefined, mine, before: before.get(r.rid) || null, can_set: ledgerCanSet(r, user, lg, mayWork), can_fix: ledgerCanFix(r, user, lg), work_wait: !!wk, emp_wait: !!rr.emp_set && !rr.next_step, emp_set: undefined, can_work: mayWork && !wk && ledgerToWork(r, lg.kind), wait: waits.get(r.rid) || null, first_at: undefined, data_json: undefined, data: o, ...(ledgerIsTwo(lg) ? { more: twoOf(d), sheet_key: d.Sheet === LEDGER_TWO.ar.name ? "ar" : "fresh" } : {}), dos: xlIso(d.DOS), patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), ar: ledgerArView(r, lg),
+        return { ...rr, own: own.length ? ownOf(d, wk) : undefined, mine, before: before.get(r.rid) || null, can_set: ledgerCanSet(r, user, lg, mayWork), can_fix: ledgerCanFix(r, user, lg), can_no: ledgerCanNo(r, user, lg), work_wait: !!wk, emp_wait: !!rr.emp_set && !rr.next_step, emp_set: undefined, can_work: mayWork && !wk && ledgerToWork(r, lg.kind), wait: waits.get(r.rid) || null, first_at: undefined, data_json: undefined, data: o, ...(ledgerIsTwo(lg) ? { more: twoOf(d), sheet_key: d.Sheet === LEDGER_TWO.ar.name ? "ar" : "fresh" } : {}), dos: xlIso(d.DOS), patient: xlStr(d["Patient name"]), payer: xlStr(d.Payer), ar: ledgerArView(r, lg),
           eobs: eobBy.get(r.rid) || [], eob_need: lg.kind === "posting" && r.next_step === "Denial",
           chargeback: cb ? { saag: bil || fil, from: bil ? "biller" : fil ? "file" : "" } : null }; }),
       // who a flagged row can be given to: the client's desk people (Posting or Submission) who are in Brahmastra
@@ -23572,19 +23650,25 @@ const OPS = {
   },
   /* the claim's own details of one ledger row, for the boxes to fill in (2.291.0): bad: what a problem is about; loose: the problems no box here can fix */
   "ledger.details": async ({ env, user, payload }) => {
-    const { lg, r } = await ledgerFixRow(env, user, payload), { d } = ledgerPending(r), cols = await ledgerDetailCols(env, lg, d);
+    const { lg, r, no } = await ledgerFixRow(env, user, payload), { d } = ledgerPending(r), cols = (await ledgerDetailCols(env, lg, d)).filter((c) => !no || c.h === "Claim # / Invoice");
+    if (no) return { cols: cols.map((c) => ({ ...c, hint: "", value: "", bad: [] })), why: [], loose: [], only_no: true };
     const why = lg.kind === "submission" ? (await ledgerSubmitIssues(env, lg, [r], user)).get(r.rid) || "" : r.status === "problem" ? r.problem : "", ms = why.split("; ").filter(Boolean);
     return { cols: cols.map((c) => ({ ...c, value: ledgerDetailShow(c, d[c.h]), bad: ms.filter((m) => ledgerAbout(c.h, m)) })), why: ms, loose: ms.filter((m) => !cols.some((c) => ledgerAbout(c.h, m))) };
   },
   "ledger.saveDetails": async ({ env, user, payload, ctx }) => {
-    const { lg, r } = await ledgerFixRow(env, user, payload); writableOr(user, lg.client_id);
-    const { d, w, had } = ledgerPending(r), t = await ledgerDetailSet(env, await ledgerDetailCols(env, lg, d), d, payload.fix), names = Object.keys(t.set), now = Date.now(); if (!names.length) throw bad("Type at least one detail.");
+    const { lg, r, no } = await ledgerFixRow(env, user, payload); writableOr(user, lg.client_id);
+    const { d, w, had } = ledgerPending(r), t = await ledgerDetailSet(env, (await ledgerDetailCols(env, lg, d)).filter((c) => !no || c.h === "Claim # / Invoice"), d, payload.fix), names = Object.keys(t.set), now = Date.now(); if (!names.length) throw bad(no ? "Type the Claim #." : "Type at least one detail.");
+    // the number of a claim AR has already: it must be that claim's, and no other claim's
+    const newNo = t.set["Claim # / Invoice"], ac = newNo && r.acted_hash && r.claim_id ? await one(env, "SELECT * FROM claims WHERE id = ?", r.claim_id) : null;
+    if (no && !/\d/.test(newNo)) throw bad("The Claim # needs a number in it.");
+    if (ac && ledgerOtherNo({ claim_no: newNo }, ac)) throw bad(`AR has ${ac.claim_no} as this claim's number. Check the Claim #, or ask your supervisor.`);
+    if (ac && await ledgerNoTaken(env, ac, newNo)) throw bad(`Another claim has the Claim # ${newNo} already, with the same insurance and DOS. Check it.`);
     // a status waiting for the sheet keeps its place; the first value of a cell is what the sheet still holds
     const next = w ? { ...w, set: { ...w.set, ...t.set }, had: { ...t.had, ...had }, at: now } : { was: r.next_step || "", step: r.next_step || "", fix: true, set: t.set, had: t.had, at: now };
     await batchAll(env, [env.DB.prepare("UPDATE ledger_rows SET work_json = ? WHERE ledger_id = ? AND rid = ?").bind(JSON.stringify(next), lg.id, r.rid), ledgerEventStmt(env, lg.id, r.rid, "update", "Details added: " + names.join(", "), user.name, {}, now)], 40);
-    const left = lg.kind === "submission" ? (await ledgerSubmitIssues(env, lg, [{ ...r, work_json: JSON.stringify(next) }], user)).get(r.rid) || "" : "", sent = await ledgerPush(env, ctx, lg, user, [r.rid]);
+    const left = lg.kind === "submission" && !no ? (await ledgerSubmitIssues(env, lg, [{ ...r, work_json: JSON.stringify(next) }], user)).get(r.rid) || "" : "", sent = await ledgerPush(env, ctx, lg, user, [r.rid]);
     // fixed by the supervisor: the submitter is told it can be submitted now
-    const emp = String((!r.next_step && r.emp_set) || r.emp_id || "").trim().toUpperCase(), who = !left && lg.kind === "submission" && emp && emp !== String(user.emp_id || "").trim().toUpperCase() ? await one(env, "SELECT id FROM users WHERE active = 1 AND UPPER(TRIM(emp_id)) = ?", emp) : null;
+    const emp = String((!r.next_step && r.emp_set) || r.emp_id || "").trim().toUpperCase(), who = !left && !no && lg.kind === "submission" && emp && emp !== String(user.emp_id || "").trim().toUpperCase() ? await one(env, "SELECT id FROM users WHERE active = 1 AND UPPER(TRIM(emp_id)) = ?", emp) : null;
     if (who) await ledgerNotice(env, who.id, `${user.name} added the missing details: ${r.claim_no || "row " + r.row_no} can be submitted now · ${LEDGER_LABEL[lg.kind]} ${lg.title}`, lg.client_id);
     await audit(env, user, "ledger.saveDetails", lg.client_id, `${LEDGER_LABEL[lg.kind]} ${lg.title}, row ${r.row_no}: ${names.join(", ")}`);
     return { saved: names, left, ...sent };
@@ -24084,7 +24168,7 @@ const OPS = {
       if (seen.has(key)) { skip("the same claim is in the list twice"); continue; }
       seen.add(key);
       const ex = await claimByNo(env, cl.id, key, alt, { payer: c.payer, dos })
-        || (!claim_no && fp ? await one(env, "SELECT * FROM claims WHERE client_id = ? AND fp_key = ? ORDER BY created_at LIMIT 1", cl.id, fp) : null);
+        || (!claim_no && fp && !(c.new_no && user.is_admin) ? await one(env, "SELECT * FROM claims WHERE client_id = ? AND fp_key = ? ORDER BY created_at LIMIT 1", cl.id, fp) : null);
       const text = `${label} needs assistance from AR (${reason}): ${note}`;
       let cid, toLead = true, reopened = false;
       if (ex) {
@@ -24112,7 +24196,7 @@ const OPS = {
         // a new claim, as an upload stores it (the page reads the file the same way), held for the team lead
         cid = uuid();
         const bal = c.balance == null || c.balance === "" ? num(c.billed, 0) : num(c.balance, 0), billed = c.billed == null || c.billed === "" ? null : num(c.billed, 0), age = dos ? Math.max(0, Math.round((Date.parse(today + "T00:00:00Z") - Date.parse(dos + "T00:00:00Z")) / 86400000)) : null;
-        const no = claim_no || generatedClaimNo(fp);
+        const no = claim_no || (user.is_admin && str(c.new_no, 40)) || generatedClaimNo(fp);
         stmts.push(env.DB.prepare(`INSERT INTO claims (id, client_id, location_id, batch_id, first_batch_id, match_key, claim_no, account_no, patient, payer, dos, cpt, provider,
             billed, balance, lines, lines_json, age_days, bucket, tier, status_class, file_status, file_sub_status, file_action, file_comments, file_bucket,
             inventory_kind, worked_before, last_worked_on, follow_up_on, priority, priority_reason, state, state_reason, raw_json, created_at, updated_at, alt_key, fp_key, handoff_status, last_note)
@@ -24629,18 +24713,22 @@ const OPS = {
   },
   /* Supervisor review of anything in Needs attention (a biller's escalation, or a claim a department sent back): four notes
      (why it came, what was reviewed, the findings, the next action) go into the claim history, then it goes to the biller who
-     sent it, another biller (first on their list, with a notice), or back to the department that sent it (with the client's TAT). */
+     sent it, another biller (first on their list, with a notice), back to the department that sent it (with the client's TAT), or client
+     assistance (owner, 31 Dec 2026, 2.310.0): Client requests to send, as when the desk itself asks the client. */
   "attention.review": async ({ env, user, payload }) => {
     const c = await one(env, "SELECT * FROM claims WHERE id = ?", str(payload.id, 60));
     if (!c) throw bad("Claim not found.");
     editableOr(user, c.client_id);
     const why = str(payload.why, 1000).trim(), reviewed = str(payload.reviewed, 1000).trim(), findings = str(payload.findings, 2000).trim(), next = str(payload.next, 2000).trim();
-    if (why.length < 3) throw bad("Write why it came to you.");
-    if (!commentOk(reviewed)) throw bad("Write what you reviewed, a few words at least.");
-    if (!commentOk(findings)) throw bad("Write your findings, a few words at least.");
-    if (!commentOk(next)) throw bad("Write the next action, a few words at least.");
-    const route = ["biller", "other", "dept", "keep"].includes(payload.route) ? payload.route : "";
-    if (!route) throw bad("Pick where it goes: the biller who sent it, another biller, or back to the department.");
+    // Client assistance needs one line only: why the client is needed (owner, 31 Dec 2026: "directly to client assistance in mentioning one liner note")
+    const forClient = payload.route === "client", need = str(payload.client_reason, 200).replace(/\s+/g, " ").trim();
+    if (forClient && !commentOk(need)) throw bad("Write why client assistance is needed, a few words at least.");
+    if (!forClient && why.length < 3) throw bad("Write why it came to you.");
+    if (forClient) { /* the four notes are optional */ } else if (!commentOk(reviewed)) throw bad("Write what you reviewed, a few words at least.");
+    if (!forClient && !commentOk(findings)) throw bad("Write your findings, a few words at least.");
+    if (!forClient && !commentOk(next)) throw bad("Write the next action, a few words at least.");
+    const route = ["biller", "other", "dept", "sender", "client", "keep"].includes(payload.route) ? payload.route : "";
+    if (!route) throw bad("Pick where it goes: the biller who sent it, another biller, back to the department, or client assistance.");
     if (route === "keep" && c.state !== "closed") throw bad("Only a closed claim can be kept closed: pick where it goes.");
     // a claim Posting closed is read only: the review can only keep it closed (giving it to a biller or a desk would open it again)
     if (route !== "keep" && postedClosed(c)) throw bad("Posting closed this claim (the payment is posted): it is read only, so the review can only keep it closed.");
@@ -24653,18 +24741,23 @@ const OPS = {
     if (!c.escalated && sentBack && c.reviewed_at && c.reviewed_at > sentBack.done_at) throw bad(`This claim was already reviewed${c.reviewed_by_name ? " by " + c.reviewed_by_name : ""} after it was sent back. It stays under Sent back until a biller saves an entry on it.`);
     if (!c.escalated && !sentBack) throw bad("This claim is not waiting for a review: it was not escalated or sent back by a department.");
     const origin = c.escalated ? { by: from ? from.name : "", at: c.escalated_at, how: "escalated" } : sentBack ? { by: sentBack.done_by_name, at: sentBack.done_at, how: "sent back by " + DEPT_LABEL[sentBack.dept], reason: sentBack.reason } : {};
-    const stmts = [env.DB.prepare("UPDATE claims SET escalated = 0, escalation_answered_at = ?, escalation_answered_by = ?, reviewed_at = ?, reviewed_by_name = ?, updated_at = ? WHERE id = ?").bind(now, user.id, now, user.name, now, c.id)];
-    let to = "", waits = "", reopened = false;
+    const stmts = [env.DB.prepare("UPDATE claims SET escalated = 0, escalation_answered_at = ?, escalation_answered_by = ?, reviewed_at = ?, reviewed_by_name = ?, updated_at = ? WHERE id = ?").bind(now, user.id, now, user.name, now, c.id),
+      // the ledger's "With AR team lead · pending review" ends with the review
+      env.DB.prepare("UPDATE ledger_reviews SET cleared_at = ?, cleared_by = ?, cleared_name = ?, cleared_how = 'reviewed' WHERE claim_id = ? AND kind = 'ar' AND cleared_at IS NULL").bind(now, user.id, user.name, c.id)];
+    let to = "", waits = "", reopened = false, sentTo = "";
     if (route === "keep") {
       // The team lead agrees with the closure: the claim stays closed and the biller who sent it gets the review as a notice.
       const sender = c.escalated_by || c.last_worked_by || c.assigned_to;
       if (sender) stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), sender, now, `${user.name} reviewed claim ${cno} and kept it closed. ${next}`.slice(0, 300), "queue", c.client_id));
       stmts.push(claimEvent(env, c.id, user, "review_to_biller", "kept closed", { why, reviewed, findings, next, origin, kept: true }));
       to = "kept closed";
-    } else if (route === "dept") {
+    } else if (route === "dept" || route === "sender") {
       // EV too (owner, 18 Dec 2026, 2.189.0): EV checks the eligibility and sends the claim back to the biller with its note
-      const dept = ["posting", "submission", "rejection", "ev"].includes(payload.dept) ? payload.dept : "";
-      if (!dept) throw bad("Pick the department to send it back to.");
+      // sender: the desk's person who sent it back (a claim with no AR biller): the same desk, on that person's list
+      const lastB = route === "sender" ? await one(env, "SELECT dept, done_by FROM handoffs WHERE claim_id = ? AND status IN ('back','assistance') ORDER BY done_at DESC LIMIT 1", c.id) : null;
+      const askD = route === "sender" ? (lastB ? (lastB.dept === "subcheck" ? "submission" : lastB.dept) : "") : payload.dept;
+      const dept = ["posting", "submission", "rejection", "ev"].includes(askD) ? askD : "";
+      if (!dept) throw bad(route === "sender" ? "No department sent this claim back: pick a biller." : "Pick the department to send it back to.");
       const cl = await one(env, "SELECT * FROM clients WHERE id = ?", c.client_id);
       const people = await deskPeople(env, cl, dept);
       if (!people) throw bad(`${DEPT_LABEL[dept]} has no active responsible person on this client's profile.`);
@@ -24673,12 +24766,39 @@ const OPS = {
       const due = addWorkingHours(now, tatHours(cl, dept));
       const prev = await one(env, "SELECT biller_id FROM handoffs WHERE claim_id = ? AND biller_id IS NOT NULL ORDER BY created_at DESC LIMIT 1", c.id);
       // from_dept 'review': the desk's auto returns (by mistake, no notes) leave it alone, the team lead sent it on purpose
-      stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, note, biller_id, from_dept) VALUES (?,?,?,?,'pending',?,?,?,?,?,?,?,?,?,'review')`)
-        .bind(uuid(), c.id, c.client_id, dept, now, user.id, user.name, "Returned after supervisor review", due, people.lead, people.backup, next, c.assigned_to || c.last_worked_by || (prev && prev.biller_id) || null));
+      // the sender takes it back when they still work this desk for the client; if not, the desk gives it out as any other
+      const users = lastB && lastB.done_by && dept !== "ev" ? await all(env, "SELECT * FROM users WHERE active = 1") : [];
+      const su = users.length && [people.lead, people.backup, ...deskTeamIds(cl, dept, users)].includes(lastB.done_by) ? users.find((u) => u.id === lastB.done_by) : null;
+      stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, note, biller_id, from_dept, assigned_to, assigned_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'review',?,?)`)
+        .bind(uuid(), c.id, c.client_id, dept, su ? "assigned" : "pending", now, user.id, user.name, "Returned after supervisor review", due, people.lead, people.backup, next, c.assigned_to || c.last_worked_by || (prev && prev.biller_id) || null, su ? su.id : null, su ? now : null));
       stmts.push(env.DB.prepare("UPDATE claims SET handoff_status = ?, state = ?, state_reason = ?, follow_up_on = '', first_up = 0 WHERE id = ?").bind("with_" + dept, IN_PROCESS, "With " + DEPT_LABEL[dept], c.id));
-      stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), people.lead, now, `${user.name} reviewed claim ${cno} and returned it to ${DEPT_LABEL[dept]}: ${next}`.slice(0, 300), dept === "ev" ? "dentalev" : "handoffs", c.client_id));
-      stmts.push(claimEvent(env, c.id, user, "review_to_dept", DEPT_LABEL[dept], { dept, why, reviewed, findings, next, due_at: due, origin }));
-      to = DEPT_LABEL[dept];
+      stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), su ? su.id : people.lead, now, `${user.name} reviewed claim ${cno} and returned it to ${su ? "you" : DEPT_LABEL[dept]}: ${next}`.slice(0, 300), dept === "ev" ? "dentalev" : "handoffs", c.client_id));
+      stmts.push(claimEvent(env, c.id, user, "review_to_dept", DEPT_LABEL[dept] + (su ? " (" + su.name + ")" : ""), { dept, why, reviewed, findings, next, due_at: due, origin }));
+      to = su ? `${su.name} (${DEPT_LABEL[dept]})` : DEPT_LABEL[dept]; sentTo = dept;
+    } else if (route === "client") {
+      // The desk that sent it back keeps the claim while the client answers: it chases the client and works it after that. A desk
+      // that has the claim open now (it was sent back, then sent to a desk again) is that desk; its hand-off waits on the client.
+      const open = await one(env, "SELECT * FROM handoffs WHERE claim_id = ? AND dept <> 'subcheck' AND status IN ('pending','assigned','client') ORDER BY status = 'client' DESC, created_at DESC LIMIT 1", c.id);
+      if (open && open.status === "client") throw bad(`${DEPT_LABEL[open.dept]} is already waiting on the client for this claim.`);
+      const last = open || await one(env, "SELECT dept FROM handoffs WHERE claim_id = ? AND status IN ('back','assistance') ORDER BY done_at DESC LIMIT 1", c.id);
+      const dept = last ? (last.dept === "subcheck" ? "submission" : last.dept) : "";
+      if (!["posting", "submission", "rejection"].includes(dept)) throw bad("Client assistance is for a claim Payment posting, Submission or Rejections sent back.");
+      const cl = await one(env, "SELECT * FROM clients WHERE id = ?", c.client_id), people = await deskPeople(env, cl, dept);
+      if (!people) throw bad(`${DEPT_LABEL[dept]} has no active responsible person on this client's profile.`);
+      const label = DEPT_LABEL[dept];
+      if (open) {
+        const moved = await run(env, `UPDATE handoffs SET status = 'client', reason = ?, note = ?, paused_at = ?, client_req_by_name = ?, chase_at = NULL,
+          client_sent_at = NULL, client_sent_by = NULL, client_sent_by_name = '', client_sent_how = '', client_sent_note = '', client_answered_at = NULL WHERE id = ? AND status IN ('pending','assigned')`, need, next, now, user.name, open.id);
+        if (!changesOf(moved)) throw new ApiError(409, "This claim has changed since you opened it. See where it stands, then choose again.");
+      } else {
+        const prev = await one(env, "SELECT biller_id FROM handoffs WHERE claim_id = ? AND biller_id IS NOT NULL ORDER BY created_at DESC LIMIT 1", c.id);
+        stmts.push(env.DB.prepare(`INSERT INTO handoffs (id, claim_id, client_id, dept, status, created_at, created_by, created_by_name, saag_action, due_at, lead_id, backup_id, note, biller_id, from_dept, reason, paused_at, client_req_by_name) VALUES (?,?,?,?,'client',?,?,?,?,?,?,?,?,?,'review',?,?,?)`)
+          .bind(uuid(), c.id, c.client_id, dept, now, user.id, user.name, REVIEW_TO_CLIENT, addWorkingHours(now, tatHours(cl, dept)), people.lead, people.backup, next, c.assigned_to || c.last_worked_by || (prev && prev.biller_id) || null, need, now, user.name));
+      }
+      stmts.push(env.DB.prepare("UPDATE claims SET handoff_status = ?, state = ?, state_reason = ?, last_bucket = 'Client', follow_up_on = '', first_up = 0 WHERE id = ?").bind(HO_PREFIX[dept] + "_client", IN_PROCESS, "Waiting on client (" + label + ")", c.id));
+      stmts.push(env.DB.prepare("INSERT INTO user_notices (id, user_id, at, text, view, client_id) VALUES (?,?,?,?,?,?)").bind(uuid(), people.lead, now, `${user.name} reviewed claim ${cno}: it needs the client (${need}). It waits on the client on the ${label} desk. ${next}`.slice(0, 300), "handoffs", c.client_id));
+      stmts.push(claimEvent(env, c.id, user, "review_to_dept", label, { dept, client: true, need, why, reviewed, findings, next, origin }));
+      to = "client assistance"; waits = label;
     } else {
       let target = str(payload.user_id, 60);
       if (route === "biller") {
@@ -24696,7 +24816,7 @@ const OPS = {
         target = (hb && hb.biller_id) || (c.assigned_to !== target ? c.assigned_to : "") || "";
       }
       const b = target ? await one(env, "SELECT id, name FROM users WHERE id = ? AND active = 1", target) : null;
-      if (!b) throw bad(route === "biller" ? "The biller who sent it is not active any more: pick another biller." : "Pick the biller.");
+      if (!b) throw bad(route === "biller" ? "No active AR biller sent this claim: pick another biller, or send it back to the department." : "Pick the biller.");
       // The same rule as allocation: an active AR biller whose projects include the claim's client.
       const bu = await billerFor(env, b.id, c.client_id);
       if (!bu) throw bad(route === "biller" ? `${b.name} is not an active AR biller on this client any more: pick another biller.` : `${b.name} cannot be given this claim: pick an active AR biller on the claim's client.`);
@@ -24724,7 +24844,7 @@ const OPS = {
     await env.DB.batch(stmts);
     // REC item 5 (2.298.0): a claim the review sends back to Posting / Submission / Rejections also goes on that desk's ledger this
     // month, as a biller's entry does (sendToDesk): desks that work from their ledger never saw it before
-    if (route === "dept") await reviewLedger(env, c, payload.dept, `From review (${user.name}): ${next}`);
+    if (sentTo) await reviewLedger(env, c, sentTo, `From review (${user.name}): ${next}`);
     await audit(env, user, "attention.review", c.client_id, `${cno}: to ${to}`);
     return { ok: true, to, waits, reopened };
   },
