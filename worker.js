@@ -14751,7 +14751,7 @@ const wftCounts = async (X, env, lg, name) => {
   const ex = await X.excel(lg), sl = await X.as("sl", "ledger.rows", { id: lg.id }), sb = await X.as("sb", "ledger.rows", { id: lg.id }), n = (r) => r.rows.filter((x) => !x.gone).length;
   if (!(ex.length === n(sl) && n(sl) === n(sb)) && Date.now() - (X.w.uneven = X.w.uneven || Date.now()) < 6 * 60000) throw Object.assign(new Error("The counts are not the same yet"), { again: true });
   X.w.uneven = 0; X.w.counts = { excel: ex.length, lead: n(sl), backup: n(sb) }; X.check(name + ": the Excel, the team lead and the backup show the same count", ex.length === n(sl) && n(sl) === n(sb), `Excel ${ex.length}, team lead ${n(sl)}, backup ${n(sb)}`);
-  // people put on the client show for its backup too, though they report to someone else (2.311.0)
+  // people put on the client show for its backup too, though they report to someone else (2.314.0)
   const lv = (await X.as("sb", "live.people", { scope: "submission" })).rows.map((r) => r.id), sub = ["s1", "s2"].filter((k) => !lv.includes(wftUid(k)));
   X.check(name + ": the backup sees the client's submitters on Live", !sub.length, sub.length ? "Missing: " + sub.map((k) => WFT_PEOPLE[k][0]).join(", ") : "Both submitters are there");
   return { ex: X.byKey(ex), sl: X.byKey(sl.rows.filter((x) => !x.gone)) };
