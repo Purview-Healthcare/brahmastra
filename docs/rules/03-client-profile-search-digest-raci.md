@@ -329,7 +329,7 @@ resubmission needs to go to Madhukar". Two choices for any client, on the client
   The Submission lead can still give one to somebody else by hand. Fresh claims from an inventory are not touched. A person who left: the
   usual Submission people, and the card says it.
 - The Workflow chart, the change history and the card's badges show both.
-- Hagion got both by itself, once (hagionWay): only when one client is called Hagion and one active person Madhukar, else the admins get a bell line.
+- Hagion got both by itself, once (hagionWay; the person by hagionPerson, any place in the name): only when one client is called Hagion and one active person Madhukar, else the admins get a bell line.
 
 ## Standard workflow (owner, 25 Dec 2026, server 2.234.0 / page 2.270.0)
 
