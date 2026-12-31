@@ -14604,11 +14604,29 @@ const WFT_WAY = ["The client's own way: paid closes in the PMS, resubmissions go
   X.cell("d", "sub", mine.length ? "With the one person" : "Not with the one person", mine.length === 1 && !s1.length, "With the person every resubmission goes to"); X.check("The Submission team lead sees it too, with that person's name", sl.some((h) => h.claim_id === d.id && h.assigned_to === wftUid("no")), sl.length);
   if (mine.length) { await X.as("no", "handoffs.close", { id: mine[0].id, outcome: "complete", note: "Test: sent again", proof: { date: X.today, mode: "Electronic" } }); const d2 = ((await X.claims()).d || [])[0] || {}; X.check("That person sends it again, AR follows up", d2.handoff_status === "submitted" && !!d2.follow_up_on, d2.handoff_status); }
 }];
+// one row per CPT (owner, 31 Dec 2026, Hagion): one claim number, one DOS, two insurances with two CPTs each = two claims, as the page sends them
+const wftCptRows = (today) => { const dos = addDays(today, -30), pays = ["Test Medicaid", "Test Molina"], same_no = pays.map((p) => normText(p) + "|" + dos);
+  return pays.map((payer) => ({ match_key: "claim:wft-3001|" + normText(payer) + "|" + dos, same_no, claim_no: "WFT-3001", patient: "Testpatient Cptrows", dos, payer, cpt: "E0143, E0156", billed: 120, balance: 120, lines: 2,
+    lines_json: [{ cpt: "E0143", dos, billed: 100, balance: 100 }, { cpt: "E0156", dos, billed: 20, balance: 20 }], raw: {} })); };
+const WFT_CPT = ["One row per CPT: two insurances on one claim number are two claims", async (X, env) => {
+  const up = (claims) => X.as("al", "inventory.upload", { client_id: X.cid, location_id: X.cid + "-loc", kind: "fresh", file_name: "Test one row per CPT.xlsx", claims, rows_read: 4, final: true, today: X.today });
+  const see = async () => (await X.as("al", "claims.list", { client_id: X.cid, page_size: 100, q: "Testpatient Cptrows", state: "" })).rows, say = (l) => l.map((c) => `${c.payer} $${c.balance}`).join(", ") || "nothing";
+  const n = await X.no("bi", "inventory.joinCpt", { client_id: X.cid, on: true }); X.check("A biller cannot change how the file is joined", !n.ok);
+  await X.as("al", "inventory.joinCpt", { client_id: X.cid, on: true, by: "number", money: "auto" }); X.check("The choice is kept for the client", (((await X.as("al", "clients.list")).clients.find((c) => c.id === X.cid) || {}).inv_join || {}).on === true);
+  const rows = wftCptRows(X.today); await up(rows); const a = await see(); X.check("4 rows are 2 claims, one for each insurance", a.length === 2 && new Set(a.map((c) => c.payer)).size === 2 && a.every((c) => c.balance === 120), say(a));
+  if (a.length !== 2) throw new Error("The joined claims are not in Brahmastra: " + say(a));
+  await up([rows[1], rows[0]]); const b = await see(), is = (l) => l.map((c) => c.id + c.payer).sort().join(); X.check("The same file again: the same two claims", is(b) === is(a), say(b));
+  await X.as("al", "alloc.apply", { client_id: X.cid, assignments: a.map((c) => ({ id: c.id, user_id: wftUid("bi") })) });
+  const q = (await X.mine()).filter((c) => a.some((x) => x.id === c.id)); X.check("Both are on the biller's My day, each with its own insurance", q.length === 2 && new Set(q.map((c) => c.payer)).size === 2, say(q));
+  const [one1, two] = a; await X.as("bi", "queue.open", { id: one1.id }); await X.as("bi", "queue.complete", { id: one1.id, saag: WFT_SAAG.wait, note: { source: "Portal", findings: "Test: this insurance has the claim in process" } });
+  const e = await see(), st = (id) => (e.find((c) => c.id === id) || {}).state; X.check("Work on one insurance leaves the other as it is", st(one1.id) === "completed" && st(two.id) === "assigned", [st(one1.id), st(two.id)]);
+  const d = await X.as("al", "inventory.dedupe", { client_id: X.cid, dry_run: true }); X.check("They are not taken for duplicates", !d.duplicates, d);
+}];
 const WFT_AR_PART = [WFT_AFTER_WORK, WFT_SUPERVISOR, WFT_GIVE, WFT_BILLER, WFT_DESKS, WFT_AR_ROWS, WFT_CLOSE, WFT_OLD_IN, WFT_OLD_WORK, WFT_OLD_AGAIN, WFT_AUDIT, WFT_LAST];
 const WFT_WALK = {
   rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), ...WFT_AR_PART],
   naec: [...WFT_MAKE, WFT_UPLOAD, wftAutoRead("the first read", WFT_NAEC_WHO), WFT_ASSIGN, wftWorkAll(["s1", "s2"]), ...WFT_AR_PART],
-  one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT, WFT_WAY],
+  one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT, WFT_WAY, WFT_CPT],
 };
 
 /* the real clients, only read: is each open claim with someone who works that client's desk? Counts, never a patient */
