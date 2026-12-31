@@ -6799,8 +6799,10 @@ async function mayActAs(env, user, targetId) {
    mode "span": their own span only: everyone below them and everyone on their own projects. Only these are theirs as people
      (sign-in codes, password resets, edits, switching off, coaching notes). Holding a share of a client, or putting someone on a
      client's team, never makes a person theirs. */
+/* the workflow test's made-up people are on the site while a test runs: only its own people and clients may see them, never a real list or Excel */
+const testId = (id) => String(id || "").startsWith("wft-"), noTest = (rows, id) => (testId(id) ? rows : rows.filter((u) => !testId(u.id)));
 async function visibleUsers(env, user, mode) {
-  const users = await all(env, "SELECT * FROM users ORDER BY role DESC, name, email");
+  const users = noTest(await all(env, "SELECT * FROM users ORDER BY role DESC, name, email"), user.id);
   if (!user.scope) return users;
   const names = new Set(user.scope_projects.map(projKey));
   const below = new Set([user.id]);
@@ -12310,7 +12312,7 @@ async function ledgerLists(env, tok, lg) {
     const full = await subledFullNames(env, lg.client_id, []), mine = (await all(env, "SELECT carrier AS n FROM subled_names WHERE client_id = ?1 UNION SELECT payer AS n FROM subled_master WHERE client_id = ?1 AND payer <> ''", lg.client_id)).map((r) => full(r.n));
     payers = [...new Set([...mine, ...payers.map((p) => full(p))])].slice(0, 599).sort();
   }
-  const people = (await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> '' ORDER BY emp_id")).map(publicUser);
+  const people = noTest(await all(env, "SELECT * FROM users WHERE active = 1 AND emp_id <> '' ORDER BY emp_id"), lg.client_id).map(publicUser);
   const pre = await scopePre(env), team = [];
   for (const u of people) {
     const d = userDesk(u);
@@ -14090,7 +14092,7 @@ async function ledgerMorning(env, now = Date.now()) {
 async function ledgerTeam(env, lg) {
   const dept = lg.kind === "posting" ? "posting" : "submission";
   const rows = await all(env, `SELECT id, name, emp_id FROM users WHERE active = 1 AND (lower(department) LIKE ? OR lower(departments_also) LIKE ? OR role = 'supervisor') ORDER BY name LIMIT 400`, "%" + dept + "%", "%" + dept + "%");
-  return rows.map((u) => ({ id: u.id, name: u.name, emp_id: u.emp_id || "" }));
+  return noTest(rows, lg.client_id).map((u) => ({ id: u.id, name: u.name, emp_id: u.emp_id || "" }));
 }
 /* ---- Posting audit, check-wise (owner, 16 Dec 2026) ----
    The posting team audits a whole check / EFT at once: the auditor types the true check amount (from the EOB or the bank), Brahmastra
@@ -14824,10 +14826,36 @@ const WFT_COLS = ["A column off, two drop downs added: in the Excel", async (X, 
   const z = await xlsxGet(tok, `/drives/${encodeURIComponent(lg.drive_id)}/items/${encodeURIComponent(lg.item_id)}`), xml = await zipText(z, await xlsxPart(z, "Ledger")), want = ["Test list", "Test yes no"].map((h, i) => ({ l: L(h), s: colLetter(COLS_SLOT[0] + i) }));
   X.check("Both are real drop downs", colsDropXml(xml, want, top.hi + 2) === null, want);
 }];
+/* the same on every file the client works in: this month's and next month's, one sheet or two. What is asked for is read back from the real Excel */
+const wftColsStep = (title, key, ask, files, sheets, want) => [title, async (X, env) => {
+  if (!X.w[key]) { const f = (await X.as("sl", "columns.get", { client_id: X.cid, file: "submission" })).files[0]; await X.as("sl", "columns.save", { client_id: X.cid, file: "submission", ...ask, seen: f.seen }); X.w[key] = Date.now(); return WFT_WAIT("Waiting for the Excel to have the columns"); }
+  const c = await one(env, "SELECT todo, error FROM client_columns WHERE client_id = ? AND file = 'submission'", X.cid);
+  if (c.todo && Date.now() - X.w[key] < WFT_READ_MS) return WFT_WAIT("Waiting for the Excel to have the columns");
+  X.check("The change reached the Excel", !c.todo, c.error || "still waiting"); if (c.todo) return;
+  const tok = await graphAppToken(env), two = sheets.length > 1;
+  for (const [name, month] of files()) {
+    const lg = await X.lg("submission", month); if (!lg) { X.check(`${name}: the ledger is there`, false); continue; }
+    const li = ledgerSheetBase(lg, "Lists"), slots = await colsSlots(tok, li), z = await xlsxGet(tok, `/drives/${encodeURIComponent(lg.drive_id)}/items/${encodeURIComponent(lg.item_id)}`), wrong = [];
+    for (const [h, o] of Object.entries(want.drops)) { const l = colLetter(COLS_SLOT[0] + slots.indexOf(h)), r = slots.includes(h) ? await graphCall(tok, "GET", li + `/range(address='${l}2:${l}${COLS_SLOT_N}')?$select=values`) : null, got = ((r && r.values) || []).map((x) => xlStr(x[0])).filter(Boolean); if (got.join("|") !== o.join("|")) wrong.push(`${h}: its choices are ${got.join(", ") || "not there"}`); }
+    for (const sh of sheets) {
+      const base = ledgerSheetBase(lg, sh), top = await colsHeads(tok, base, colsLayout("submission", { two })), L = (h) => colLetter(top.at.get(h) + 1);
+      for (const [h, off] of Object.entries(want.cols)) { if (!top.at.has(h)) { wrong.push(`${sh}, ${h}: not in the sheet`); continue; } const r = await graphCall(tok, "GET", base + `/range(address='${L(h)}${top.hi + 1}:${L(h)}${top.hi + 1}')?$select=columnHidden`); if (!r || r.columnHidden !== off) wrong.push(`${sh}, ${h}: ${off ? "still shown" : "still hidden"}`); }
+      const miss = Object.keys(want.drops).filter((h) => !top.at.has(h)); if (miss.length) { wrong.push(`${sh}: no column ${miss.join(", ")}`); continue; }
+      if (colsDropXml(await zipText(z, await xlsxPart(z, sh)), Object.keys(want.drops).filter((h) => slots.includes(h)).map((h) => ({ l: L(h), s: colLetter(COLS_SLOT[0] + slots.indexOf(h)) })), top.hi + 2) !== null) wrong.push(`${sh}: not real drop downs`);
+    }
+    X.check(`${name}: the Excel is as asked`, !wrong.length, wrong);
+  }
+}];
+const WFT_COLS_BACK = wftColsStep("Columns back, other choices: in this month's and next month's Excel", "cols2",
+  { hide: ["Payer ID"], add: [{ h: "Test list", k: "list", o: ["Test three", "Test four"] }, { h: "Test yes no", k: "yesno" }], lists: {} }, () => [["This month's ledger"], ["Next month's ledger", ledgerNextMonth()]], ["Ledger"],
+  { cols: { "Payer ID": true, "Account # / MRN": false, CPT: false, "Claim kind": false }, drops: { "Test list": ["Test three", "Test four"], "Test yes no": ["Yes", "No"] } });
+const WFT_COLS_TWO = wftColsStep("Two sheets: columns off, a drop down added, in both", "cols2",
+  { hide: ["Payer ID", "CPT"], add: [{ h: "Test list", k: "list", o: ["Test one", "Test two"] }], lists: {} }, () => [["This month's ledger"]], [LEDGER_TWO.fresh.name, LEDGER_TWO.ar.name],
+  { cols: { "Payer ID": true, CPT: true, "Account # / MRN": false }, drops: { "Test list": ["Test one", "Test two"] } });
 const WFT_WALK = {
-  rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), ...WFT_AR_PART],
+  rec: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_REC_WHO), WFT_TEST_MODE, wftWorkAll(["s1"]), ...WFT_AR_PART, WFT_COLS_TWO],
   naec: [...WFT_MAKE, WFT_UPLOAD, wftAutoRead("the first read", WFT_NAEC_WHO), WFT_ASSIGN, wftWorkAll(["s1", "s2"]), ...WFT_AR_PART],
-  one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT, WFT_WAY, WFT_CPT, WFT_COLS],
+  one: [...WFT_MAKE, WFT_HAD, WFT_TYPE, wftAutoRead("the first read", WFT_ONE_WHO), wftAutoRead("the read after going live"), ...WFT_AR_PART, WFT_NEXT, WFT_WAY, WFT_CPT, WFT_COLS, WFT_COLS_BACK],
 };
 
 /* the real clients, only read: is each open claim with someone who works that client's desk? Counts, never a patient */
@@ -14843,22 +14871,25 @@ async function wftReal(env) {
   const lost = await by1("SELECT c.client_id, COUNT(DISTINCT c.id) AS n FROM qa_audits a JOIN claims c ON c.id = a.claim_id WHERE a.state = 'submitted' AND a.rework = 1 AND COALESCE(a.rb_state, '') NOT IN ('raised','reviewed') AND (c.state = 'open' OR (c.state IN ('assigned','in_progress') AND c.assigned_to <> a.biller_id)) AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.claim_id = a.claim_id AND n.user_id = a.biller_id AND n.kind = 'work' AND n.created_at > a.submitted_at) GROUP BY c.client_id");
   const cut = await by1("SELECT client_id, COUNT(*) AS n FROM claims WHERE LENGTH(file_comments) IN (200, 4000) GROUP BY client_id");
   const early = await by1("SELECT client_id, COUNT(*) AS n FROM claims WHERE state = 'open' AND (last_bucket = 'Closed' OR COALESCE(follow_up_on, '') > ?) GROUP BY client_id", today);
+  // saved in Brahmastra more than an hour ago and still not in the Excel (owner, 30 Dec 2026: the action was done, the file never changed); ledgers whose last read failed
+  const hour = Date.now() - 3600000, stuck = await by1("SELECT client_id, COUNT(*) AS n FROM (SELECT client_id FROM client_columns WHERE todo = 1 AND at < ? UNION ALL SELECT l.client_id FROM ledger_rows r JOIN ledgers l ON l.id = r.ledger_id WHERE l.active = 1 AND r.gone = 0 AND r.work_json LIKE '{%' AND json_extract(r.work_json, '$.at') < ?) GROUP BY client_id", hour, hour);
+  const unread = await by1("SELECT client_id, COUNT(*) AS n FROM ledgers WHERE active = 1 AND history = 0 AND month >= ? AND json_extract(sync_json, '$.ok') = 0 GROUP BY client_id", today.slice(0, 7));
   const pre = await scopePre(env), sees = new Map(), byId = new Map(users.map((u) => [u.id, u]));
   const blind = async (id, cid) => { if (!sees.has(id)) sees.set(id, await scopeOf(env, publicUser(byId.get(id)), pre)); const x = sees.get(id); return !!x && !x.includes(cid); };
   for (const c of cls) {
     if (String(c.id).startsWith(WFT_ID)) continue;
-    const r = { id: c.id, name: c.name, open: 0, nobody: 0, left: 0, other: 0, blind: [], lost: lost.get(c.id) || 0, cut: cut.get(c.id) || 0, early: early.get(c.id) || 0 };
+    const r = { id: c.id, name: c.name, open: 0, nobody: 0, left: 0, other: 0, blind: [], lost: lost.get(c.id) || 0, cut: cut.get(c.id) || 0, early: early.get(c.id) || 0, stuck: stuck.get(c.id) || 0, unread: unread.get(c.id) || 0 };
     for (const d of ["posting", "submission"]) if (jsonList(c.scope_json).includes(d)) for (const id of deskResponsible(c, d, users).ids) if (await blind(id, c.id)) r.blind.push(byId.get(id).name);
     for (const h of hs) if (h.client_id === c.id) { r.open += h.n; const ok = new Set([...deskResponsible(c, h.dept, users).ids, ...(h.dept === "rejection" ? deskResponsible(c, "submission", users).ids : []), ...deskSetOn(c, h.dept), ...(h.dept !== "posting" && c.resub_person ? [c.resub_person] : [])]); if (!h.assigned_to) r.nobody += h.n; else if (!act.get(h.assigned_to)) r.left += h.n; else if (ok.size && !ok.has(h.assigned_to)) r.other += h.n; }
     for (const l of ls) if (l.client_id === c.id) { r.open += l.n; if (!l.emp) r.nobody += l.n; else if (!emps.has(l.emp)) r.left += l.n; }
     for (const x of cs) if (x.client_id === c.id) { r.open += x.n; if (!act.get(x.assigned_to)) r.left += x.n; }
-    if (r.open || r.blind.length || r.lost || r.cut || r.early) out.push(r);
+    if (r.open || r.blind.length || r.lost || r.cut || r.early || r.stuck || r.unread) out.push(r);
   }
   return { at: Date.now(), clients: out };
 }
 
 /* once a day (India time): the real clients again, kept for the page; the admins get a bell line when more is wrong than the day before */
-const wftRealBad = (c) => c.nobody + c.left + c.lost + c.early + c.blind.length;
+const wftRealBad = (c) => c.nobody + c.left + c.lost + c.early + c.stuck + c.unread + c.blind.length;
 async function wftDaily(env) {
   const day = isoToday(), old = await getSetting(env, "wft_real", null); if (old && old.day === day) return null;
   if (!changesOf(await run(env, "INSERT INTO settings (key, value_json) VALUES ('wft_real_day', ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json WHERE settings.value_json <> excluded.value_json", JSON.stringify(day)))) return null;
@@ -14873,6 +14904,8 @@ async function wftCron(env0) {
   const cnt = countingDb(env0.DB), env = { ...env0, DB: cnt.db };   // a run of the job may ask the database only so much
   if (!env.MS_CLIENT_SECRET || env.WORKFLOW_TEST === "off") return null;
   let r = await getSetting(env, "wft_run", null); const last = await getSetting(env, "wft_last", null);
+  // 2.303.0, once: the tests of 30 and 31 Dec 2026 left their Emp IDs in the Lists tab of real ledgers; each is written again at its next read
+  if (!r && !(last && last.version === VERSION) && !(await getSetting(env, "wft_lists", 0))) { await run(env, "UPDATE ledgers SET lists_at = NULL WHERE lists_at >= 1798657200000"); await setSetting(env, "wft_lists", 1); }
   if (!r) { if (last && last.version === VERSION) return null; r = wftNew("release"); const left = await wftWipe(env); if (left.length) return { wait: left }; await setSetting(env, "wft_run", r); }
   // one at a time: two runs of the job can overlap
   const now = Date.now(); if (!changesOf(await run(env, "INSERT INTO settings (key, value_json) VALUES ('wft_lock', ?) ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json WHERE CAST(settings.value_json AS INTEGER) < ?", String(now), now - 3 * 60000))) return null;
@@ -16084,7 +16117,7 @@ const OPS = {
     return { ok: true, team: after.ids, auto: after.auto, moved };
   },
   /* Every active person, name and designation only: for pickers that must reach outside the caller's own span (shares, RACI). */
-  "users.directory": async ({ env }) => ({ people: (await all(env, "SELECT id, name, designation, department, role FROM users WHERE active = 1 ORDER BY name")).map((u) => ({
+  "users.directory": async ({ env, user }) => ({ people: noTest(await all(env, "SELECT id, name, designation, department, role FROM users WHERE active = 1 ORDER BY name"), user.id).map((u) => ({
     id: u.id, name: u.name, designation: u.designation || (u.role === "user" ? "Biller" : "Supervisor"), department: u.department || "", lead: u.role !== "user" })) }),
 
   /* ---- crossover access: share one client with a person outside its span ---- */
@@ -24077,7 +24110,7 @@ const OPS = {
       sla = { month: monthLabel(month), target: ESC_SLA_TARGET, n, met: n <= ESC_SLA_TARGET, by_dept: ex.map((x) => ({ dept: x.dept, n: x.n })),
         internal: inn.reduce((t, x) => t + x.n, 0), by_dept_internal: inn.map((x) => ({ dept: x.dept, n: x.n })) };
     }
-    const people = (await all(env, "SELECT id, name, designation, source FROM users WHERE active = 1 AND role IN ('supervisor','admin') ORDER BY name"))
+    const people = noTest(await all(env, "SELECT id, name, designation, source FROM users WHERE active = 1 AND role IN ('supervisor','admin') ORDER BY name"), "")
       .map((u) => ({ id: u.id, name: u.name, tag: isSME(u) ? "SME" : /manager|vice|director|head/i.test(u.designation || "") ? (u.designation || "") : "TL" }));
     return { rows: shown, stats, file, sla_file: slaFile, sla, onedrive: !env.DEMO && !!env.MS_CLIENT_SECRET, people, depts: ESC_DEPTS, kinds: ESC_KINDS, channels: ESC_CHANNELS, can_reason: isTL };
   },

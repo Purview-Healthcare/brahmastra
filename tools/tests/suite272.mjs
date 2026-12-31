@@ -22,9 +22,12 @@ const out = (it) => ({ id: it.id, name: it.name, webUrl: it.webUrl, parentRefere
 const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { "Content-Type": "application/json" } });
 const colNum = (s) => [...s].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0), colL = (n) => { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
 // the .xlsx itself, for a drop down of the client's own (server 2.296.0): the made file with the header cells written since
-const fileOf = (b) => { const z = XLSX.CFB.read(Buffer.from(b.bytes), { type: "buffer" }), n = XLSX.CFB.find(z, "/xl/worksheets/sheet2.xml"); let x = Buffer.from(n.content).toString("utf8");
-  const more = b.sheets.Ledger[1].map((v, c) => [v, colL(c + 1) + "2"]).filter(([v, a]) => v && !x.includes(` r="${a}"`)).map(([v, a]) => `<c r="${a}" t="inlineStr"><is><t>${v}</t></is></c>`).join("");
-  if (!more) return Buffer.from(b.bytes); x = x.replace(/(<row [^>]*r="2"[^>]*>[\s\S]*?)<\/row>/, (m, y) => y + more + "</row>"); n.content = Buffer.from(x); n.size = n.content.length; return XLSX.CFB.write(z, { type: "buffer", fileType: "zip", compression: true }); };
+const fileOf = (b) => { const z = XLSX.CFB.read(Buffer.from(b.bytes), { type: "buffer" }), text = (p) => Buffer.from(XLSX.CFB.find(z, p).content).toString("utf8"), tags = [...text("/xl/workbook.xml").matchAll(/<sheet [^>]*name="([^"]+)"[^>]*r:id="([^"]+)"/g)], rels = text("/xl/_rels/workbook.xml.rels"); let any = false;
+  for (const [, name, id] of tags) { if (name === "Lists" || !b.sheets[name] || !b.sheets[name][1]) continue;
+    const tag = rels.match(/<Relationship [^>]*>/g).find((t) => t.includes(`Id="${id}"`)), n = XLSX.CFB.find(z, "/xl/" + tag.match(/Target="\/?(?:xl\/)?([^"]+)"/)[1]); let x = Buffer.from(n.content).toString("utf8");
+    const more = b.sheets[name][1].map((v, c) => [v, colL(c + 1) + "2"]).filter(([v, a]) => v && !x.includes(` r="${a}"`)).map(([v, a]) => `<c r="${a}" t="inlineStr"><is><t>${v}</t></is></c>`).join(""); if (!more) continue;
+    any = true; x = x.replace(/(<row [^>]*r="2"[^>]*>[\s\S]*?)<\/row>/, (m, y) => y + more + "</row>"); n.content = Buffer.from(x); n.size = n.content.length; }
+  return any ? XLSX.CFB.write(z, { type: "buffer", fileType: "zip", compression: true }) : Buffer.from(b.bytes); };
 const graph = async (url, init) => {
   const m = (init && init.method) || "GET"; const u = new URL(url); const pth = decodeURIComponent(u.pathname.replace(/^\/v1\.0/, ""));
   OD.calls.push(m + " " + pth);
@@ -145,9 +148,33 @@ for (const way of ["rec", "naec", "one"]) {
   DB.prepare = prep; ok(`${way}: every step cut off once and done again: passed`, kills.length >= 12 && g.last.state === "passed" && g.last.clean, [kills, show(g.last)]);
 }
 
+S("4d. While it runs, its made-up people are in no real list and no real Excel (31 Dec 2026, on the live site)");
+{
+  await A("wft.start", {}); await cron(); NOW += 60000; const n = (await rows("SELECT id FROM users WHERE id LIKE 'wft-%' AND active = 1")).length;
+  const c = (await rows("SELECT id FROM clients WHERE active = 1 AND id NOT LIKE 'wft-%' ORDER BY name LIMIT 1"))[0], emps = (id) => { const b = OD.books.get(id); return (b.sheets.Lists || []).map((r) => String(r[5] || "")).filter(Boolean); };
+  await DB.prepare("UPDATE clients SET scope_json = '[\"ar\",\"submission\"]' WHERE id = ?").bind(c.id).run(); await DB.prepare("INSERT INTO client_columns (client_id, file, at) VALUES (?, 'submission', 1) ON CONFLICT DO NOTHING").bind(c.id).run();
+  await DB.prepare("UPDATE users SET emp_id = 'REAL1', department = 'Submission' WHERE id = (SELECT id FROM users WHERE role = 'user' AND active = 1 AND id NOT LIKE 'wft-%' ORDER BY id LIMIT 1)").run();
+  const made = await A("ledger.create", { client_id: c.id, kind: "submission" }), lg = (await rows("SELECT * FROM ledgers WHERE id = ?", made.id || made.ledgers[0].id))[0], t = (await rows("SELECT item_id FROM ledgers WHERE client_id = 'wft-one' AND kind = 'submission' LIMIT 1"))[0];
+  ok("a real client's Emp ID drop down has no test person, the test client's has them", n > 5 && emps(lg.item_id).includes("REAL1") && !emps(lg.item_id).some((e) => /^WFT/.test(e)) && emps(t.item_id).includes("WFTS1"), [n, emps(lg.item_id), emps(t.item_id)]);
+  const us = [...(await A("users.list")).users, ...(await A("users.directory")).people, ...(await A("ledger.rows", { id: lg.id })).team]; ok("nor any list of people to pick from", us.length > 5 && !us.some((u) => /^wft-/.test(u.id)), us.filter((u) => /^wft-/.test(u.id)).map((u) => u.name));
+  await walk();
+  // the files that took them in before: written again at the next read, once
+  await DB.prepare("DELETE FROM settings WHERE key IN ('wft_lists', 'wft_last')").run(); await DB.prepare("UPDATE ledgers SET lists_at = 1798700000000 WHERE id = ?").bind(lg.id).run();
+  OD.books.get(lg.item_id).sheets.Lists[1][5] = "WFTS1"; const had = emps(lg.item_id).includes("WFTS1"); await cron(); const at = (await rows("SELECT lists_at FROM ledgers WHERE id = ?", lg.id))[0].lists_at; ok("a file that has them is up for a new list", had && (at === null || (at > 1798700000000 && !emps(lg.item_id).some((e) => /^WFT/.test(e)))), at);
+  await A("ledger.sync", { id: lg.id }); ok("and they are gone after the next read", !emps(lg.item_id).some((e) => /^WFT/.test(e)), emps(lg.item_id).slice(0, 5)); await walk();
+}
+
 S("5. The real clients, only read");
 {
   const b0 = await sum(), r = await A("wft.real", {}), b1 = await sum(); ok("counts for each client, no patient", r.clients.length > 0 && r.clients.every((c) => typeof c.open === "number" && !("patient" in c)), r); ok("nothing is written", tables.every((t) => b0[t] === b1[t]));
+  // saved here, never in the Excel (the owner's find of 30 Dec 2026): named on the page within an hour, by itself
+  const c = (await rows("SELECT id FROM clients WHERE active = 1 LIMIT 1"))[0].id, me = async () => { const x = (await A("wft.real", {})).clients.find((y) => y.id === c) || {}; return [x.stuck || 0, x.unread || 0]; }, was = await me(), month = new Date(NOW).toISOString().slice(0, 7);
+  const cols = (at, todo) => DB.prepare("INSERT OR REPLACE INTO client_columns (client_id, file, at, todo) VALUES (?, 'rejection', ?, ?)").bind(c, at, todo).run();
+  await cols(NOW - 60000, 1); const fresh = await me(); await cols(NOW - 2 * 3600000, 1); const old = await me(); await cols(NOW - 2 * 3600000, 0); const done = await me();
+  ok("a column change not in the Excel after an hour is counted, a new or a finished one is not", fresh[0] === was[0] && old[0] === was[0] + 1 && done[0] === was[0], { was, fresh, old, done });
+  await DB.prepare("INSERT INTO ledgers (id, client_id, kind, month, item_id, created_at, sync_json) VALUES ('t-l1', ?, 'fax', ?, 'x', 1, '{\"ok\":false,\"error\":\"x\"}')").bind(c, month).run();
+  const row = (rid, w) => DB.prepare("INSERT INTO ledger_rows (ledger_id, rid, first_at, updated_at, work_json) VALUES ('t-l1', ?, 1, 1, ?)").bind(rid, w).run(); await row("r1", JSON.stringify({ step: "x", at: NOW - 2 * 3600000 })); await row("r2", JSON.stringify({ step: "x", at: NOW })); await row("r3", "");
+  const l1 = await me(); ok("a status not in the Excel after an hour, and a ledger that cannot be read, are counted", l1[0] === was[0] + 1 && l1[1] === was[1] + 1, { was, l1 });
 }
 console.log(`\n==== ${results.length} checks, ${results.filter((r) => !r.pass).length} failed ====`);
 process.exit(results.some((r) => !r.pass) ? 1 : 0);
