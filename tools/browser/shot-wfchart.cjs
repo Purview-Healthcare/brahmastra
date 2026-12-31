@@ -11,7 +11,7 @@ const OUT = process.env.OUT || "/tmp/shots";
   p.on("pageerror", (e) => console.log("ERR", e.message));
   await p.goto(url); await p.waitForTimeout(2500);
   const draw = (o) => p.evaluate((o) => { const d = document.getElementById("wfx") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "wfx" })); window.__wfr = window.__wfr || ReactDOM.createRoot(d);
-    const c = { id: "x", name: o.name, scope: o.scope, mine: o.scope.map((key) => ({ key, as: o.as || "std" })), people: Object.fromEntries(o.scope.map((k) => [k, { lead: "Sue Supervisor", workers: [] }])), checker: "", tat: { posting: 24, submission: 48, recheck: 24 }, ledger: o.ledger || {}, pms: false };
+    const c = { id: "x", name: o.name, scope: o.scope, mine: o.scope.map((key) => ({ key, as: o.as || "std" })), people: Object.fromEntries(o.scope.map((k) => [k, { lead: "Sue Supervisor", workers: [] }])), checker: "", tat: { posting: 24, submission: 48 }, ledger: o.ledger || {}, pms: false };
     window.__wfr.render(React.createElement(WfStandardModal, { key: JSON.stringify(o), c, onClose: () => {} })); }, o);
   for (const [n, o, w] of [["standard", { name: "Demo Clinic", scope: ["submission", "ar"] }], ["phone", { name: "Demo Clinic", scope: ["submission", "ar"] }, 390], ["naec", { name: "NAEC demo", scope: ["ar", "submission", "rejection"], ledger: { submission: true }, as: "lead" }], ["fax", { name: "Fax demo", scope: ["ar", "submission"], ledger: { fax: true }, as: "lead" }], ["rejection", { name: "Rejections demo", scope: ["rejection"] }], ["posting", { name: "Posting demo", scope: ["posting"] }]]) {
     await p.setViewportSize({ width: w || 1366, height: 768 }); await draw(o); await p.waitForTimeout(500);

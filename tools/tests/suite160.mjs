@@ -69,7 +69,7 @@ ok("2 marked In process", okN === 2 && after.length === 2, after);
 const sub = (await L({ payer: "Testpayer VSP" })).rows;
 for (const h of sub) await A("handoffs.close", { id: h.id, outcome: "complete", proof: { date: new Date(now).toISOString().slice(0, 10), ref: "BATCH-T1", inv_status: "Submitted", bucket: "Payer", claim_type: "Resubmission", files: [] }, reason: "", note: "", seen: h.status });
 r = await L(undefined);
-ok("2 completed together: 4 left to submit (plus their 2 rechecks)", r.rows.filter((h) => h.dept === "submission").length === 4 && r.rows.filter((h) => h.dept === "subcheck").length === 2, r.rows.map((h) => h.dept));
+ok("2 completed together: 4 left to submit, and no follow-up of the 2", r.rows.length === 4 && r.rows.every((h) => h.dept === "submission"), r.rows.map((h) => h.dept));
 const done = await rows("SELECT status, proof_json FROM handoffs WHERE id IN ('hb2','hb3')");
 ok("each has the same batch ID", done.every((d) => d.status === "complete" && /BATCH-T1/.test(d.proof_json)), done);
 

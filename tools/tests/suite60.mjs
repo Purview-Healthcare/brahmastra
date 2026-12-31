@@ -1,5 +1,4 @@
-/* Suite 60: three fixes. The Completed box at Submission gives the claim's client's recheck time (48 unless set lower, never
-   more), also from the claim's own page; an upload with no location picked and a Location column in the file is split by the
+/* Suite 60: three fixes. The Completed box at Submission promises no follow-up (2.305.0); an upload with no location picked and a Location column in the file is split by the
    file's locations, also when the client was picked first; and the upload's result lines stop showing numbers once that
    upload is undone (Upload history says what is left). Made-up people and data only. */
 import { makeRig } from "./rig.mjs";
@@ -33,7 +32,7 @@ const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 const arun = U("Arun Agent").id;
 const src = (await import("fs")).readFileSync(new URL("../../app/app.jsx", import.meta.url), "utf8");
 
-S("The Completed box at Submission: the client's recheck time");
+S("The Completed box at Submission: no follow-up after it");
 { await sql("UPDATE clients SET submission_mode = 'person', submission_lead = ? WHERE id = ?", U("Quin Submit").id, sun.id);
   const pool = (await A("claims.list", { client_id: sun.id, state: "open", page_size: 10 })).rows.map((x) => x.id);
   await A("alloc.reassign", { ids: pool.slice(0, 3), user_id: arun });
@@ -41,22 +40,15 @@ S("The Completed box at Submission: the client's recheck time");
   const toSubmission = async (id) => { await AR("queue.open", { id });
     await AR("queue.complete", { id, desk: true, saag: { status: "Claim Denied", sub_status: "Coding Error", action: "Need to Resubmit", bucket: "Purview", effective: "" }, note: nt, today });
     return row("SELECT id FROM handoffs WHERE claim_id = ? AND dept = 'submission' AND status IN ('pending','assigned')", id); };
-  const at = async (id, hours) => { await sql("UPDATE clients SET subcheck_hours = ? WHERE id = ?", hours, sun.id);
-    const g = await QU("claims.get", { id }), l = await QU("handoffs.list", { client_id: sun.id });
-    return { page: (g.handoffs.find((h) => h.dept === "submission") || {}).recheck_hours, desk: (l.rows || []).filter((h) => h.claim_id === id).map((h) => h.recheck_hours)[0] }; };
   const h0 = await toSubmission(pool[0]);
   ok("a claim sent to Submission has its hand-off", !!h0, h0);
-  const a24 = await at(pool[0], 24), aNull = await at(pool[0], null), a72 = await at(pool[0], 72);
-  ok("the claim's page gives each hand-off the client's recheck time: 24 for a client set to 24", a24.page === 24, a24);
-  ok("...48 when the client has none", aNull.page === 48, aNull);
-  ok("...and never more than 48 (a stored 72 reads as 48)", a72.page === 48, a72);
-  ok("the Submission desk's list gives the same number (24, then 48, then 48)", a24.desk === 24 && aNull.desk === 48 && a72.desk === 48, [a24, aNull, a72]);
-  await sql("UPDATE clients SET subcheck_hours = 24 WHERE id = ?", sun.id);
+  await sql("UPDATE clients SET subcheck_hours = 24 WHERE id = ?", sun.id);   // a time kept from before means nothing now
+  const g = await QU("claims.get", { id: pool[0] }), l = await QU("handoffs.list", { client_id: sun.id });
+  ok("neither the claim's page nor the desk's list gives a follow-up time", g.handoffs.every((h) => h.recheck_hours === undefined) && g.claim.recheck_hours === undefined && l.rows.length && l.rows.every((h) => h.recheck_hours === undefined));
   const r = await T(() => QU("handoffs.close", { id: h0.id, outcome: "complete", proof: { date: today, ref: "BATCH-S60" } }));
-  const rc = await row("SELECT available_at, created_at FROM handoffs WHERE claim_id = ? AND dept = 'subcheck'", pool[0]);
-  ok("marking it Completed opens the recheck after the client's 24 working hours, as the box says", r.ok && rc && rc.available_at > Date.now(), [r, rc]);
+  ok("marking it Completed leaves nothing open for the claim", r.ok && !(await row("SELECT id FROM handoffs WHERE claim_id = ? AND (dept = 'subcheck' OR status IN ('pending','assigned','client'))", pool[0])), r);
   await sql("UPDATE clients SET subcheck_hours = NULL WHERE id = ?", sun.id);
-  ok("the box's words use the hand-off's recheck time, not a fixed 48", /opens " \+ \(h\.recheck_hours \|\| 48\) \+ " working hours from now/.test(src) && !/opens 48 working hours from now/.test(src));
+  ok("the box says the 15-day follow-up with the biller and no recheck", /The claim goes back to the biller with a 15-day follow-up\./.test(src) && !/recheck_hours/.test(src));
 }
 
 S("Upload with no location picked: split by the file's Location column");

@@ -83,45 +83,25 @@ const DE = await firstIn("Dev Agent"), LA = await firstIn("Lara Lead"), PAT = aw
 const ASSIST = async (who, hid, outcome, extra = {}) => T(() => call(who, "handoffs.close", { id: hid, outcome, ...extra }));
 const hsOf = async (id, dept) => (await hos(id)).filter((h) => h.dept === dept).slice(-1)[0];
 const tlNotices = async (name) => (await rows("SELECT text, kind, view FROM user_notices WHERE user_id = ? ORDER BY at", U(name).id));
-const submitted = async (id, who = AR) => { await save(who, id, SAAG.resub); await ASSIST(QU, (await openH(id, "submission")).id, "complete", { proof: { date: nowIso(), ref: "B-1" } }); return openH(id, "subcheck"); };
-await part("R1: a rejected recheck goes to the right desk, and the team lead is told", async () => {
+const quiet = async (id) => !(await hos(id)).some((h) => h.dept === "subcheck" || ["pending", "assigned", "client"].includes(h.status));
+await part("R1: nothing opens after submitting; a claim AR finds rejected goes to the right desk", async () => {
   setNow(IST(2026, 11, 9, 9, 0));
-  const ids = await give("Arun Agent", 8);
-  const rcs = []; for (let i = 0; i < 8; i++) { setNow(IST(2026, 11, 9, 9, i)); rcs.push(await submitted(ids[i])); }
-  setNow(IST(2026, 11, 12, 10, 0));   // all rechecks open
-  await sql("DELETE FROM user_notices");
-  // 0: Rejections set -> Rejections
-  let r = await ASSIST(AR, rcs[0].id, "rejected", { reason: "Payer rejected", note: "Payer says the member id is invalid" });
-  ok("rejection person set: it goes to Rejections", r.ok && r.r.went === "rejection" && !!(await openH(ids[0], "rejection")), r);
-  let tn = await tlNotices("Tina Lead");
-  ok("...and Tina gets the 'email the client' notice with the claim number", tn.length === 1 && tn[0].kind === "rejected" && tn[0].text.includes((await claim(ids[0])).claim_no), tn);
-  // 1: rejection person switched off -> backup none -> Submission
+  const ids = await give("Arun Agent", 4);
+  for (const id of ids) { await save(AR, id, SAAG.resub); await submitIt(QU, id); }
+  setNow(IST(2026, 11, 12, 10, 0));
+  ok("no Submission follow-up of any of them, two working days later (2.305.0)", (await Promise.all(ids.map(quiet))).every(Boolean));
+  ok("...each is with Arun, follow-up in 15 days", (await Promise.all(ids.map(claim))).every((c) => c.state === "completed" && c.handoff_status === "submitted" && c.follow_up_on === "2026-11-24" && c.assigned_to === U("Arun Agent").id), await brief(ids[0]));
+  const rejected = (id) => T(() => save(AR, id, SAAG.rej, { rework: true }));
+  let r = await rejected(ids[0]);
+  ok("rejection person set: it goes to Rejections", r.ok && !!(await openH(ids[0], "rejection")), r);
   await sql("UPDATE users SET active = 0 WHERE id = ?", U("Rex Reject").id);
-  r = await ASSIST(AR, rcs[1].id, "rejected", { reason: "Payer rejected", note: "Payer says the member id is invalid" });
-  ok("Rejections person switched off: it goes to Submission to correct and resubmit", r.ok && r.r.went === "submission" && !!(await openH(ids[1], "submission")), r);
-  tn = await tlNotices("Tina Lead");
-  ok("...Tina is told again, naming Submission", tn.length === 2 && /Submission/.test(tn[1].text), tn.map((x) => x.text));
-  // 2: submission also gone -> back to the biller + profile notice
-  await sql("UPDATE users SET active = 0 WHERE id = ?", U("Quin Submit").id);
-  r = await ASSIST(AR, rcs[2].id, "rejected", { reason: "Payer rejected", note: "Payer says the member id is invalid" });
-  const c2 = await claim(ids[2]);
-  ok("nobody set for either: back on the biller's list today", r.ok && r.r.went === "biller" && c2.state === "assigned" && c2.follow_up_on === "2026-11-12", [r, await brief(ids[2])]);
-  tn = await tlNotices("Tina Lead");
-  ok("...the team lead is told nobody is set, and the line opens the profile", tn.length === 3 && tn[2].kind === "profile" && tn[2].view === "clients" && tn[2].text.includes(c2.claim_no), tn[2]);
-  // 3: claim closed meanwhile -> stays closed
-  await call(TI, "claims.setState", { ids: [ids[3]], state: "closed", reason: "Client asked to stop" }).catch(() => {});
-  await TI("claims.setState", { ids: [ids[3]], state: "closed", reason: "Client asked to stop" });
-  r = await ASSIST(AR, rcs[3].id, "rejected", { reason: "Payer rejected", note: "Payer says the member id is invalid" });
-  const c3 = await claim(ids[3]);
-  ok("a claim the team lead closed stays closed after a rejected recheck (nobody set)", r.ok && r.r.went === "kept" && c3.state === "closed", [r, await brief(ids[3])]);
-  // restore desk people
-  await sql("UPDATE users SET active = 1 WHERE id IN (?, ?)", U("Rex Reject").id, U("Quin Submit").id);
-  r = await ASSIST(AR, rcs[4].id, "rejected", { reason: "Payer rejected", note: "Payer says the member id is invalid" });
-  ok("people back on: rejected recheck goes to Rejections again", r.ok && r.r.went === "rejection", r);
-  const tn2 = await tlNotices("Tina Lead");
-  const tn3 = (await tlNotices("Mona Manager"));
-  ok("the manager (not a team lead of the client) is not sent the 'email the client' line", tn3.filter((n) => n.kind === "rejected").length === 0, tn3);
-  // the Lakeview lead hears nothing about Sunrise
+  r = await rejected(ids[1]);
+  ok("Rejections person switched off: it goes to Submission to correct and resubmit", r.ok && !!(await openH(ids[1], "submission")), [r, await hos(ids[1])]);
+  await call(TI, "claims.setState", { ids: [ids[2]], state: "closed" });
+  ok("a claim the team lead closed stays closed, nothing open", (await claim(ids[2])).state === "closed" && await quiet(ids[2]), await brief(ids[2]));
+  await sql("UPDATE users SET active = 1 WHERE id = ?", U("Rex Reject").id);
+  r = await rejected(ids[3]);
+  ok("back on: Rejections again", r.ok && !!(await openH(ids[3], "rejection")), r);
   ok("Lara (Lakeview) hears nothing about Sunrise claims", (await tlNotices("Lara Lead")).length === 0, await tlNotices("Lara Lead"));
 });
 await part("R2: a rejected claim entry goes to Rejections first", async () => {

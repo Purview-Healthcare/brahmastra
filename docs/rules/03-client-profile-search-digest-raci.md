@@ -3,9 +3,8 @@
 Every client has a profile: the **scope of work** Purview does (AR follow-up, Payment posting, Submission,
 Rejections), its **locations**, a daily **target** for each part of the scope, the **production file** (Brahmastra
 keeps it, or the client's own workbook), and the **responsible person** for each part, with an optional backup
-(the Submission recheck is off the client card, Add client and the setup sheet: owner, 29 Dec 2026, page 2.307.0. The step after
-submitting stays: the biller who sent the claim does it, 48 working hours later. A client that had a person or fewer hours keeps them;
-if that person leaves, the next save gives it to the biller).
+(no Submission follow-up on the client card: owner, 31 Dec 2026, page 2.353.0. The card keeps the target of every scope only: AR and EV
+a day, Payment posting and Submission by their TAT. See docs/rules/04 "No Submission follow-up").
 
 - **A new client needs all of it.** Manage › Clients & locations › Add client opens the setup; it cannot be
   created until each part is filled in. Older clients show **Profile incomplete** with what is missing (and
@@ -265,7 +264,7 @@ Payment posting, Submission, Rejections, EV):
 
 Each row also counts **missed tasks**, with the claims (patient, who, due,
 late by) one click away: **AR** = claims allocated before today and still not
-worked by the biller; **Posting** and **Submission** (with rechecks and
+worked by the biller; **Posting** and **Submission** (with
 rejections) = hand-offs past their 24-hour TAT, still open or finished late
 in the last 30 days.
 
@@ -302,7 +301,7 @@ production against it on *My quality*.
   every supervisor (team lead, SME and up), and for anyone else set on a client card. Ctrl+K and Sarthi open it too.
 - Small client buttons in one row, tabs for the parts of the scope below, one chart at a time. The chart fits a laptop, no scrolling.
 - It names only the clients the person is set on, and nobody else's. The tabs show only their part of the work: AR,
-  Payment posting, Submission & Rejections, Eligibility Verification. The person who rechecks submitted claims sees Submission.
+  Payment posting, Submission & Rejections, Eligibility Verification.
 - It follows the client card. Change the person, a backup or the scope of work there and the tab changes. Backup 1 and backup 2 see
   what the lead sees.
 - A manager also sees the clients of their own projects. The admin and the VP see every client and every part of the work.
@@ -313,7 +312,7 @@ production against it on *My quality*.
 - **Submission has two starts (owner, 29 Dec 2026, page 2.308.0: "only AR submission is available, not the fresh submission").** *AR claim*
   (AR sends it) and *Fresh claims come in* (from the client: the Submission ledger, NAEC's inventory upload, the Fax entry ledger, or the Fresh Claim Submission sheet). The
   supervisor gives fresh claims out (a fax goes straight to the submitter). Both are worked the same way. Once submitted, an AR claim is
-  rechecked; a fresh claim is added to AR with a 15-day follow-up. On every client with Submission, and on the standard workflow.
+  back with AR for its 15-day follow-up; a fresh claim is added to AR with a 15-day follow-up. On every client with Submission, and on the standard workflow.
 
 ## A client's own way (owner, 30 Dec 2026, server 2.297.0 / page 2.347.0)
 
@@ -324,7 +323,7 @@ resubmission needs to go to Madhukar". Two choices for any client, on the client
   goes to no desk: the biller ticks **I closed this account in the PMS** (a must) and saves; the claim closes (Payment-Cash In Bank, bucket
   Closed). No EOB and no remittance is asked, since nobody posts. Payment posting leaves the scope. Claims open with Posting at that moment go
   back to AR, on the biller's list. Ticking Payment posting in the scope again brings back the usual way.
-- **Resubmissions go to:** one person. Every claim AR sends to submit or resubmit (rejected ones and rejected rechecks too) is theirs at once, in
+- **Resubmissions go to:** one person. Every claim AR sends to submit or resubmit (rejected ones too) is theirs at once, in
   today or not, also with no Submission in the scope. The open ones move when the person is picked; they get a bell line and can open the client.
   The Submission lead can still give one to somebody else by hand. Fresh claims from an inventory are not touched. A person who left: the
   usual Submission people, and the card says it.

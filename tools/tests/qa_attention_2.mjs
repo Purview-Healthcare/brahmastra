@@ -164,8 +164,7 @@ await part("C3: the bell and the emails carry claim numbers only", async () => {
   hh = await openH(ids[3], "submission"); await ASSIST(QU, hh.id, "complete", { proof: { date: nowIso(), ref: "B-1" } });
   hh = await openH(ids[4], "submission"); await ASSIST(QU, hh.id, "back", { reason: "Missing claim data", note: "No rendering provider on the claim" });
   setNow(IST(2026, 11, 13, 10, 0));
-  const rc = await openH(ids[3], "subcheck");
-  await ASSIST(AR, rc.id, "rejected", { reason: "Payer rejected", note: "Payer says the member id is invalid" });
+  ok("no follow-up is made of the submitted claim", !(await openH(ids[3], "subcheck")));
   await T(() => call(AR, "queue.complete", { id: ids[5], saag: SAAG.fu, note: NOTE("Flag this one now"), escalate: true, rework: true }));
   const all2 = await rows("SELECT u.name AS who, n.text FROM user_notices n JOIN users u ON u.id = n.user_id");
   const names = (await rows("SELECT patient, account_no FROM claims WHERE id IN (" + ids.map(() => "?").join(",") + ")", ...ids));
@@ -173,8 +172,6 @@ await part("C3: the bell and the emails carry claim numbers only", async () => {
   for (const n of all2) for (const p of names) { const last = String(p.patient).split(",")[0].trim(); if (last.length > 2 && n.text.includes(last)) bad.push(n.text); if (p.account_no && n.text.includes(p.account_no)) bad.push(n.text); }
   ok("no bell line names a patient or an account number (" + all2.length + " lines)", bad.length === 0, bad);
   ok("the bell lines name claims by their claim number", all2.filter((n) => /claim 77|Claim 77/.test(n.text)).length >= 4, all2.map((n) => n.text));
-  const cno = (await claim(ids[3])).claim_no;
-  ok("the team lead's rejected-recheck line has the claim number and no patient", all2.some((n) => n.who === "Tina Lead" && n.text.includes(cno)), all2.filter((n) => n.who === "Tina Lead"));
   const prev = await T(() => call(TI, "tat.preview", { kind: "ar" }));
   ok("the TAT reminder preview opens", prev.ok, prev);
   const mail = JSON.stringify(prev.r && prev.r.mail || {});
